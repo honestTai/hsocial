@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.8.1",
+    "date": "2026-12-29",
+    "title": "MCP OAuth 2.1 与跨设备同步 · 13 项 Google 服务套件 · 多模型供应商与思考滑块 · Antigravity 冷启动自愈",
+    "enTitle": "MCP OAuth 2.1 & Cross-Device Sync · 13-Service Google Suite · Multi-Model Providers & Effort Slider · Antigravity Self-Healing",
+    "summary": "全面升级 MCP 控制中心 OAuth 2.1 引导授权、46 项分类目录、无密钥跨设备同步与 13 项 Google 服务套件，重设计多模型供应商配置并新增可拖拽思考档位滑块，增强多智能体拓扑隔离与 Antigravity 冷启动模型目录自动恢复能力。",
+    "enSummary": "Upgrades the MCP Control Center with guided OAuth 2.1 flows, a 46-entry catalog, secret-free cross-device sync, and 13 Google services; redesigns multi-model provider switching with a draggable EffortSlider; tightens unified sub-agent topology isolation; and adds Google Antigravity cold-start model-catalog self-healing.",
+    "items": [
+      "MCP OAuth 2.1 与跨设备同步：全新引导式 OAuth 2.1 授权流程、46 项分类服务目录、停靠详情面板与多智能体一键共享，支持无密钥跨设备同步（mcp.syncToPeers）与远端代理 OAuth 授权",
+      "13 项 Google 服务套件：整合 Google Workspace MCP 与 Forms / Meet / Classroom / YouTube REST 适配器，支持按服务独立开关、增量 OAuth 授权及 6 项 Google Cloud 远端 MCP 目录入口",
+      "多模型供应商重设计与思考档位滑块：优化各供应商多模型配置体验，新增可拖拽 EffortSlider 滑块以直观调节会话思考深度",
+      "统一子智能体拓扑与协作隔离：加强本地与跨设备子智能体拓扑节点归属隔离、实时状态投影与节点检查器体验",
+      "Antigravity 冷启动模型目录自愈：针对 agy acp 冷启动偶发网络/代理瞬断导致的空模型目录与负缓存问题，新增冷启动健康校验、自动重启重试、切模型错误阻断与执行器报错保护"
+    ],
+    "enItems": [
+      "MCP OAuth 2.1 & cross-device sync: guided OAuth 2.1 connectors, categorized 46-entry catalog, docked detail inspector, inline multi-agent sharing, secret-free cross-device sync (mcp.syncToPeers), and proxied remote OAuth",
+      "13-service Google suite: Workspace MCP plus Forms, Meet, Classroom, and YouTube REST adapters with per-service toggles, incremental OAuth scopes, and 6 Google Cloud remote MCP entries",
+      "Multi-model provider switcher & draggable EffortSlider: streamlined multi-model provider management paired with a tactile draggable reasoning-effort slider",
+      "Unified sub-agent topology & collaboration isolation: stricter parent-child session isolation, live cross-device status projection, and upgraded workflow node inspection",
+      "Antigravity cold-start model-catalog self-healing: verifies Antigravity session/new, session/resume, and session/load model catalogs with automatic fresh-process retries, stricter model-switch failure handling, and executor-error taint guards"
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-29",
     "title": "多智能体工作流拓扑与底部派发台 · MCP 控制中心 v2 · 协作与工具流 UI 重设计 · 跨设备文件收件箱",

@@ -183,13 +183,13 @@ flowchart TB
 
 ## 📦 最新版本与下载
 
-**当前开源版本：[`v0.8.0`](CHANGELOG.md#080---2026-12-29)** —— 推出 **多智能体工作流拓扑分屏与底部派发台**（跨设备实时 DAG 拓扑画布、节点详情检查器与只读顶部协作栏）、**MCP 控制中心 v2**（从插件市场解耦，模块化服务发现/注册表/策略存储/文件监听与远端 RPC）、**极简中性细线协作与工具流 UI 重设计**（`Parent -> Child` 父子树、语义化运行时品牌图标与中文列宽保护表格）、**跨设备文件传输收件箱**、**插件市场远程图标**与 **`O_NOFOLLOW` 原子写盘加固**；完整包含 **官方免费零知识中继体系**、**AI Tab 智能续写建议**、**Workspace-App 插件宿主 v1**、**29 款 ACP 引擎目录**、**定时任务会话独立隔离**、**内置独立 Node.js v24**、**4K/60fps 硬件远程桌面**与**全设备 Mesh 组网**。
+**当前开源版本：[`v0.8.1`](CHANGELOG.md#081---2026-12-29)** —— 推出 **MCP 控制中心 OAuth 2.1 引导授权、跨设备同步与 13 项 Google 服务套件**（46 项分类目录、无密钥跨机同步与远端代理 OAuth、Google Workspace MCP + Forms/Meet/Classroom/YouTube REST 适配）、**多模型供应商重设计与可拖拽思考档位滑块（EffortSlider）**、**统一子智能体拓扑与会话隔离升级**、**Google Antigravity 冷启动模型目录自愈**以及全新 **Agent 与设备协作主题官网**；完整包含 **多智能体工作流拓扑分屏与底部派发台**、**官方免费零知识中继体系**、**AI Tab 智能续写建议**、**Workspace-App 插件宿主 v1**、**29 款 ACP 引擎目录**、**定时任务会话独立隔离**、**内置独立 Node.js v24**、**4K/60fps 硬件远程桌面**与**全设备 Mesh 组网**。
 
 | 平台 | 安装包 / 部署方式 | 下载入口 |
 | --- | --- | --- |
-| **macOS（Apple Silicon M 系列）** | `hsocial_0.8.0_macos_aarch64.dmg`（Developer ID 签名与 Apple 公证） · `brew install --cask honestTai/tap/hsocial` | [GitHub Releases](https://github.com/honestTai/hsocial/releases/latest) · [Homebrew Tap](https://github.com/honestTai/homebrew-tap) · [官网下载](https://hsocial.app/#download) |
+| **macOS（Apple Silicon M 系列）** | `hsocial_0.8.1_macos_aarch64.dmg`（Developer ID 签名与 Apple 公证） · `brew install --cask honestTai/tap/hsocial` | [GitHub Releases](https://github.com/honestTai/hsocial/releases/latest) · [Homebrew Tap](https://github.com/honestTai/homebrew-tap) · [官网下载](https://hsocial.app/#download) |
 | **macOS（Intel x64）** | 从源码构建（`npx tauri build`） | [快速开始](#-快速开始) · [桌面端指南](desktop/README.zh-CN.md) |
-| **Windows（x64）** | `hsocial_0.8.0_windows_x64-setup.exe`（品牌化中英双语向导） | [GitHub Releases](https://github.com/honestTai/hsocial/releases/latest) · [官网下载](https://hsocial.app/#download) |
+| **Windows（x64）** | `hsocial_0.8.1_windows_x64-setup.exe`（品牌化中英双语向导） | [GitHub Releases](https://github.com/honestTai/hsocial/releases/latest) · [官网下载](https://hsocial.app/#download) |
 | **iOS 伴侣端（iPhone）** | 开源（SwiftUI）· TestFlight 公测 | [开源仓库](https://github.com/honestTai/hsocial-mobile) · [加入 TestFlight 公测](https://testflight.apple.com/join/FnP6fz5z) · [官网下载](https://hsocial.app/#download) |
 | **Android 伴侣端** | 开源（Kotlin + Compose，零 GMS） | [开源仓库](https://github.com/honestTai/hsocial-android) · [源码构建指南](https://github.com/honestTai/hsocial-android/blob/main/README.zh-CN.md#-%E7%BC%96%E8%AF%91%E4%B8%8E%E6%B5%8B%E8%AF%95) |
 | **Linux 服务器 / NAS** | Docker Compose / 裸机 `systemd` | [无头节点部署指南](deploy/linux-node/README.zh-CN.md) |

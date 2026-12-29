@@ -280,7 +280,7 @@
   const SPONSORS_ENABLED = Boolean(DATA.sponsorsEnabled);
 
   const state = {
-    version: DATA.version || '0.8.0',
+    version: DATA.version || '0.8.1',
     releaseDate: '',
     repo: DATA.repo || 'honestTai/hsocial',
     github: DATA.github || {},

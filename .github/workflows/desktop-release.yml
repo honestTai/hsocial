@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build installers for (e.g. v0.8.0)'
+        description: 'Release tag to build installers for (e.g. v0.8.1)'
         required: true
-        default: 'v0.8.0'
+        default: 'v0.8.1'
       signpath_policy:
         description: 'Optional Windows SignPath signing policy (requires approved SignPath secrets)'
         required: false

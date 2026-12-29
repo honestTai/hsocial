@@ -3,6 +3,20 @@
 All notable changes to **hsocial** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.1] - 2026-12-29
+
+### Added
+- **MCP OAuth 2.1 Connectors, Cross-Device Sync & 13-Service Google Suite (`desktop/bridge/mcp/oauth.mjs`, `peer-oauth.mjs`, `sync.mjs`, `catalog-builtin.json`, `google-auth.mjs`, `google-rest.mjs`, `McpCenterView.tsx`, `McpSyncModal.tsx`)**: Redesigned the MCP Control Center with guided OAuth 2.1 connectors, a categorized 46-entry catalog, a docked detail inspector, inline multi-agent sharing, secret-free cross-device MCP sync (`mcp.syncToPeers`), proxied remote OAuth (`mcp.oauthBegin`/`Finish`), and 13 Google services (Workspace MCP plus Forms, Meet, Classroom, and YouTube REST adapters) with per-service toggles, incremental OAuth, and 6 Google Cloud remote MCP entries.
+- **Multi-Model Provider Switcher & Draggable Effort Slider (`ProvidersPage.tsx`, `AgentSettings.tsx`, `AgentModelPicker.tsx`, `EffortSlider.tsx`)**: Upgraded multi-model provider management with streamlined per-provider model configuration and added a draggable `EffortSlider` for reasoning-effort control across sessions.
+- **Unified Sub-Agent Topology & Collaboration Isolation (`WorkflowCollabPane.tsx`, `WorkflowNodeInspector.tsx`, `SessionSubagentBar.tsx`, `collab-view.ts`, `sessions/collab.mjs`)**: Unified multi-agent and cross-device sub-agent tracking with stricter topology session isolation, real-time status synchronization, and inline node inspection.
+
+### Changed
+- **Official Website Agent & Device Social Redesign (`website/`)**: Refreshed `hsocial.app` around multi-agent and multi-device collaboration with an interactive diamond topology showcase, live official marketplace catalog synchronization, and responsive dual-language SSR pages.
+
+### Fixed
+- **Antigravity (`agy acp`) Cold-Start Model Catalog Self-Healing (`desktop/bridge/acp-host.mjs`, `desktop/bridge/sessions/projection.mjs`)**: Added cold-start model-catalog verification for Google Antigravity `session/new`, `session/resume`, and `session/load` with automatic fresh-process retries to recover cleanly from transient proxy or network hiccups, tightened model-switch failure handling, and added executor-error taint protection so transient startup glitches no longer surface as `plan model not specified` or `unknown model key`.
+- **OAuth SSRF, Path Boundary & Cross-Host UI Race Hardening (`desktop/bridge/mcp/oauth.mjs`, `filesystem.mjs`, `McpDetailView.tsx`)**: Hardened OAuth SSRF, header, and token lifecycle checks, enforced filesystem path boundaries, and guarded against cross-host MCP detail race conditions.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
