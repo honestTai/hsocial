@@ -54,11 +54,18 @@ import {
 } from '../components/CollabRelayCard'
 import { ArtifactCard, ChatImage } from '../components/SessionPreviews'
 import {
+  beginDelegationRequest,
+  cancelPendingWorkflowSelection,
   collabMergeKey,
+  consumePendingWorkflowSelection,
+  createDelegationGuard,
   extractRemoteLinkedSessions,
+  isDelegationRequestCurrent,
   isRichCollabAction,
   mergeCollabTimeline,
   resolveRemoteOriginJump,
+  setPendingWorkflowSelection,
+  switchDelegationSession,
   type CollabHostContext,
   type CollabJumpTarget,
 } from '../lib/collab-view'
@@ -129,6 +136,12 @@ export interface DelegateSubAgentPayload {
   copies: number
 }
 
+export interface DelegateSubAgentResult {
+  created: AcpSessionDetail[]
+  failedCount: number
+  firstError?: string
+}
+
 interface SessionViewProps {
   session: AcpSessionDetail
   artifacts: ChatArtifact[]
@@ -151,7 +164,8 @@ interface SessionViewProps {
   collabHostCtx?: CollabHostContext
   deviceHopNotice?: DeviceHopNotice | null
   onDismissDeviceHop?: () => void
-  onDelegateSubAgent?: (payload: DelegateSubAgentPayload) => Promise<void>
+  onDelegateSubAgent?: (payload: DelegateSubAgentPayload) => Promise<DelegateSubAgentResult | void>
+  onArchiveWorkflowNode?: (hostId: string, sessionId: string) => Promise<void>
   onReportToParentSession?: (parentSessionId: string, summaryText: string) => Promise<void>
   onSelectAgentModel: (agentId: string, modelId: string, effort?: string | null) => void
   onChangeEffort: (effort: string | null) => void
@@ -1018,6 +1032,7 @@ export function SessionView({
   deviceHopNotice = null,
   onDismissDeviceHop,
   onDelegateSubAgent,
+  onArchiveWorkflowNode,
   onReportToParentSession,
   onSelectAgentModel,
   onChangeEffort,
@@ -1424,13 +1439,21 @@ export function SessionView({
   const [delegateCopies, setDelegateCopies] = useState<number>(1)
   const [includeLastContext, setIncludeLastContext] = useState(true)
   const [delegating, setDelegating] = useState(false)
+  const delegationGuardRef = useRef(createDelegationGuard(`${executionHostId}:${session.id}`))
+  if (delegationGuardRef.current.activeSessionKey !== `${executionHostId}:${session.id}`) {
+    switchDelegationSession(delegationGuardRef.current, `${executionHostId}:${session.id}`)
+  }
+
+  useEffect(() => {
+    setDelegating(false)
+  }, [executionHostId, session.id])
 
   const parentSession = useMemo(
     () => (session.parentSessionId ? allSessions.find((s) => s.id === session.parentSessionId) ?? null : null),
     [allSessions, session.parentSessionId],
   )
   const childSessions = useMemo(
-    () => allSessions.filter((s) => s.parentSessionId === session.id),
+    () => allSessions.filter((s) => s.parentSessionId === session.id && !s.archived),
     [allSessions, session.id],
   )
   const latestAssistantText = useMemo(() => {
@@ -1445,13 +1468,25 @@ export function SessionView({
     const installed = agents.filter((a) => a.installed && !a.fullOnly)
     const hasValidSelected = installed.some((a) => a.id === delegateAgentId)
     if (!delegatePrompt.trim() || !hasValidSelected) {
-      const other = installed.find((a) => a.id !== session.agentId) || installed[0] || agents.find((a) => !a.fullOnly)
-      if (other) {
-        const mid = other.defaultModel || other.models[0]?.id || ''
-        const eff = getModelEffortInfo(other, mid)
-        setDelegateAgentId(other.id)
+      // Prefer the current session's agent so users can delegate same-agent / different-model
+      // sub-agents cleanly (and switch to any other installed agent in 1 click via AgentModelPicker).
+      const currentAgent = installed.find((a) => a.id === session.agentId)
+      const picked = currentAgent || installed[0] || agents.find((a) => !a.fullOnly)
+      if (picked) {
+        const mid =
+          picked.id === session.agentId && session.modelId
+            ? session.modelId
+            : picked.defaultModel || picked.models[0]?.id || ''
+        const eff = getModelEffortInfo(picked, mid)
+        const nextEffort =
+          picked.id === session.agentId && selectedEffort && eff.efforts.includes(selectedEffort)
+            ? selectedEffort
+            : eff.efforts.length > 0
+              ? eff.defaultEffort
+              : null
+        setDelegateAgentId(picked.id)
         setDelegateModelId(mid)
-        setDelegateEffort(eff.efforts.length > 0 ? eff.defaultEffort : null)
+        setDelegateEffort(nextEffort)
       }
     }
     setDelegateOpen(true)
@@ -1459,13 +1494,15 @@ export function SessionView({
 
   const handleSubmitDelegate = async () => {
     if (!onDelegateSubAgent || !delegatePrompt.trim() || delegating) return
+    const submitHostId = executionHostId
+    const token = beginDelegationRequest(delegationGuardRef.current)
     setDelegating(true)
     try {
       const promptWithCtx =
         includeLastContext && latestAssistantText
           ? `${delegatePrompt.trim()}\n\n---\n【来自上游会话「${session.title}」的最新结论参考】\n${latestAssistantText.slice(0, 3200)}`
           : delegatePrompt.trim()
-      await onDelegateSubAgent({
+      const res = await onDelegateSubAgent({
         parentSessionId: session.id,
         agentId: delegateAgentId,
         modelId: delegateModelId,
@@ -1477,12 +1514,29 @@ export function SessionView({
         prompt: promptWithCtx,
         copies: delegateCopies,
       })
+      if (!isDelegationRequestCurrent(delegationGuardRef.current, token)) {
+        return
+      }
+      const created = res?.created ?? []
+      const failedCount = res?.failedCount ?? 0
+      if (created.length === 0 && failedCount > 0) {
+        throw new Error(res?.firstError || t('派发子智能体失败', 'Failed to dispatch sub-agent'))
+      }
       setDelegatePrompt('')
       setDelegateRole('')
       setDelegateCopies(1)
       setDelegateOpen(false)
+      if (created[0]?.id) {
+        const targetNodeKey = `${submitHostId}:${created[0].id}`
+        dismissedWorkflowSessionsRef.current.delete(token.sessionKey)
+        setPendingWorkflowSelection(delegationGuardRef.current, targetNodeKey)
+        setSelectedWorkflowNodeKey(targetNodeKey)
+        setWorkflowSplitOpen(true)
+      }
     } finally {
-      setDelegating(false)
+      if (isDelegationRequestCurrent(delegationGuardRef.current, token)) {
+        setDelegating(false)
+      }
     }
   }
 
@@ -1596,9 +1650,21 @@ export function SessionView({
   useEffect(() => {
     const switchedSession = lastWorkflowSessionRef.current !== sessionCompositeKey
     lastWorkflowSessionRef.current = sessionCompositeKey
+    const pendingCheck = consumePendingWorkflowSelection(
+      delegationGuardRef.current,
+      workflowGraph.workers.map((w) => w.key),
+    )
     if (!hasWorkflowNodes) {
-      setWorkflowSplitOpen(false)
-      setSelectedWorkflowNodeKey(null)
+      if (!pendingCheck.stillWaiting) {
+        setWorkflowSplitOpen(false)
+        setSelectedWorkflowNodeKey(null)
+      }
+      return
+    }
+    if (pendingCheck.matchedKey) {
+      dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
+      setSelectedWorkflowNodeKey(pendingCheck.matchedKey)
+      setWorkflowSplitOpen(true)
       return
     }
     setSelectedWorkflowNodeKey((cur) =>
@@ -1615,11 +1681,13 @@ export function SessionView({
   }, [hasWorkflowNodes, sessionCompositeKey, splitContainerWidth, workflowGraph.workers])
 
   const handleCloseWorkflowSplit = useCallback(() => {
+    cancelPendingWorkflowSelection(delegationGuardRef.current)
     dismissedWorkflowSessionsRef.current.add(sessionCompositeKey)
     setWorkflowSplitOpen(false)
   }, [sessionCompositeKey])
 
   const handleToggleWorkflowSplit = useCallback(() => {
+    cancelPendingWorkflowSelection(delegationGuardRef.current)
     setWorkflowSplitOpen((prev) => {
       const next = !prev
       if (next) {
@@ -1632,8 +1700,14 @@ export function SessionView({
     })
   }, [sessionCompositeKey, workflowGraph.workers])
 
+  const handleUserSelectWorkflowNode = useCallback((nodeKey: string) => {
+    cancelPendingWorkflowSelection(delegationGuardRef.current)
+    setSelectedWorkflowNodeKey(nodeKey)
+  }, [])
+
   const handleInspectWorkflowNode = useCallback(
     (hostId: string, sessionId: string) => {
+      cancelPendingWorkflowSelection(delegationGuardRef.current)
       const targetKey = `${hostId}:${sessionId}`
       const matched = workflowGraph.workers.find(
         (w) => w.key === targetKey || (w.hostId === hostId && w.sessionId === sessionId),
@@ -1650,8 +1724,20 @@ export function SessionView({
     [executionHostId, onOpenHostSession, onSelectSession, sessionCompositeKey, workflowGraph.workers],
   )
 
+  const handleSelectWorkflowNodeKey = useCallback(
+    (nodeKey: string) => {
+      cancelPendingWorkflowSelection(delegationGuardRef.current)
+      if (!workflowGraph.workers.some((w) => w.key === nodeKey)) return
+      dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
+      setSelectedWorkflowNodeKey(nodeKey)
+      setWorkflowSplitOpen(true)
+    },
+    [sessionCompositeKey, workflowGraph.workers],
+  )
+
   const handleCollabCardJump = useCallback(
     (target: CollabJumpTarget, collab: import('../types').CollabMeta) => {
+      if (collab.native === true) return
       if (target.kind === 'session') {
         const key = `${target.hostId}:${target.sessionId}`
         const matched = workflowGraph.workers.find(
@@ -1659,14 +1745,14 @@ export function SessionView({
         )
         if (matched) {
           dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
-          setSelectedWorkflowNodeKey(matched.key)
+          handleUserSelectWorkflowNode(matched.key)
           setWorkflowSplitOpen(true)
           return
         }
       }
       onJumpCollabTarget?.(target, collab)
     },
-    [onJumpCollabTarget, sessionCompositeKey, workflowGraph.workers],
+    [handleUserSelectWorkflowNode, onJumpCollabTarget, sessionCompositeKey, workflowGraph.workers],
   )
 
   const handleStartWorkflowSplitDrag = useCallback(
@@ -1778,6 +1864,7 @@ export function SessionView({
         workflowRunningCount={workflowGraph.runningCount}
         onToggleWorkflowSplit={hasWorkflowNodes ? handleToggleWorkflowSplit : undefined}
         onInspectWorkflowNode={hasWorkflowNodes ? handleInspectWorkflowNode : undefined}
+        onSelectWorkflowNodeKey={hasWorkflowNodes ? handleSelectWorkflowNodeKey : undefined}
       />
       <div ref={splitContainerRef} className="flex min-h-0 flex-1 overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -2505,8 +2592,17 @@ export function SessionView({
               selectedNodeKey={selectedWorkflowNodeKey}
               activeSessionHostId={executionHostId}
               hostCtx={effectiveCollabHostCtx}
-              onSelectNode={setSelectedWorkflowNodeKey}
+              onSelectNode={handleUserSelectWorkflowNode}
               onClose={handleCloseWorkflowSplit}
+              onDelegateSubAgent={onDelegateSubAgent ? openDelegateDrawer : undefined}
+              onArchiveNode={
+                onArchiveWorkflowNode
+                  ? (node) =>
+                      !node.native && node.canArchive && node.sessionId
+                        ? onArchiveWorkflowNode(node.hostId, node.sessionId)
+                        : undefined
+                  : undefined
+              }
               onOpenFullSession={onOpenHostSession}
               onSelectChildNode={handleInspectWorkflowNode}
               onJumpCollabTarget={handleCollabCardJump}

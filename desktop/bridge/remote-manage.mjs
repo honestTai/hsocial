@@ -9,6 +9,11 @@ import { redact } from '../../dist/core/log.js'
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 const pick = (value, keys) => Object.fromEntries(keys.filter((k) => value?.[k] !== undefined).map((k) => [k, value[k]]))
 const only = (...keys) => (params) => pick(params, keys)
+function googleStatus({ google } = {}) {
+  const status = pick(google, ['available','connected','expired','signingIn','email','enabledServiceIds'])
+  status.services = (google?.services || []).map(only('id','name','enName','description','enDescription','kind','group','granted','enabled'))
+  return { google: status }
+}
 const text = (value, max = 300) => (value ? String(redact(String(value))).slice(0, max) : null)
 
 const checkResult = (c) => c && {
@@ -220,11 +225,12 @@ const METHODS = {
   }),
 
   // Google for the assistant on this computer. The browser runs on the caller; the grant stays here.
-  'google.status': read('confirm_writes', { params: only() }),
+  'google.status': read('confirm_writes', { params: only(), result: googleStatus }),
   // Whoever may talk to the assistant may connect an account for it.
-  'google.begin': write({ grant: 'confirm_writes', params: only('redirectUri', 'client') }),
-  'google.finish': write({ grant: 'confirm_writes', params: only('state', 'code'), timeoutMs: 40_000 }),
-  'google.signOut': write({ params: only() }),
+  'google.begin': write({ grant: 'confirm_writes', params: only('redirectUri', 'client', 'serviceIds'), result: only('url') }),
+  'google.setServices': write({ params: only('serviceIds'), result: googleStatus }),
+  'google.finish': write({ grant: 'confirm_writes', params: only('state', 'code'), result: googleStatus, timeoutMs: 40_000 }),
+  'google.signOut': write({ params: only(), result: googleStatus }),
 
   // Agents
   'acp.checkAgentUpdates': read('confirm_writes', { timeoutMs: SLOW_MS }),

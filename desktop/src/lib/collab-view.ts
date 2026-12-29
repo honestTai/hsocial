@@ -163,6 +163,20 @@ export function isOwnedChildSession(
 }
 
 export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext): ResolvedCollabView {
+  // Native CLI-internal sub-agent telemetry never maps to a managed hsocial session and
+  // must never resolve remoteOrigin or emit a clickable session jump/RPC target.
+  if (collab.native === true) {
+    const running = Boolean(collab.status === 'running' || collab.targetStatus === 'running')
+    return {
+      sessionId: null,
+      title: collab.targetTitle || collab.role || null,
+      agentId: collab.targetAgentId || null,
+      liveRunning: running,
+      waiting: false,
+      jump: null,
+    }
+  }
+
   const isDevice = collab.scope === 'device'
   const rawTargetHostId = isDevice ? collab.targetHost?.hostId : ctx.executionHostId
   const clientHostId = isDevice
@@ -216,8 +230,10 @@ export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext):
   const sessionId = collab.targetSessionId || matchedSession?.id || null
   const title = collab.targetTitle || matchedSession?.title || null
   const agentId = collab.targetAgentId || matchedSession?.agentId || null
+  const actuallyRunning = Boolean(hostOnline && sessionId && hostRunningSet?.has(sessionId))
+  const isArchivedIdle = Boolean(matchedSession?.archived && !actuallyRunning)
   const waiting = Boolean(
-    hostOnline && ((matchedSession?.pendingCount ?? 0) > 0 || (matchedSession?.questionCount ?? 0) > 0),
+    !isArchivedIdle && hostOnline && ((matchedSession?.pendingCount ?? 0) > 0 || (matchedSession?.questionCount ?? 0) > 0),
   )
   const collabStampMs = Date.parse(collab.finishedAt || collab.startedAt || '')
   const summaryStampMs = Date.parse(matchedSession?.updatedAt || '')
@@ -229,14 +245,17 @@ export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext):
   // When wait=false dispatch just returned targetStatus:'running' before the peer summary/running set
   // has caught up, honor targetStatus:'running'. Conversely, if a fresher stop_session/get_session
   // already confirmed targetStatus:'idle' before the stale running set cleared, honor 'idle'.
-  const targetStatusFresherRunning = collab.targetStatus === 'running' && collabFresherThanSummary
+  // Archived sessions cannot be resurrected by stale historical targetStatus:'running' flags because
+  // archiving forbids active runs and does not bump updatedAt.
+  const targetStatusFresherRunning = !isArchivedIdle && collab.targetStatus === 'running' && collabFresherThanSummary
   const targetStatusFresherIdle =
     collab.status !== 'running' && collab.targetStatus === 'idle' && collabFresherThanSummary
   const liveRunning = Boolean(
-    hostOnline &&
+    !isArchivedIdle &&
+      hostOnline &&
       (collab.status === 'running' ||
         targetStatusFresherRunning ||
-        (!targetStatusFresherIdle && Boolean(sessionId && hostRunningSet?.has(sessionId)))),
+        (!targetStatusFresherIdle && actuallyRunning)),
   )
 
   const targetHostName =
@@ -320,6 +339,11 @@ export function extractRemoteLinkedSessions(
     const peerSessions =
       hostId === 'local' ? (ctx.localSessions ?? []) : (ctx.peerSessionsByHost?.[hostId] ?? [])
     const summary = peerSessions.find((s) => s.id === resolved.sessionId)
+    const hostRunningSet =
+      hostId === 'local'
+        ? ctx.localRunningIds
+        : new Set(ctx.peerRunningIdsByHost?.[hostId] ?? [])
+    if (summary?.archived && !hostRunningSet?.has(summary.id)) continue
     const hasDispatch = group.events.some(isAcceptedDispatchEvent)
     const ownedChild = isOwnedChildSession(session, hostId, resolved.sessionId, summary, ctx)
     if (!hasDispatch && !ownedChild) continue
@@ -374,6 +398,7 @@ export function extractRemoteLinkedSessions(
           ? new Set(ctx.peerRunningIdsByHost?.[hostId] ?? [])
           : undefined
     for (const summary of summaries) {
+      if (summary.archived) continue
       const key = `${hostId}:${summary.id}`
       if (byKey.has(key) || ancestorKeys.has(key)) continue
       if (!isOwnedChildSession(session, hostId, summary.id, summary, ctx)) continue
@@ -414,6 +439,9 @@ export interface MergedCollabItem {
 }
 
 export function collabMergeKey(collab: CollabMeta, ctx: CollabHostContext): string {
+  if (collab.native === true) {
+    return `${collab.scope}:local:native:${collab.id}`
+  }
   const resolved = resolveCollabTarget(collab, ctx)
   const targetHostId =
     collab.scope === 'device'
@@ -491,11 +519,16 @@ export function mergeCollabTimeline(
     let role = primary.role
     let targetTitle = primary.targetTitle
     let targetAgentId = primary.targetAgentId
+    // Treat (targetModelId, targetEffort) as an atomic pair from the latest event carrying a model
+    // so switching from an effort-enabled model to an effort-less model never inherits stale effort.
+    let targetModelId = primary.targetModelId
+    let targetEffort = primary.targetModelId ? primary.targetEffort : undefined
     let targetSessionId = primary.targetSessionId
     let targetHost = primary.targetHost
     let sourceAgentId = primary.sourceAgentId
+    const isNative = events.some((ev) => ev.native === true) ? true : undefined
     let summary = primary.summary
-    let targets = primary.targets
+    let targets = isNative ? undefined : primary.targets
 
     // Treat response-level state (targetStatus, timedOut, hasReply) as a coherent snapshot from the
     // latest completed response rather than smearing stale timedOut=true flags across subsequent successes.
@@ -520,15 +553,27 @@ export function mergeCollabTimeline(
     const hasDispatch = lastDispatchIdx >= 0
     const cycleEvents = hasDispatch ? events.slice(lastDispatchIdx) : events
 
-    for (const ev of events) {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const ev = events[i]
       if (!role && ev.role) role = ev.role
       if (!targetTitle && ev.targetTitle) targetTitle = ev.targetTitle
       if (!targetAgentId && ev.targetAgentId) targetAgentId = ev.targetAgentId
+      if (!targetModelId && ev.targetModelId) {
+        targetModelId = ev.targetModelId
+        targetEffort = ev.targetEffort
+      } else if (
+        targetModelId &&
+        targetEffort === undefined &&
+        ev.targetModelId === targetModelId &&
+        ev.targetEffort !== undefined
+      ) {
+        targetEffort = ev.targetEffort
+      }
       if (!targetSessionId && ev.targetSessionId) targetSessionId = ev.targetSessionId
       if (!targetHost && ev.targetHost) targetHost = ev.targetHost
       if (!sourceAgentId && ev.sourceAgentId) sourceAgentId = ev.sourceAgentId
       if (!summary && ev.summary) summary = ev.summary
-      if ((!targets || targets.length === 0) && ev.targets?.length) targets = ev.targets
+      if (!isNative && (!targets || targets.length === 0) && ev.targets?.length) targets = ev.targets
     }
 
     const CONTINUATION_GAP_MS = 60_000
@@ -648,16 +693,22 @@ export function mergeCollabTimeline(
       ...(role ? { role } : {}),
       ...(targetTitle ? { targetTitle } : {}),
       ...(targetAgentId ? { targetAgentId } : {}),
-      ...(targetSessionId ? { targetSessionId } : {}),
+      ...(targetModelId ? { targetModelId } : {}),
+      ...(targetEffort !== undefined ? { targetEffort } : {}),
+      ...(isNative ? { targetSessionId: null } : targetSessionId ? { targetSessionId } : {}),
       ...(targetHost ? { targetHost } : {}),
       ...(sourceAgentId ? { sourceAgentId } : {}),
       ...(summary ? { summary } : {}),
-      ...(targets ? { targets } : {}),
+      ...(isNative ? { targets: undefined } : targets ? { targets } : {}),
       targetStatus,
       timedOut,
       hasReply,
       ...(dispatchAccepted ? { dispatchAccepted } : {}),
+      ...(isNative ? { native: true } : {}),
       ...(totalDurationMs !== undefined ? { durationMs: totalDurationMs } : {}),
+    }
+    if (isNative) {
+      delete merged.targets
     }
 
     return {
@@ -668,6 +719,100 @@ export function mergeCollabTimeline(
       totalDurationMs,
     }
   })
+}
+
+/**
+ * Pure session-scoped delegation request guard that invalidates in-flight callbacks
+ * across A -> B -> A session visits (not just A -> B), preventing stale RPC completions
+ * from clearing a new draft or hijacking workflow node selection.
+ */
+export interface DelegationGuardState {
+  activeSessionKey: string
+  visitEpoch: number
+  reqId: number
+  pendingSelect: { sessionKey: string; visitEpoch: number; nodeKey: string; createdAt: number } | null
+}
+
+export function createDelegationGuard(initialSessionKey: string): DelegationGuardState {
+  return {
+    activeSessionKey: initialSessionKey,
+    visitEpoch: 1,
+    reqId: 0,
+    pendingSelect: null,
+  }
+}
+
+export function switchDelegationSession(state: DelegationGuardState, nextSessionKey: string): boolean {
+  if (state.activeSessionKey === nextSessionKey) return false
+  state.activeSessionKey = nextSessionKey
+  state.visitEpoch++
+  state.reqId++
+  state.pendingSelect = null
+  return true
+}
+
+export function beginDelegationRequest(state: DelegationGuardState): {
+  sessionKey: string
+  visitEpoch: number
+  reqId: number
+} {
+  state.reqId++
+  return {
+    sessionKey: state.activeSessionKey,
+    visitEpoch: state.visitEpoch,
+    reqId: state.reqId,
+  }
+}
+
+export function isDelegationRequestCurrent(
+  state: DelegationGuardState,
+  token: { sessionKey: string; visitEpoch: number; reqId: number },
+): boolean {
+  return (
+    state.activeSessionKey === token.sessionKey &&
+    state.visitEpoch === token.visitEpoch &&
+    state.reqId === token.reqId
+  )
+}
+
+export function setPendingWorkflowSelection(
+  state: DelegationGuardState,
+  nodeKey: string,
+  now = Date.now(),
+): void {
+  state.pendingSelect = {
+    sessionKey: state.activeSessionKey,
+    visitEpoch: state.visitEpoch,
+    nodeKey,
+    createdAt: now,
+  }
+}
+
+export function cancelPendingWorkflowSelection(state: DelegationGuardState): void {
+  state.pendingSelect = null
+}
+
+export function consumePendingWorkflowSelection(
+  state: DelegationGuardState,
+  availableNodeKeys: readonly string[],
+  now = Date.now(),
+  ttlMs = 15_000,
+): { matchedKey: string | null; stillWaiting: boolean } {
+  const pending = state.pendingSelect
+  if (!pending) return { matchedKey: null, stillWaiting: false }
+  if (
+    pending.sessionKey !== state.activeSessionKey ||
+    pending.visitEpoch !== state.visitEpoch ||
+    now - pending.createdAt > ttlMs
+  ) {
+    state.pendingSelect = null
+    return { matchedKey: null, stillWaiting: false }
+  }
+  if (availableNodeKeys.includes(pending.nodeKey)) {
+    state.pendingSelect = null
+    return { matchedKey: pending.nodeKey, stillWaiting: false }
+  }
+  return { matchedKey: null, stillWaiting: true }
 }
 
 export function resolveRemoteOriginJump(
@@ -685,6 +830,12 @@ export function formatCollabActionText(collab: CollabMeta, isEn: boolean): strin
   const errored = collab.status === 'error'
   const isDevice = collab.scope === 'device'
   const hostLabel = collab.targetHost?.hostName || (isEn ? 'remote device' : '远端设备')
+
+  if (collab.native === true) {
+    if (errored) return isEn ? 'Built-in sub-agent failed' : '内置子代理未完成'
+    if (running) return isEn ? 'Built-in sub-agent running' : '内置子代理执行中'
+    return isEn ? 'Built-in sub-agent completed' : '内置子代理已完成'
+  }
 
   if (errored) {
     if (isDevice) return isEn ? `Cross-device call to ${hostLabel} failed` : `与「${hostLabel}」协作未完成`
@@ -814,4 +965,60 @@ export function formatAgentShortName(agentId: string | null | undefined): string
     case 'qwen': return 'Qwen'
     default: return agentId ? agentId.slice(0, 18) : 'Agent'
   }
+}
+
+const EFFORT_SHORT_LABELS: Record<string, string> = {
+  low: 'Low',
+  medium: 'Med',
+  high: 'High',
+  xhigh: 'XHigh',
+  max: 'Max',
+}
+
+/**
+ * Formats a model ID + optional effort into a concise studio label for topology cards
+ * (e.g. `gemini-4-hydrogen` + `xhigh` -> `Gemini Hydrogen · XHigh`).
+ */
+export function formatModelShortName(
+  modelId: string | null | undefined,
+  effort?: string | null,
+): string {
+  const raw = (modelId || '').trim()
+  if (!raw || raw.toLowerCase() === 'default' || raw.toLowerCase() === 'inherit') return ''
+
+  let base = raw
+  const slashIdx = base.lastIndexOf('/')
+  if (slashIdx >= 0 && slashIdx < base.length - 1) {
+    base = base.slice(slashIdx + 1)
+  }
+
+  let parsedEffort = (effort || '').trim().toLowerCase()
+  const parenMatch = base.match(/\s*\((low|medium|high|xhigh|max|default)\)\s*$/i)
+  if (parenMatch) {
+    if (!parsedEffort) parsedEffort = parenMatch[1].toLowerCase()
+    base = base.slice(0, parenMatch.index).trim()
+  }
+
+  const lower = base.toLowerCase()
+  let label = base
+  if (lower === 'gemini-4-neon') label = 'Gemini Neon'
+  else if (lower === 'gemini-4-hydrogen') label = 'Gemini Hydrogen'
+  else if (lower === 'gemini-4-carbon') label = 'Gemini Carbon'
+  else if (lower === 'gemini-helium' || lower === 'gemini-4-helium') label = 'Gemini Helium'
+  else if (lower === 'gemini-pro-orchestrator-neon') label = 'Orchestrator Neon'
+  else if (lower === 'gemini-pro-orchestrator') label = 'Orchestrator Carbon'
+  else if (/^claude-(opus|sonnet|haiku)-(\d+)-(\d+)$/i.test(base)) {
+    const m = base.match(/^claude-(opus|sonnet|haiku)-(\d+)-(\d+)$/i)!
+    label = `Claude ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}.${m[3]}`
+  } else if (/^claude-(opus|sonnet|haiku)-(\d+)$/i.test(base)) {
+    const m = base.match(/^claude-(opus|sonnet|haiku)-(\d+)$/i)!
+    label = `Claude ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`
+  } else if (/^(opus|sonnet|haiku)$/i.test(base)) {
+    label = `Claude ${base[0].toUpperCase()}${base.slice(1).toLowerCase()}`
+  } else if (label.length > 26) {
+    label = `${label.slice(0, 25)}…`
+  }
+
+  const effTag = parsedEffort && parsedEffort !== 'default' ? EFFORT_SHORT_LABELS[parsedEffort] : ''
+  return effTag ? `${label} · ${effTag}` : label
 }

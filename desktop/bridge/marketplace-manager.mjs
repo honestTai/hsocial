@@ -139,6 +139,21 @@ function hasRemotePluginUpdate(installed, remote) {
   return Boolean(remoteSha && instSha && remoteSha !== instSha)
 }
 
+const WIN_RETRY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
+const WIN_RENAME_DELAYS_MS = [50, 100, 150, 250, 350, 500]
+
+async function renameWithRetry(from, to) {
+  if (process.platform !== 'win32') return rename(from, to)
+  for (let i = 0; ; i++) {
+    try {
+      return await rename(from, to)
+    } catch (err) {
+      if (!WIN_RETRY_CODES.has(err?.code) || i >= WIN_RENAME_DELAYS_MS.length) throw err
+      await new Promise((resolve) => setTimeout(resolve, WIN_RENAME_DELAYS_MS[i]))
+    }
+  }
+}
+
 const DEFAULT_AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000 // 6h
 
 export class MarketplaceManager {
@@ -154,6 +169,7 @@ export class MarketplaceManager {
         : DEFAULT_AUTO_UPDATE_INTERVAL_MS
     this.stateFile = join(this.homeDir, 'marketplace.json')
     this.lockFile = join(this.homeDir, 'marketplace.lock')
+    this.onBeforeWorkspaceAppReplace = typeof opts.onBeforeWorkspaceAppReplace === 'function' ? opts.onBeforeWorkspaceAppReplace : null
     this.onWorkspaceAppsChanged = typeof opts.onWorkspaceAppsChanged === 'function' ? opts.onWorkspaceAppsChanged : null
     this.onChange = typeof opts.onChange === 'function' ? opts.onChange : null
     this.onAutoUpdate = typeof opts.onAutoUpdate === 'function' ? opts.onAutoUpdate : null
@@ -644,21 +660,26 @@ export class MarketplaceManager {
     const next = join(staging, 'next')
     const wasInstalled = existsSync(dest)
     let keepBackup = false
+    let release = null
     try {
       if (payload) await cp(payload, next, { recursive: true })
-      if (wasInstalled) await rename(dest, backup)
+      if (isApp && wasInstalled && this.onBeforeWorkspaceAppReplace) {
+        release = await this.onBeforeWorkspaceAppReplace(pluginId)
+      }
+      if (wasInstalled) await renameWithRetry(dest, backup)
       try {
-        if (payload) await rename(next, dest)
+        if (payload) await renameWithRetry(next, dest)
         await this._reload(pluginId, isApp)
       } catch {
         keepBackup = wasInstalled
-        if (payload && existsSync(dest)) await rename(dest, next)
-        if (existsSync(backup)) await rename(backup, dest)
+        if (payload && existsSync(dest)) await renameWithRetry(dest, next)
+        if (existsSync(backup)) await renameWithRetry(backup, dest)
         await this._reload(pluginId, isApp).catch(() => {})
         throw new Error(wasInstalled ? '插件更新后加载失败，已回滚至旧版本' : '插件安装后加载失败，已回滚')
       }
     } finally {
-      if (!keepBackup || !existsSync(backup)) await rm(staging, { recursive: true, force: true })
+      try { release?.() } catch {}
+      if (!keepBackup || !existsSync(backup)) await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
     }
   }
 

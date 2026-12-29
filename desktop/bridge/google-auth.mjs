@@ -22,6 +22,14 @@ const EARLY_MS = 2 * 60_000
 const scope = (name) => `https://www.googleapis.com/auth/${name}`
 
 /** The generally available Google Workspace MCP servers. `scopes` must all be granted for a server to be offered. */
+const english = {
+  gmail: ['Gmail', 'Read and reply to email'], calendar: ['Google Calendar', 'View schedules and arrange events'],
+  drive: ['Google Drive', 'Find and organize files'], docs: ['Google Docs', 'Read and edit documents'],
+  sheets: ['Google Sheets', 'Read and update spreadsheets'], slides: ['Google Slides', 'Read and edit presentations'],
+  tasks: ['Google Tasks', 'Manage tasks'], people: ['Google Contacts', 'Find contacts'], chat: ['Google Chat', 'Read and send messages'],
+  forms: ['Google Forms', 'Read forms and responses, create forms'], meet: ['Google Meet', 'Manage meeting spaces and read conference records'],
+  classroom: ['Google Classroom', 'Read courses and assignments'], youtube: ['YouTube', 'Browse subscriptions, playlists, channels and videos'],
+}
 export const GOOGLE_SERVICES = [
   { id: 'gmail', name: 'Gmail', description: '读邮件、写回信，发送前问你', url: 'https://gmailmcp.googleapis.com/mcp/v1', scopes: ['gmail.modify'] },
   { id: 'calendar', name: 'Google 日历', description: '看日程、约时间', url: 'https://calendarmcp.googleapis.com/mcp/v1', scopes: ['calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events'] },
@@ -35,7 +43,19 @@ export const GOOGLE_SERVICES = [
     id: 'chat', name: 'Google Chat', description: '查看和发送聊天消息', url: 'https://chatmcp.googleapis.com/mcp/v1',
     scopes: ['chat.spaces.readonly', 'chat.memberships.readonly', 'chat.messages.readonly', 'chat.messages.create', 'chat.users.readstate'],
   },
-].map((s) => ({ ...s, scopes: s.scopes.map(scope) }))
+  { id: 'forms', name: 'Google 表单', description: '查看表单、答复和创建表单', scopes: ['forms.body.readonly','forms.responses.readonly','forms.body'] },
+  { id: 'meet', name: 'Google Meet', description: '创建会议空间、查看会议记录和转写', scopes: ['meetings.space.readonly','meetings.space.created'] },
+  { id: 'classroom', name: 'Google 课堂', description: '查看课程和作业', scopes: ['classroom.courses.readonly','classroom.coursework.me.readonly'] },
+  { id: 'youtube', name: 'YouTube', description: '查看订阅、播放列表、频道和搜索视频', scopes: ['youtube.readonly'] },
+].map(service => ({ ...service, scopes: service.scopes.map(scope), kind: service.url ? 'mcp' : 'rest',
+  group: service.url ? 'workspace' : service.id === 'youtube' ? 'media' : 'workspace_extra',
+  enName: english[service.id][0], enDescription: english[service.id][1] }))
+
+const core = GOOGLE_SERVICES.filter(service => service.kind === 'mcp').map(service => service.id)
+function selection(ids) {
+  if (!Array.isArray(ids) || ids.some(id => !GOOGLE_SERVICES.some(service => service.id === id))) throw fail('无效的 Google 服务', 'USAGE')
+  return [...new Set(ids)]
+}
 
 export const GOOGLE_SCOPES = ['openid', 'email', ...new Set(GOOGLE_SERVICES.flatMap((s) => s.scopes))]
 
@@ -61,6 +81,7 @@ export class GoogleAuth {
   #flow = null
   #client = null
   #receiver = null
+  #enabled = null
 
   constructor({ homeDir, client = null, borrowsClient = false, fetchImpl = globalThis.fetch, onChange = () => {}, now = Date.now } = {}) {
     this.dir = homeDir
@@ -73,7 +94,7 @@ export class GoogleAuth {
   }
 
   get files() {
-    return { lock: join(this.dir, '.google.lock'), tokens: join(this.dir, 'tokens.json'), client: join(this.dir, 'client.json') }
+    return { lock: join(this.dir, '.google.lock'), services: join(this.dir, 'services.json'), tokens: join(this.dir, 'tokens.json'), client: join(this.dir, 'client.json') }
   }
 
   async init() {
@@ -82,6 +103,18 @@ export class GoogleAuth {
     this.#client = validClient(await readPrivateJsonStrict(this.files.client).catch(() => null)) ?? this.builtInClient
     const saved = await readPrivateJsonStrict(this.files.tokens).catch(() => null)
     if (typeof saved?.refreshToken === 'string' && saved.refreshToken) this.#tokens = saved
+    const settings = await readPrivateJsonStrict(this.files.services)
+    if (settings) this.#enabled = selection(settings.enabledServiceIds)
+    return this.status()
+  }
+
+  async setServices(serviceIds) {
+    const enabledServiceIds = selection(serviceIds)
+    await withFileTransaction(this.files.lock, async () => {
+      await writeFileAtomic(this.files.services, JSON.stringify({ enabledServiceIds }) + '\n')
+      this.#enabled = enabledServiceIds
+    })
+    this.#changed()
     return this.status()
   }
 
@@ -93,14 +126,18 @@ export class GoogleAuth {
   /** Safe to show and to send to paired devices. */
   status() {
     const granted = new Set(this.#tokens?.scopes ?? [])
+    const allowed = GOOGLE_SERVICES.filter(service => service.scopes.every(value => granted.has(value))).map(service => service.id)
+    const enabledServiceIds = [...(this.#enabled ?? (allowed.length ? allowed : core))]
     return {
       available: Boolean(this.#client),
       connected: Boolean(this.#tokens && !this.#tokens.expired),
       expired: Boolean(this.#tokens?.expired),
       signingIn: Boolean(this.#flow),
       email: this.#tokens?.email ?? null,
-      services: GOOGLE_SERVICES.map(({ id, name, description, scopes }) => ({
-        id, name, description, granted: Boolean(this.#tokens && !this.#tokens.expired) && scopes.every((s) => granted.has(s)),
+      enabledServiceIds,
+      services: GOOGLE_SERVICES.map(({ id, name, description, enName, enDescription, kind, group }) => ({
+        id, name, description, enName, enDescription, kind, group, enabled: enabledServiceIds.includes(id),
+        granted: Boolean(this.#tokens && !this.#tokens.expired) && allowed.includes(id),
       })),
     }
   }
@@ -115,19 +152,21 @@ export class GoogleAuth {
    * one-time code back to finish(), and the tokens never leave this machine.
    * That computer also sends its client, for a server that was installed without one.
    */
-  async begin({ redirectUri, client } = {}) {
+  async begin({ redirectUri, client, serviceIds } = {}) {
     if (this.disposed) throw fail('服务已关闭', 'DISPOSED')
     const using = this.#client ?? validClient(client)
     if (!using) throw fail('这个版本还没有配置 Google 登录', 'GOOGLE_NOT_CONFIGURED')
     if (!/^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(String(redirectUri))) throw fail('无效的登录返回地址', 'USAGE')
+    const selected = serviceIds === undefined ? [...core, ...this.status().enabledServiceIds] : selection(serviceIds)
+    const scopes = new Set(GOOGLE_SERVICES.filter(service => selected.includes(service.id)).flatMap(service => service.scopes))
     this.cancelSignIn()
-    const flow = { client: using, redirectUri, state: b64u(randomBytes(24)), verifier: b64u(randomBytes(48)) }
+    const flow = { client: using, redirectUri, state: b64u(randomBytes(24)), verifier: b64u(randomBytes(48)), serviceIds: serviceIds === undefined ? null : selected }
     flow.timer = setTimeout(() => { if (this.#flow === flow) this.cancelSignIn() }, SIGN_IN_MS)
     flow.timer.unref()
     this.#flow = flow
     this.#changed()
     const params = new URLSearchParams({
-      client_id: flow.client.id, redirect_uri: redirectUri, response_type: 'code', scope: GOOGLE_SCOPES.join(' '),
+      client_id: flow.client.id, redirect_uri: redirectUri, response_type: 'code', scope: ['openid','email', ...scopes].join(' '), include_granted_scopes: 'true',
       code_challenge: b64u(createHash('sha256').update(flow.verifier).digest()), code_challenge_method: 'S256', state: flow.state,
       access_type: 'offline', prompt: 'consent',
     })
@@ -140,28 +179,33 @@ export class GoogleAuth {
     if (!flow || !same(state, flow.state)) throw fail('登录已失效，请重新点登录', 'GOOGLE_STATE')
     this.#endFlow()
     try {
-      if (code) await this.#exchange(flow.client, String(code), flow.verifier, flow.redirectUri)
+      if (code) {
+        await this.#exchange(flow.client, String(code), flow.verifier, flow.redirectUri)
+        if (flow.serviceIds) await this.setServices(flow.serviceIds)
+      }
     } finally { this.#changed() }
     return this.status()
   }
 
   /** Returns the page to open in the system browser. A second click starts over. */
-  async signIn(target = this) {
+  async signIn(target = this, { serviceIds } = {}) {
+    if (typeof target?.begin !== 'function') { serviceIds = target?.serviceIds; target = this }
     this.#receiver?.close()
     const receiver = http.createServer((req, res) => {
-      const url = new URL(req.url, 'http://127.0.0.1')
+      const url = URL.parse(req.url, 'http://127.0.0.1')
       const answer = (status, title, text) => {
-        res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', connection: 'close' })
+        res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', connection: 'close',
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' })
         res.end(page(title, text))
       }
-      if (req.method !== 'GET' || url.pathname !== '/') return answer(404, '页面不存在', '')
+      if (req.method !== 'GET' || url?.pathname !== '/') return answer(404, '页面不存在', '')
       const code = url.searchParams.get('code')
       Promise.resolve(target.finish({ state: url.searchParams.get('state') ?? '', code }))
         .then(() => {
           receiver.close()
           return code ? answer(200, '已登录', '可以关闭这个页面，回到 hsocial。') : answer(200, '没有登录', '可以关闭这个页面。')
         })
-        .catch((err) => answer(err.code === 'GOOGLE_STATE' ? 400 : 200, '登录没有完成', err.code?.startsWith?.('GOOGLE') ? err.message : '请回到 hsocial 重试。'))
+        .catch((err) => answer(err.code === 'GOOGLE_STATE' ? 400 : 200, '登录没有完成', '请回到 hsocial 重试。'))
     })
     this.#receiver = receiver
     try {
@@ -172,6 +216,7 @@ export class GoogleAuth {
       receiver.unref()
       setTimeout(() => receiver.close(), SIGN_IN_MS).unref()
       return await target.begin({
+        ...(serviceIds !== undefined && { serviceIds: selection(serviceIds) }),
         redirectUri: `http://127.0.0.1:${receiver.address().port}`,
         ...(target !== this && this.#client && { client: { client_id: this.#client.id, client_secret: this.#client.secret } }),
       })
@@ -208,11 +253,14 @@ export class GoogleAuth {
       client_id: client.id, ...(client.secret && { client_secret: client.secret }), code, code_verifier: verifier,
       grant_type: 'authorization_code', redirect_uri: redirectUri,
     })
-    if (!data.access_token || !data.refresh_token) throw fail('Google 没有返回长期授权，请重试', 'GOOGLE_AUTH')
+    if (!data.access_token) throw fail('Google 没有返回授权，请重试', 'GOOGLE_AUTH')
     const profile = await this.fetchImpl(PROFILE_URL, { headers: { authorization: `Bearer ${data.access_token}` }, redirect: 'error', signal: AbortSignal.timeout(REQUEST_MS) })
       .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    const sameAccount = profile?.email && profile.email === this.#tokens?.email && client.id === this.#tokens.clientId
+    const refreshToken = data.refresh_token || (sameAccount && this.#tokens.refreshToken)
+    if (!refreshToken) throw fail('Google 没有返回长期授权，请重试', 'GOOGLE_AUTH')
     await this.#save({
-      refreshToken: data.refresh_token, accessToken: data.access_token, expiresAt: this.now() + Number(data.expires_in || 3600) * 1000,
+      refreshToken, accessToken: data.access_token, expiresAt: this.now() + Number(data.expires_in || 3600) * 1000,
       scopes: String(data.scope ?? '').split(' ').filter(Boolean), email: typeof profile?.email === 'string' ? profile.email.slice(0, 200) : null,
       clientId: client.id, ...(client !== this.#client && { client }),
     })

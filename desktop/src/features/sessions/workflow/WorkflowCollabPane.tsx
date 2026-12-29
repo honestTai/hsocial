@@ -1,4 +1,4 @@
-import { ChevronDown, GitBranch, List, Network, Search, X } from 'lucide-react'
+import { ChevronDown, GitBranch, List, Network, Plus, Search, X } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
 import { AgentMark } from '../../../components/AgentMark'
 import { OsGlyph } from '../../../components/OsGlyph'
@@ -12,6 +12,7 @@ import {
   partitionWorkflowWorkers,
   resolveWorkflowVisualStatus,
   type WorkflowGraphSnapshot,
+  type WorkflowNode,
   type WorkflowScopeFilter,
   type WorkflowStatusFilter,
   type WorkflowVisualStatus,
@@ -24,6 +25,8 @@ export interface WorkflowCollabPaneProps {
   hostCtx: CollabHostContext
   onSelectNode: (key: string) => void
   onClose: () => void
+  onDelegateSubAgent?: () => void
+  onArchiveNode?: (node: WorkflowNode) => Promise<void> | void
   onOpenFullSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
   onSelectChildNode?: (hostId: string, sessionId: string) => void
   onJumpCollabTarget?: (target: CollabJumpTarget, collab: CollabMeta) => void
@@ -56,6 +59,8 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
   hostCtx,
   onSelectNode,
   onClose,
+  onDelegateSubAgent,
+  onArchiveNode,
   onOpenFullSession,
   onSelectChildNode,
   onJumpCollabTarget,
@@ -168,6 +173,22 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          {onDelegateSubAgent && (
+            <button
+              type="button"
+              onClick={onDelegateSubAgent}
+              title={t('委派新的子智能体（支持同智能体换模型或跨智能体并行）', 'Delegate a new managed sub-agent')}
+              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] border px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
+              style={{
+                background: 'var(--bg-surface)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Plus size={11.5} />
+              <span>{t('委派', 'Delegate')}</span>
+            </button>
+          )}
           {isLargeFanOut && graphOpen && (
             <div
               role="group"
@@ -382,12 +403,23 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
                     <span className="min-w-0 flex-1 truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
                       {w.role || w.title || w.hostName}
                     </span>
+                    {w.modelLabel && (
+                      <span
+                        className="hidden max-w-[130px] shrink-0 truncate text-[10.5px] sm:inline"
+                        style={{ color: 'var(--text-tertiary)' }}
+                      >
+                        {w.modelLabel}
+                      </span>
+                    )}
                     {isLocal ? (
                       <span
                         className="shrink-0 rounded-[4px] px-1.5 py-0.2 text-[10px] font-medium"
-                        style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+                        style={{
+                          background: 'var(--bg-subtle)',
+                          color: w.native ? 'var(--text-tertiary)' : 'var(--text-secondary)',
+                        }}
                       >
-                        {t('子智能体', 'Sub-agent')}
+                        {w.native ? t('内置子代理', 'Built-in') : t('子智能体', 'Sub-agent')}
                       </span>
                     ) : (
                       <span
@@ -456,6 +488,8 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
           node={selectedNode}
           activeSessionHostId={activeSessionHostId}
           hostCtx={inspectorHostCtx}
+          onArchiveNode={onArchiveNode}
+          onDelegateSubAgent={onDelegateSubAgent}
           onOpenFullSession={onOpenFullSession}
           onSelectChildNode={onSelectChildNode}
           onJumpCollabTarget={onJumpCollabTarget}

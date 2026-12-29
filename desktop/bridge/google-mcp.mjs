@@ -5,6 +5,7 @@
 // agents see three: find a tool, read, write. Services are looked up on each call,
 // which lets a running conversation continue right after the user signs in.
 import { GOOGLE_SERVICES } from './google-auth.mjs'
+import { restTools, callRest } from './google-rest.mjs'
 
 const VERSION = '2026-07-28'
 const CLIENT_INFO = { name: 'hsocial', version: '1.0.0' }
@@ -84,7 +85,8 @@ export class GoogleMcp {
   }
 
   services() {
-    return this.auth.grantedServices()
+    const status = this.auth.status()
+    return this.auth.grantedServices().filter(service => !status.enabledServiceIds || status.enabledServiceIds.includes(service.id))
   }
 
   async #post(service, method, params, signal) {
@@ -122,6 +124,7 @@ export class GoogleMcp {
   }
 
   async #serviceTools(service, signal) {
+    if (service.kind === 'rest') return restTools(service.id)
     const held = this.#tools.get(service.id)
     if (held && Date.now() - held.at < TOOLS_MS) return held.tools
     const tools = []
@@ -149,6 +152,17 @@ export class GoogleMcp {
 
   /** Ask, then repeat the identical call with the answer. */
   async #run(sessionId, service, name, args, signal, approved) {
+    this.#service(service.id)
+    if (service.kind === 'rest') {
+      const data = await callRest(service.id, name, args, async (url, init, force) => {
+        const token = await this.auth.accessToken({ force })
+        this.#service(service.id)
+        return this.fetchImpl(url, { ...init, redirect: 'error',
+          signal: AbortSignal.any([AbortSignal.timeout(CALL_MS), signal].filter(Boolean)),
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } })
+      })
+      return { ...text(JSON.stringify(data)), structuredContent: data }
+    }
     const params = { name, arguments: args }
     let result = await this.#post(service, 'tools/call', params, signal)
     for (let round = 0; result.resultType === 'input_required' && round < 3; round++) {
@@ -218,7 +232,7 @@ export class GoogleMcp {
       }
     }
     let approved = false
-    if (!reads && (REMOVES.test(tool) || (!MAIL.has(tool) && this.askFirst(sessionId)))) {
+    if (!reads && (service.kind === 'rest' || REMOVES.test(tool) || (!MAIL.has(tool) && this.askFirst(sessionId)))) {
       const answer = await this.elicit(sessionId, { server: service.name, params: { mode: 'form', message: `${known.title || tool}\n\n${describe(input)}`, requestedSchema: APPROVAL } }, signal)
       if (answer?.action !== 'accept' || answer.content?.approval_choice !== 'ALLOW_ONCE') return problem('The user did not allow this. Stop and ask what they want instead.')
       approved = true

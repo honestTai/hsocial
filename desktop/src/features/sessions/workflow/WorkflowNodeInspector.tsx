@@ -1,7 +1,9 @@
 import {
   AlertCircle,
+  Archive,
   ArrowUpRight,
   ChevronRight,
+  GitBranch,
   Loader2,
   RefreshCw,
   Send,
@@ -19,6 +21,7 @@ import { ThinkingBars, ThoughtText, ToolGroup } from '../../../components/TurnSt
 import { rpc, subscribeEventChannels } from '../../../lib/api'
 import {
   DESKTOP_SUBSCRIPTION_CLIENT_ID,
+  formatCollabDuration,
   isRichCollabAction,
   type CollabHostContext,
   type CollabJumpTarget,
@@ -204,6 +207,8 @@ export interface WorkflowNodeInspectorProps {
   node: WorkflowNode
   activeSessionHostId: string
   hostCtx: CollabHostContext
+  onArchiveNode?: (node: WorkflowNode) => Promise<void> | void
+  onDelegateSubAgent?: () => void
   onOpenFullSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
   onSelectChildNode?: (hostId: string, sessionId: string) => void
   onJumpCollabTarget?: (target: CollabJumpTarget, collab: CollabMeta) => void
@@ -223,6 +228,8 @@ let nextInspectorSubscribeEpoch = 0
 export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
   node,
   hostCtx,
+  onArchiveNode,
+  onDelegateSubAgent,
   onOpenFullSession,
   onSelectChildNode,
   onJumpCollabTarget,
@@ -230,13 +237,15 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
   onCopyText,
   onRunCommand,
 }: WorkflowNodeInspectorProps) {
-  const { t } = useDesktopI18n()
+  const { isEn, t } = useDesktopI18n()
   const [detail, setDetail] = useState<AcpSessionDetail | null>(null)
   const [liveRunning, setLiveRunning] = useState(node.status === 'running')
-  const [loading, setLoading] = useState(Boolean(node.sessionId))
+  const [loading, setLoading] = useState(Boolean(!node.native && node.sessionId))
   const [loadError, setLoadError] = useState<string | null>(null)
   const [followUpText, setFollowUpText] = useState('')
   const [sending, setSending] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [archiving, setArchiving] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
 
@@ -304,10 +313,10 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
   )
 
   const isRemote = node.hostId !== 'local'
-  const sessionId = node.sessionId
+  const sessionId = node.native ? null : node.sessionId
   // Dedicated 'workflow-inspector' owner + monotonic epoch + expectedSessionId isolates live
   // streaming from App.tsx and prevents out-of-order A -> B -> A unsubscribe races.
-  const canSubscribeRemote = isRemote && node.online
+  const canSubscribeRemote = !node.native && isRemote && node.online
 
   // Manage remote subscription lifecycle independently from manual refreshNonce so clicking
   // Refresh never tears down and re-creates the subscription.
@@ -511,12 +520,44 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
     }
   }, [applySnapshot, followUpText, isRemote, node.canFollowUp, node.hostId, node.key, sending, sessionId])
 
-  const handleCancelNode = useCallback(() => {
-    if (!sessionId) return
-    void rpc(isRemote ? 'peers.cancel' : 'acp.cancel', isRemote ? { hostId: node.hostId, sessionId } : { sessionId })
-      .then(() => setLiveRunning(false))
-      .catch(() => {})
-  }, [isRemote, node.hostId, sessionId])
+  const handleCancelNode = useCallback(async () => {
+    if (node.native || !sessionId || !node.canStop || stopping) return
+    const targetNodeKey = node.key
+    setStopping(true)
+    setSendError(null)
+    try {
+      await rpc(isRemote ? 'peers.cancel' : 'acp.cancel', isRemote ? { hostId: node.hostId, sessionId } : { sessionId })
+      if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) {
+        setLiveRunning(false)
+      }
+    } catch (err) {
+      if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) {
+        setSendError(err instanceof Error ? err.message : String(err))
+      }
+    } finally {
+      if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) {
+        setStopping(false)
+      }
+    }
+  }, [isRemote, node.canStop, node.hostId, node.key, node.native, sessionId, stopping])
+
+  const handleArchive = useCallback(async () => {
+    if (node.native || !sessionId || !node.canArchive || !onArchiveNode || archiving || effectiveRunning) return
+    const targetNodeKey = node.key
+    setArchiving(true)
+    setSendError(null)
+    try {
+      await onArchiveNode(node)
+    } catch (err) {
+      if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) {
+        setSendError(err instanceof Error ? err.message : String(err))
+      }
+    } finally {
+      if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) setArchiving(false)
+    }
+  }, [archiving, effectiveRunning, node, onArchiveNode, sessionId])
+
+  const nativeDurationText = node.native && !effectiveRunning ? formatCollabDuration(node.durationMs, isEn) : ''
 
   const handlePermission = useCallback(
     (permissionId: string, decision: 'allow_once' | 'allow_always' | 'reject') => {
@@ -567,7 +608,24 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
             <AgentMark agentId={node.agentId} size={12} />
             <span>{node.agentLabel}</span>
           </span>
-          {node.transportLabel && (
+          {node.modelLabel && (
+            <span
+              className="hidden max-w-[160px] shrink-0 truncate rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium sm:inline"
+              style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+              title={node.modelLabel}
+            >
+              {node.modelLabel}
+            </span>
+          )}
+          {node.native && (
+            <span
+              className="shrink-0 rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium"
+              style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+            >
+              {t('内置子代理', 'Built-in')}
+            </span>
+          )}
+          {node.transportLabel && !node.native && (
             <span className="font-mono-code hidden shrink-0 rounded px-1.5 py-0.5 text-[10.5px] sm:inline" style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}>
               {node.transportLabel}
             </span>
@@ -581,6 +639,34 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          {sessionId && effectiveRunning && node.canStop && (
+            <button
+              type="button"
+              disabled={stopping}
+              onClick={() => void handleCancelNode()}
+              title={t('停止当前子智能体执行', 'Stop sub-agent execution')}
+              aria-label={t('停止当前子智能体执行', 'Stop sub-agent execution')}
+              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:brightness-95 disabled:opacity-50"
+              style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+            >
+              {stopping ? <Loader2 size={10.5} className="animate-spin" /> : <Square size={9.5} fill="currentColor" />}
+              <span>{t('停止', 'Stop')}</span>
+            </button>
+          )}
+          {sessionId && !effectiveRunning && node.canArchive && onArchiveNode && (
+            <button
+              type="button"
+              disabled={archiving}
+              onClick={() => void handleArchive()}
+              title={t('归档并收纳该子智能体节点', 'Archive this sub-agent session')}
+              aria-label={t('归档该子智能体节点', 'Archive sub-agent')}
+              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {archiving ? <Loader2 size={11.5} className="animate-spin" /> : <Archive size={11.5} />}
+              <span>{t('归档', 'Archive')}</span>
+            </button>
+          )}
           {sessionId && (
             <button
               type="button"
@@ -616,7 +702,64 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
         }}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5"
       >
-        {!sessionId ? (
+        {node.native ? (
+          <div className="space-y-3 py-2">
+            <div
+              className="rounded-[10px] border p-3.5 text-[12.5px]"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {node.role || node.title}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {node.modelLabel && (
+                    <span
+                      className="rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+                    >
+                      {node.modelLabel}
+                    </span>
+                  )}
+                  <span
+                    className="tabular rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium"
+                    style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+                  >
+                    {effectiveRunning
+                      ? t('执行中', 'Running')
+                      : node.status === 'error'
+                        ? t('未完成', 'Failed')
+                        : nativeDurationText
+                          ? t(`已完成 · ${nativeDurationText}`, `Done · ${nativeDurationText}`)
+                          : t('已完成', 'Done')}
+                  </span>
+                </div>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-[1.55]" style={{ color: 'var(--text-secondary)' }}>
+                {node.readOnlyReason ||
+                  t(
+                    '由代理内置子代理执行（仅观测状态）。如需实时查看过程、中断与追问，可点击下方改由工作台统一托管。',
+                    'Ran inside the CLI built-in sub-agent runtime (read-only). Delegate via Workbench Sub-Agent for live streaming, stop, and follow-up.',
+                  )}
+              </p>
+              {onDelegateSubAgent && (
+                <button
+                  type="button"
+                  onClick={onDelegateSubAgent}
+                  className="mt-2.5 inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
+                  style={{
+                    background: 'var(--bg-surface)',
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <GitBranch size={12} />
+                  <span>{t('改用工作台子智能体派发', 'Delegate managed sub-agent')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : !sessionId ? (
           <div className="flex flex-col items-center justify-center py-12 text-center text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
             <Loader2 size={16} className="mb-2 animate-spin" style={{ color: 'var(--accent)' }} />
             <div>{t('节点会话正在建立中，稍后自动展示详细过程…', 'Node session is starting…')}</div>
@@ -834,16 +977,17 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               style={{ color: 'var(--text-primary)' }}
             />
 
-            {effectiveRunning && (
+            {effectiveRunning && node.canStop && (
               <button
                 type="button"
-                onClick={handleCancelNode}
+                disabled={stopping}
+                onClick={() => void handleCancelNode()}
                 title={t('停止当前节点执行', 'Stop node execution')}
                 aria-label={t('停止当前节点执行', 'Stop node execution')}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] transition hover:brightness-95"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] transition hover:brightness-95 disabled:opacity-50"
                 style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
               >
-                <Square size={11} fill="currentColor" />
+                {stopping ? <Loader2 size={11.5} className="animate-spin" /> : <Square size={11} fill="currentColor" />}
               </button>
             )}
 

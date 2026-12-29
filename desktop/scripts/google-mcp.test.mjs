@@ -40,6 +40,54 @@ function setup({ replies = [], connected = true, ...options } = {}) {
 const call = (google, name, args, options) => google.callTool('s1', { name, arguments: args }, undefined, options)
 const said = (r) => r.content[0].text
 
+test('all 14 REST tools share Google auth, validate routes, and confirm every write', async () => {
+  const services = GOOGLE_SERVICES.filter(service => service.kind === 'rest')
+  const enabledServiceIds = services.map(service => service.id)
+  const sent = [], asks = []
+  let allow = false
+  const google = new GoogleMcp({
+    auth: { offered: true, status: () => ({ connected: true, enabledServiceIds }), grantedServices: () => services, accessToken: async () => 'test-only' },
+    elicit: async (_, request) => { asks.push(request); return { action: 'accept', content: { approval_choice: allow ? 'ALLOW_ONCE' : 'DENY_ONCE' } } },
+    fetchImpl: async (url, init) => { sent.push({ url: new URL(url), init }); return Response.json({ ok: true }) },
+  })
+  const rows = [
+    ['forms.get_form', { formId: 'abc' }, '/v1/forms/abc'], ['forms.list_responses', { formId: 'abc' }, '/v1/forms/abc/responses'],
+    ['meet.get_space', { spaceId: 'abc' }, '/v2/spaces/abc'], ['meet.list_conference_records', {}, '/v2/conferenceRecords'],
+    ['meet.list_transcripts', { conferenceRecordId: 'abc' }, '/v2/conferenceRecords/abc/transcripts'],
+    ['classroom.list_courses', {}, '/v1/courses'], ['classroom.list_coursework', { courseId: '123' }, '/v1/courses/123/courseWork'],
+    ['youtube.list_subscriptions', {}, '/youtube/v3/subscriptions'], ['youtube.list_playlists', {}, '/youtube/v3/playlists'],
+    ['youtube.list_playlist_items', { playlistId: 'abc' }, '/youtube/v3/playlistItems'], ['youtube.get_channel', {}, '/youtube/v3/channels'],
+    ['youtube.search_videos', { q: 'a&key=abc' }, '/youtube/v3/search'],
+  ]
+  for (const [tool, args, path] of rows) {
+    const result = await call(google, 'read', { tool, arguments: args })
+    assert.equal(result.structuredContent.ok, true)
+    assert.equal(sent.at(-1).url.pathname, path)
+    assert.equal(sent.at(-1).init.method, 'GET')
+    assert.equal(sent.at(-1).init.redirect, 'error')
+    assert.ok(sent.at(-1).init.headers.authorization)
+  }
+  assert.equal(sent.at(-1).url.searchParams.has('key'), false)
+  await assert.rejects(call(google, 'read', { tool: 'forms.get_form', arguments: { formId: '../other' } }), { code: 'USAGE' })
+  for (const tool of ['forms.create_form','meet.create_space']) {
+    const found = JSON.parse(said(await call(google, 'find_tools', { query: tool })))
+    assert.equal(found.find(entry => entry.name === tool).use, 'write')
+    const args = { tool, arguments: tool.startsWith('forms') ? { title: 'demo' } : {} }
+    assert.ok((await call(google, 'read', args)).isError)
+    assert.ok((await call(google, 'write', args, { readonly: true })).isError)
+    allow = false
+    assert.ok((await call(google, 'write', args)).isError)
+    allow = true
+    await call(google, 'write', args)
+    assert.equal(sent.at(-1).init.method, 'POST')
+  }
+  assert.equal(asks.length, 4)
+  assert.equal(sent.length, 14)
+  enabledServiceIds.length = 0
+  assert.deepEqual(google.services(), [])
+  await assert.rejects(call(google, 'read', { tool: 'youtube.get_channel' }), { code: 'USAGE' })
+})
+
 test('one small server reaches every signed-in service', async () => {
   const { google, sent } = setup()
   assert.deepEqual(google.listTools().map((t) => t.name), ['find_tools', 'read', 'write'])

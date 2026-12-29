@@ -1,5 +1,6 @@
 import type {
   GoogleStatus,
+  McpAuthMode,
   McpBinding,
   McpInstanceView,
   McpOwner,
@@ -25,28 +26,111 @@ export function formatMcpAgentName(agentId: string, knownName?: string | null): 
   return MCP_AGENT_LABELS[agentId] || agentId
 }
 
+export interface McpCategoryDescriptor {
+  id: string
+  zh: string
+  en: string
+  order?: number
+}
+
+export const MCP_CATEGORY_META: McpCategoryDescriptor[] = [
+  { id: 'workspace', zh: '办公协作', en: 'Workspace', order: 1 },
+  { id: 'developer', zh: '开发代码', en: 'Developer', order: 2 },
+  { id: 'cloud', zh: '云与支付', en: 'Cloud & Pay', order: 3 },
+  { id: 'database', zh: '数据库', en: 'Database', order: 4 },
+  { id: 'search', zh: '搜索采集', en: 'Search & Web', order: 5 },
+  { id: 'browser', zh: '浏览器设计', en: 'Browser & UI', order: 6 },
+  { id: 'productivity', zh: '效率与本地', en: 'Productivity', order: 7 },
+]
+
+/** Merge server-provided categories (when present) with local fallback metadata (P2-06). */
+export function resolveCatalogCategories(
+  serverCategories?: Array<{ id: string; name: string; enName?: string; order?: number }> | null,
+): McpCategoryDescriptor[] {
+  if (!Array.isArray(serverCategories) || serverCategories.length === 0) {
+    return MCP_CATEGORY_META
+  }
+  const seen = new Set<string>()
+  const out: McpCategoryDescriptor[] = []
+  for (const raw of serverCategories) {
+    const id = String(raw?.id || '').trim().toLowerCase()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const fallback = MCP_CATEGORY_META.find((m) => m.id === id)
+    out.push({
+      id,
+      zh: raw.name || fallback?.zh || id,
+      en: raw.enName || fallback?.en || raw.name || id,
+      order: typeof raw.order === 'number' ? raw.order : fallback?.order ?? 99,
+    })
+  }
+  return out.sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+}
+
+export function normalizeMcpCategory(raw: string | undefined, knownCategoryIds?: Set<string>): string {
+  const c = String(raw || '').trim().toLowerCase()
+  if (knownCategoryIds?.has(c)) return c
+  if (['workspace', 'docs'].includes(c)) return 'workspace'
+  if (['developer', 'dev', 'coding'].includes(c)) return 'developer'
+  if (['cloud', 'payments'].includes(c)) return 'cloud'
+  if (['database', 'db', 'storage'].includes(c)) return 'database'
+  if (['search', 'web', 'crawl'].includes(c)) return 'search'
+  if (['browser', 'design', 'ui'].includes(c)) return 'browser'
+  return 'productivity'
+}
+
+export function formatMcpCategoryLabel(
+  category: string | undefined,
+  isEn: boolean,
+  categories: McpCategoryDescriptor[] = MCP_CATEGORY_META,
+): string {
+  const known = new Set(categories.map((c) => c.id))
+  const norm = normalizeMcpCategory(category, known)
+  const hit = categories.find((m) => m.id === norm)
+  if (!hit) return isEn ? 'Other' : '其他'
+  return isEn ? hit.en : hit.zh
+}
+
 export function mcpBrandVisual(id: string, name = ''): { bg: string; fg: string; glyph: string } {
   const full = `${id} ${name}`.toLowerCase()
+  if (full.includes('bigquery')) return { bg: '#1a73e8', fg: '#ffffff', glyph: 'BQ' }
+  if (full.includes('cloud run') || full.includes('cloudrun')) return { bg: '#1a73e8', fg: '#ffffff', glyph: 'CR' }
+  if (full.includes('compute engine') || full.includes('compute')) return { bg: '#1a73e8', fg: '#ffffff', glyph: 'CE' }
+  if (full.includes('analytics')) return { bg: '#e37400', fg: '#ffffff', glyph: 'GA' }
+  if (full.includes('google maps') || full.includes('mapstools')) return { bg: '#188038', fg: '#ffffff', glyph: 'GM' }
+  if (full.includes('developer knowledge') || full.includes('developerknowledge')) return { bg: '#1a73e8', fg: '#ffffff', glyph: 'GD' }
   if (full.includes('context7')) return { bg: '#0f766e', fg: '#ffffff', glyph: 'C7' }
-  if (full.includes('memory')) return { bg: '#7c3aed', fg: '#ffffff', glyph: 'MG' }
-  if (full.includes('sequential')) return { bg: '#0284c7', fg: '#ffffff', glyph: 'ST' }
+  if (full.includes('deepwiki')) return { bg: '#1e293b', fg: '#ffffff', glyph: 'DW' }
+  if (full.includes('memory')) return { bg: '#52525b', fg: '#ffffff', glyph: 'MG' }
+  if (full.includes('sequential')) return { bg: '#0369a1', fg: '#ffffff', glyph: 'ST' }
+  if (full.includes('filesystem')) return { bg: '#3f3f46', fg: '#ffffff', glyph: 'FS' }
   if (full.includes('playwright')) return { bg: '#15803d', fg: '#ffffff', glyph: 'PW' }
-  if (full.includes('cloudflare')) return { bg: '#f97316', fg: '#ffffff', glyph: 'CF' }
+  if (full.includes('cloudflare')) return { bg: '#ea580c', fg: '#ffffff', glyph: 'CF' }
   if (full.includes('notion')) return { bg: '#18181b', fg: '#ffffff', glyph: 'N' }
-  if (full.includes('linear')) return { bg: '#4f46e5', fg: '#ffffff', glyph: 'LN' }
+  if (full.includes('linear')) return { bg: '#4338ca', fg: '#ffffff', glyph: 'LN' }
   if (full.includes('atlassian') || full.includes('jira')) return { bg: '#0052cc', fg: '#ffffff', glyph: 'AT' }
-  if (full.includes('sentry')) return { bg: '#5b21b6', fg: '#ffffff', glyph: 'SE' }
-  if (full.includes('stripe')) return { bg: '#635bff', fg: '#ffffff', glyph: 'S' }
+  if (full.includes('asana')) return { bg: '#e11d48', fg: '#ffffff', glyph: 'AS' }
+  if (full.includes('intercom')) return { bg: '#1d4ed8', fg: '#ffffff', glyph: 'IC' }
+  if (full.includes('hubspot')) return { bg: '#ea580c', fg: '#ffffff', glyph: 'HS' }
+  if (full.includes('posthog')) return { bg: '#1d4ed8', fg: '#ffffff', glyph: 'PH' }
+  if (full.includes('sentry')) return { bg: '#4c1d95', fg: '#ffffff', glyph: 'SE' }
+  if (full.includes('stripe')) return { bg: '#4f46e5', fg: '#ffffff', glyph: 'S' }
+  if (full.includes('paypal')) return { bg: '#003087', fg: '#ffffff', glyph: 'PP' }
   if (full.includes('vercel')) return { bg: '#09090b', fg: '#ffffff', glyph: '▲' }
-  if (full.includes('figma')) return { bg: '#1e1e24', fg: '#f472b6', glyph: 'FG' }
+  if (full.includes('figma')) return { bg: '#18181b', fg: '#f472b6', glyph: 'FG' }
+  if (full.includes('21st')) return { bg: '#18181b', fg: '#ffffff', glyph: '21' }
   if (full.includes('supabase')) return { bg: '#059669', fg: '#ffffff', glyph: 'SB' }
-  if (full.includes('neon')) return { bg: '#00a86b', fg: '#ffffff', glyph: 'NE' }
+  if (full.includes('prisma')) return { bg: '#0f172a', fg: '#ffffff', glyph: 'PR' }
+  if (full.includes('mongodb')) return { bg: '#15803d', fg: '#ffffff', glyph: 'MD' }
+  if (full.includes('upstash')) return { bg: '#059669', fg: '#ffffff', glyph: 'UP' }
+  if (full.includes('neon')) return { bg: '#047857', fg: '#ffffff', glyph: 'NE' }
   if (full.includes('postgres')) return { bg: '#336791', fg: '#ffffff', glyph: 'PG' }
   if (full.includes('gitlab')) return { bg: '#e24329', fg: '#ffffff', glyph: 'GL' }
-  if (full.includes('tavily')) return { bg: '#0891b2', fg: '#ffffff', glyph: 'TV' }
-  if (full.includes('firecrawl')) return { bg: '#ea580c', fg: '#ffffff', glyph: 'FC' }
-  if (full.includes('exa')) return { bg: '#4338ca', fg: '#ffffff', glyph: 'EX' }
-  if (full.includes('brave')) return { bg: '#fb542b', fg: '#ffffff', glyph: 'BR' }
+  if (full.includes('apify')) return { bg: '#047857', fg: '#ffffff', glyph: 'AP' }
+  if (full.includes('tavily')) return { bg: '#0e7490', fg: '#ffffff', glyph: 'TV' }
+  if (full.includes('firecrawl')) return { bg: '#c2410c', fg: '#ffffff', glyph: 'FC' }
+  if (full.includes('exa')) return { bg: '#3730a3', fg: '#ffffff', glyph: 'EX' }
+  if (full.includes('brave')) return { bg: '#ea580c', fg: '#ffffff', glyph: 'BR' }
   if (full.includes('slack')) return { bg: '#4a154b', fg: '#ffffff', glyph: 'SL' }
   if (full.includes('lark') || full.includes('feishu') || full.includes('飞书')) return { bg: '#2563eb', fg: '#ffffff', glyph: '飞' }
   if (full.includes('amap') || full.includes('高德')) return { bg: '#0284c7', fg: '#ffffff', glyph: '高' }
@@ -68,15 +152,15 @@ export function formatMcpOwnerBadge(owner: McpOwner, isEn: boolean): { label: st
       }
     case 'hsocial':
       return {
-        label: isEn ? 'hsocial Added' : 'hsocial 添加',
+        label: isEn ? 'hsocial Managed' : 'hsocial 托管',
         bg: 'var(--bg-subtle)',
         fg: 'var(--text-secondary)',
       }
     case 'workspace_app':
       return {
         label: isEn ? 'Workspace App' : '工作台应用',
-        bg: 'var(--fox-soft)',
-        fg: 'var(--fox-ink)',
+        bg: 'var(--bg-subtle)',
+        fg: 'var(--text-secondary)',
       }
     case 'builtin':
       return {
@@ -87,17 +171,60 @@ export function formatMcpOwnerBadge(owner: McpOwner, isEn: boolean): { label: st
   }
 }
 
-export function needsAttention(item: McpInstanceView): boolean {
+export function formatAuthModeLabel(
+  authMode: McpAuthMode | undefined,
+  transport: string,
+  isEn: boolean,
+): string {
+  if (authMode === 'oauth') return 'OAuth'
+  if (authMode === 'api_key') return 'API Key'
+  if (transport === 'http') return isEn ? 'Remote HTTP' : '远程 HTTP'
+  if (transport === 'builtin') return isEn ? 'Built-in' : '内置'
+  return 'STDIO'
+}
+
+export function isTrustedOfficialTemplate(tpl: McpTemplate): boolean {
+  return tpl.trusted === true && tpl.origin !== 'community'
+}
+
+/** Single source of truth for which display/auth bucket a template belongs to (P2-07). */
+export function classifyTemplateAuthGroup(tpl: McpTemplate): 'oauth' | 'instant' | 'api_key' {
+  if (tpl.authMode === 'oauth') return 'oauth'
+  if (tpl.authMode === 'api_key' || tpl.requiredEnvKeys.length > 0) return 'api_key'
+  return 'instant'
+}
+
+/** Splits catalog templates consistently using `classifyTemplateAuthGroup`. */
+export function partitionCatalogTemplates(templates: McpTemplate[]): {
+  oauth: McpTemplate[]
+  instant: McpTemplate[]
+  apiKey: McpTemplate[]
+} {
+  const oauth: McpTemplate[] = []
+  const instant: McpTemplate[] = []
+  const apiKey: McpTemplate[] = []
+  for (const tpl of templates) {
+    const group = classifyTemplateAuthGroup(tpl)
+    if (group === 'oauth') oauth.push(tpl)
+    else if (group === 'api_key') apiKey.push(tpl)
+    else instant.push(tpl)
+  }
+  return { oauth, instant, apiKey }
+}
+
+export function needsAttention(item: McpInstanceView, google: GoogleStatus | null = null): boolean {
   if (item.policy.mode === 'disabled') return false
+  if (item.id === 'google' && google) {
+    return !google.connected
+  }
   if (item.missingTarget) return true
   if (item.credentials.missingKeys.length > 0) return true
+  if (item.oauth?.state === 'expired' || item.oauth?.state === 'needs_auth') return true
   return ['needs_auth', 'needs_config', 'missing_dependency', 'source_missing', 'error'].includes(item.health.status)
 }
 
 /**
- * Whether an MCP belongs in the lower "Discovered in other Agents" section:
- * external agent-native configs that are still native-only (not yet adopted/shared across agents),
- * healthy, enabled, and visible.
+ * Whether an external agent-native MCP has not yet been shared with other agents.
  */
 export function isDiscoveredUnshared(item: McpInstanceView): boolean {
   return (
@@ -109,7 +236,7 @@ export function isDiscoveredUnshared(item: McpInstanceView): boolean {
   )
 }
 
-/** Splits MCP instances cleanly into top "Installed / Managed" and lower "Discovered in other Agents". */
+/** Splits MCP instances into installed/managed vs unshared agent-discovered items. */
 export function partitionMcpItems(items: McpInstanceView[]): {
   installed: McpInstanceView[]
   discovered: McpInstanceView[]
@@ -121,6 +248,53 @@ export function partitionMcpItems(items: McpInstanceView[]): {
     else installed.push(item)
   }
   return { installed, discovered }
+}
+
+/** Deterministic, non-jumping sort order for the unified MCP list (never teleports rows when toggling share/enable). */
+export function sortMcpItemsStably(items: McpInstanceView[]): McpInstanceView[] {
+  const ownerRank: Record<McpOwner, number> = {
+    builtin: 0,
+    hsocial: 1,
+    workspace_app: 2,
+    agent: 3,
+  }
+  return [...items].sort((a, b) => {
+    const rankDiff = (ownerRank[a.owner] ?? 9) - (ownerRank[b.owner] ?? 9)
+    if (rankDiff !== 0) return rankDiff
+    const nameDiff = a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+    if (nameDiff !== 0) return nameDiff
+    return a.id.localeCompare(b.id)
+  })
+}
+
+export interface McpFilterCounts {
+  all: number
+  active: number
+  fromAgents: number
+  unsharedFromAgents: number
+  attention: number
+}
+
+export function getMcpFilterCounts(items: McpInstanceView[], google: GoogleStatus | null = null): McpFilterCounts {
+  let active = 0
+  let fromAgents = 0
+  let unsharedFromAgents = 0
+  let attention = 0
+  for (const item of items) {
+    if (item.policy.mode !== 'disabled' && !item.policy.hidden) active++
+    if (item.owner === 'agent' && !item.policy.hidden) {
+      fromAgents++
+      if (!item.policy.shareWithOtherAgents && item.actions.canShare) unsharedFromAgents++
+    }
+    if (needsAttention(item, item.id === 'google' ? google : null)) attention++
+  }
+  return {
+    all: items.length,
+    active,
+    fromAgents,
+    unsharedFromAgents,
+    attention,
+  }
 }
 
 /** Unique native source agent IDs for an instance. */
@@ -155,7 +329,6 @@ export function getEffectiveAgentInfo(
     }
   }
 
-  // External agent-native MCP without cross-agent sharing is ONLY usable by its native source agent(s)
   if (item.owner === 'agent' && !item.policy.shareWithOtherAgents) {
     const allowedNative = nativeIds.filter((id) => isScopeIdIncluded(item.policy.agents, id))
     if (allowedNative.length === 0) {
@@ -227,8 +400,8 @@ export function getEffectiveAgentInfo(
 
 /**
  * Single-step policy patch builder for the unified "Agents" picker.
- * Automatically turns on `shareWithOtherAgents` when the user grants an external MCP to non-native
- * agents (or "All agents"), eliminating the separate-toggle confusion.
+ * Automatically turns on `shareWithOtherAgents` when granting an external MCP to non-native
+ * agents (or "All agents"), ensuring `agents` and `shareWithOtherAgents` stay consistent (P1-07).
  */
 export function computeAgentPickerPatch(
   item: McpInstanceView,
@@ -250,7 +423,6 @@ export function computeAgentPickerPatch(
       : { agents: { mode: 'none' } }
   }
 
-  // Toggle a single agent relative to the currently effective agent set
   let currentIds: string[]
   if (item.owner === 'agent' && !item.policy.shareWithOtherAgents) {
     currentIds = nativeIds.filter((id) => isScopeIdIncluded(item.policy.agents, id))
@@ -290,12 +462,12 @@ export function computeAgentPickerPatch(
 export interface QuietRowStatus {
   tone: 'ok' | 'warn' | 'danger' | 'off'
   label: string
-  action: 'configure' | 'google_signin' | null
+  action: 'configure' | 'google_signin' | 'oauth_signin' | 'oauth_cancel' | null
 }
 
 /**
- * Calm Kettu-style row status: no noisy gray "Unchecked" badges on healthy items.
- * Honest probe state remains available via `formatMcpHealthBadge` in detail diagnostics.
+ * Calm, honest row status: surfaces OAuth sign-in, refreshing, missing keys, and real errors cleanly
+ * while keeping healthy items quiet and uncluttered.
  */
 export function formatQuietRowStatus(
   item: McpInstanceView,
@@ -306,10 +478,20 @@ export function formatQuietRowStatus(
     return { tone: 'off', label: isEn ? 'Off' : '已关闭', action: null }
   }
   if (item.id === 'google' && google) {
+    if (google.signingIn) {
+      return {
+        tone: 'warn',
+        label: isEn ? 'Waiting for browser…' : '等待浏览器授权…',
+        action: null,
+      }
+    }
     if (google.connected) {
+      const granted = (google.services || []).filter((s) => s.granted).length
       return {
         tone: 'ok',
-        label: isEn ? 'Connected' : '已连接',
+        label: granted > 0
+          ? (isEn ? `Connected · ${granted} apps` : `已连接 · ${granted} 项服务`)
+          : (isEn ? 'Connected' : '已连接'),
         action: null,
       }
     }
@@ -325,6 +507,21 @@ export function formatQuietRowStatus(
       action: 'google_signin',
     }
   }
+  const oauthState = item.oauth?.state as string | undefined
+  if (oauthState === 'signing_in') {
+    return {
+      tone: 'warn',
+      label: isEn ? 'Waiting for browser…' : '等待浏览器授权…',
+      action: 'oauth_cancel',
+    }
+  }
+  if (oauthState === 'refreshing') {
+    return {
+      tone: 'warn',
+      label: isEn ? 'Refreshing token…' : '刷新授权中…',
+      action: null,
+    }
+  }
   if (item.credentials.missingKeys.length > 0 || item.health.status === 'needs_config') {
     return {
       tone: 'warn',
@@ -332,11 +529,18 @@ export function formatQuietRowStatus(
       action: 'configure',
     }
   }
-  if (item.health.status === 'needs_auth') {
+  if (oauthState === 'expired') {
+    return {
+      tone: 'warn',
+      label: isEn ? 'Auth expired' : '授权已过期',
+      action: item.actions?.canOAuth ? 'oauth_signin' : 'configure',
+    }
+  }
+  if (item.health.status === 'needs_auth' || (item.authMode === 'oauth' && oauthState === 'needs_auth')) {
     return {
       tone: 'warn',
       label: isEn ? 'Sign-in required' : '需授权登录',
-      action: 'configure',
+      action: item.actions?.canOAuth ? 'oauth_signin' : 'configure',
     }
   }
   if (item.missingTarget || item.health.status === 'missing_dependency') {
@@ -376,12 +580,23 @@ export function formatQuietRowStatus(
       action: null,
     }
   }
+  if (oauthState === 'connected') {
+    return {
+      tone: 'ok',
+      label: isEn ? 'Authorized' : '已授权',
+      action: null,
+    }
+  }
   return { tone: 'ok', label: isEn ? 'On' : '已开启', action: null }
 }
 
 /** Concise subtitle under each MCP name in the list row. */
 export function formatItemSubtitle(item: McpInstanceView, isEn: boolean): string {
-  if (item.owner === 'builtin') return isEn ? 'Built-in connector' : '内置连接器'
+  if (item.owner === 'builtin') {
+    return item.id === 'google'
+      ? isEn ? 'Built-in · OAuth' : '内置连接器 · OAuth'
+      : isEn ? 'Built-in connector' : '内置连接器'
+  }
   if (item.owner === 'workspace_app') return isEn ? 'Workspace app' : '工作台应用'
   if (item.owner === 'agent') {
     const names = getNativeSourceAgentIds(item).map((id) => formatMcpAgentName(id))
@@ -394,11 +609,35 @@ export function formatItemSubtitle(item: McpInstanceView, isEn: boolean): string
     }
     return isEn ? 'Agent config' : '来自本地配置'
   }
-  if (item.publisher) return item.publisher
-  return item.transport === 'http' ? 'HTTP' : 'STDIO'
+  const suffix = item.authMode === 'oauth' ? 'OAuth' : item.authMode === 'api_key' ? 'API Key' : item.transport === 'http' ? 'HTTP' : 'STDIO'
+  if (item.publisher) return `${item.publisher} · ${suffix}`
+  return suffix
 }
 
-/** Build a normalized rawInput string from the Codex-style manual STDIO/HTTP form. */
+/** Validate a remote HTTP(S) URL strictly (P1-10: never silently fall back to STDIO). */
+export function validateRemoteMcpUrl(raw: string, isEn: boolean): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return isEn ? 'Enter a valid http(s):// MCP server URL' : '请输入有效的 http(s):// 远程 MCP 地址'
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return isEn ? 'Only https:// or http:// endpoints are supported' : '仅支持 https:// 或 http:// 协议地址'
+  }
+  if (parsed.username || parsed.password) {
+    return isEn ? 'Do not embed credentials inside the URL; use OAuth or Headers instead' : '请勿在 URL 中内嵌账号或密码，请改用 OAuth 或请求头认证'
+  }
+  const isLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname.toLowerCase())
+  if (parsed.protocol === 'http:' && !isLoopback) {
+    return isEn ? 'Remote endpoints must use https:// (http:// is only allowed for localhost)' : '公网远程 MCP 必须使用 https://（仅本机 localhost 允许 http://）'
+  }
+  return null
+}
+
+/** Build a normalized rawInput string from the manual STDIO/HTTP form. */
 export function buildManualMcpRawInput(opts: {
   transport: 'stdio' | 'http'
   commandOrUrl: string
@@ -443,7 +682,8 @@ export function formatMcpHealthBadge(
       tone: 'warning',
     }
   }
-  if (st === 'needs_auth') {
+  const oauthState = item.oauth?.state as string | undefined
+  if (st === 'needs_auth' || oauthState === 'needs_auth' || oauthState === 'expired') {
     return {
       label: isEn ? 'Sign-in Required' : '需授权登录',
       bg: 'var(--warning-tint)',
@@ -475,7 +715,6 @@ export function formatMcpHealthBadge(
       tone: 'danger',
     }
   }
-  // Honest untested state: never claim "Ready" without an actual handshake.
   return {
     label: isEn ? 'Unchecked' : '未检测',
     bg: 'var(--bg-subtle)',
@@ -499,7 +738,7 @@ export function formatReasonCode(code: McpReasonCode, isEn: boolean): string {
     case 'unavailable':
       return isEn ? 'Runtime capability not available on this host' : '当前主机未就绪'
     case 'not_shared':
-      return isEn ? 'Kept native only — click Share to allow other agents' : '仅原 Agent 自用，纳入共享后可供其他 Agent 使用'
+      return isEn ? 'Kept native only — select this agent to share' : '仅原 Agent 自用，勾选即可共享给其他 Agent'
     case 'follow_native':
       return isEn ? 'Runs via the agent’s own native configuration' : '由该 Agent 原生配置直接运行'
     case 'needs_config':
@@ -534,8 +773,8 @@ export function formatBindingCell(
   if (binding.mode === 'native') {
     return {
       label: isEn ? 'Native' : '原生',
-      bg: 'var(--accent-soft)',
-      fg: 'var(--accent)',
+      bg: 'var(--bg-subtle)',
+      fg: 'var(--text-primary)',
       title,
     }
   }
@@ -604,7 +843,6 @@ export function toggleScopeId(current: McpScope, allKnownIds: string[], targetId
       ? current.ids.filter((x) => x !== targetId)
       : [...current.ids, targetId]
   } else {
-    // exclude
     const excluded = new Set(current.ids)
     if (excluded.has(targetId)) excluded.delete(targetId)
     else excluded.add(targetId)

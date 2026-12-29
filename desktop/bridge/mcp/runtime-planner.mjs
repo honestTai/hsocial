@@ -1,5 +1,6 @@
 import { ACP_HARNESSES } from '../acp-harnesses.mjs'
 import { allows } from './policy-store.mjs'
+import { allowedDirectory, filesystemId } from './filesystem.mjs'
 import { hasExplicitChromeEndpointArgs, isChromeDevtoolsMcpSpec, mcpSecrets, redactMcpText } from './identity.mjs'
 import { extractEnvPlaceholders, findMissingLocalMcpTarget, resolveRuntimeArgs, resolveRuntimeHeaders, resolveServerRuntimeEnv, resolveEnvValue } from './config.mjs'
 
@@ -16,14 +17,15 @@ export const codexSuppressionArgs = plan => (plan?.nativeSuppressions || []).fla
 export function credentials(spec) {
   const { resolved, missing } = resolveServerRuntimeEnv(spec.env)
   const refs = extractEnvPlaceholders(spec.url, spec.args, spec.headers, spec.env)
-  const missingKeys = [...new Set([...missing, ...refs.filter(k => !resolveEnvValue('${' + k + '}', resolved))])]
+  const emptyHeaders = Object.keys(spec.headers || {}).filter(key => !spec.headers[key]?.trim())
+  const missingKeys = [...new Set([...missing, ...emptyHeaders, ...refs.filter(k => !resolveEnvValue('${' + k + '}', resolved))])]
   return { envKeys: [...new Set([...Object.keys(spec.env || {}), ...refs])], headerKeys: Object.keys(spec.headers || {}), missingKeys }
 }
 export function runtimeSpec(record, source, projectId, name) {
   const { spec } = source
   const { resolved: env } = resolveServerRuntimeEnv(spec.env)
   return { id: record.id, name, displayName: redactMcpText(spec.name, mcpSecrets(spec)), transport: spec.transport, command: spec.command,
-    url: resolveEnvValue(spec.url, env), headers: resolveRuntimeHeaders(spec.headers, env), args: resolveRuntimeArgs(spec.args, env), env,
+    authMode: spec.authMode || record.authMode, url: resolveEnvValue(spec.url, env), headers: resolveRuntimeHeaders(spec.headers, env), args: resolveRuntimeArgs(spec.args, env), env,
     cwd: spec.cwd, missingTarget: findMissingLocalMcpTarget(spec), sourcePlugin: spec.sourcePlugin, official: record.owner === 'builtin',
     isolation: record.policy.isolation, projectId, enabledTools: spec.enabledTools,
     disabledTools: [...new Set([...(spec.disabledTools || []), ...record.policy.disabledTools])] }
@@ -79,6 +81,13 @@ export class McpRuntimePlanner {
     for (const b of bindings) {
       if (b.mode !== 'managed') continue
       const { id, source } = b
+      if (source.spec.catalogId === filesystemId) {
+        try { allowedDirectory(source.spec.env.ALLOWED_DIR, reg) } catch {
+          b.mode = 'disabled'
+          b.reasonCode = 'needs_config'
+          continue
+        }
+      }
       const redundantChrome = id === 'chrome-devtools' ? !chromeDecision.inject :
         (chromeDecision.inject || chromeDecision.reasonCode === 'explicit_endpoint') && source && source.owner !== 'agent' &&
         isChromeDevtoolsMcpSpec(source.spec) && !source.spec.url && !hasExplicitChromeEndpointArgs(source.spec.args)

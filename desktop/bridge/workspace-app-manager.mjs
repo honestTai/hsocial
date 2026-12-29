@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, constants, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { HsocialError } from '../../dist/core/errors.js'
@@ -165,7 +166,16 @@ class ServiceWorker {
     const entry = checkedAppPath(dir, spec.entry)
     const env = Object.fromEntries(['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG']
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]))
-    this.child = spawn(process.execPath, [entry], { cwd: dir, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    // On Windows, using the plugin directory as cwd locks that folder (and any grandchild
+    // processes inherit the lock), causing EBUSY on hot update/uninstall. Keep POSIX cwd=dir.
+    const cwd = process.platform === 'win32' ? tmpdir() : dir
+    this.child = spawn(process.execPath, [entry], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    this.exited = new Promise((resolve) => {
+      const done = () => resolve()
+      this.child.once('exit', done)
+      this.child.once('close', done)
+      this.child.once('error', done)
+    })
     this.onClose = onClose
     this.idleMs = spec.idleTimeoutSec * 1000
     this.pending = new Map()
@@ -232,6 +242,20 @@ class ServiceWorker {
     if (this.child.exitCode === null && !this.child.signalCode) this.child.kill('SIGKILL')
     this.onClose()
   }
+
+  async closeAndWait(timeoutMs = 3000) {
+    this.close()
+    if (this.child.exitCode !== null || this.child.signalCode !== null) return
+    let timer
+    try {
+      await Promise.race([
+        this.exited,
+        new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs).unref() }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
 }
 
 function describePlatform(p) {
@@ -264,9 +288,14 @@ export class WorkspaceAppManager {
     this.generations = new Map()
     this.confirmations = new Map()
     this.workers = new Map()
+    this.stoppingWorkers = new Map()
+    this.replacing = new Set()
     this.loadErrors = []
     this.queue = Promise.resolve()
     this.disposed = false
+    if (this.marketplace && !this.marketplace.onBeforeWorkspaceAppReplace) {
+      this.marketplace.onBeforeWorkspaceAppReplace = (id) => this.prepareForReplace(id)
+    }
     // Scheduler startup may recover due jobs before the initial disk scan finishes.
     if (this.scheduler) this.scheduler.canRunSourcePlugin = (id) => {
       const app = this.apps.get(id)
@@ -320,7 +349,7 @@ export class WorkspaceAppManager {
         this.generations.delete(id)
         for (const [token, record] of this.confirmations) if (record.pluginId === id) this.confirmations.delete(token)
         this.ui?.revoke(id)
-        this.workers.get(id)?.close()
+        this._stopWorker(id)
       }
     }
     for (const id of apps.keys()) if (!this.generations.has(id)) this.generations.set(id, Symbol())
@@ -356,12 +385,60 @@ export class WorkspaceAppManager {
     }
     if (this.disposed) throw unavailable()
     await this.workbench?.syncWorkspaceApps(this)
+    if (changedId) this.replacing.delete(changedId)
     const result = this.list()
     this.emitEvent({ channel: 'workspaceApps:changed', ...result })
     return result
   }
 
+  _stopWorker(id) {
+    const worker = this.workers.get(id)
+    if (!worker) return null
+    let set = this.stoppingWorkers.get(id)
+    if (!set) {
+      set = new Set()
+      this.stoppingWorkers.set(id, set)
+    }
+    const done = worker.exited.finally(() => {
+      set.delete(done)
+      if (!set.size) this.stoppingWorkers.delete(id)
+    })
+    set.add(done)
+    worker.close()
+    return worker
+  }
+
+  async prepareForReplace(pluginId) {
+    const id = String(pluginId || '').trim().toLowerCase()
+    if (!id) return () => {}
+    this.replacing.add(id)
+    try {
+      this.generations.delete(id)
+      for (const [token, record] of this.confirmations) if (record.pluginId === id) this.confirmations.delete(token)
+      this.ui?.revoke(id)
+      const worker = this._stopWorker(id)
+      if (worker) await worker.closeAndWait(3000)
+      const pending = this.stoppingWorkers.get(id)
+      if (pending?.size) {
+        let timer
+        try {
+          await Promise.race([
+            Promise.allSettled([...pending]),
+            new Promise((resolve) => { timer = setTimeout(resolve, 3000).unref() }),
+          ])
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+      return () => { this.replacing.delete(id) }
+    } catch (err) {
+      this.replacing.delete(id)
+      throw err
+    }
+  }
+
   _enabled(id) {
+    if (this.replacing.has(id)) throw unavailable()
     const app = this.apps.get(id)
     if (this.disposed || !app?.enabled) throw forbidden()
     return app
@@ -463,11 +540,12 @@ export class WorkspaceAppManager {
 
   dispose() {
     this.disposed = true
-    for (const worker of this.workers.values()) worker.close()
+    for (const id of [...this.workers.keys()]) this._stopWorker(id)
     this.ui?.dispose()
     this.apps.clear()
     this.generations.clear()
     this.confirmations.clear()
+    this.replacing.clear()
   }
 
   async _storage(id, method, { key, value }) {

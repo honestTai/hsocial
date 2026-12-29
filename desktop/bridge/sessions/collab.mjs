@@ -16,8 +16,26 @@ function clean(value, max) {
   const text = scrubInternalToolDetails(value.slice(0, 2048))
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, ' ')
     .replace(/(?:-----BEGIN [^-]*PRIVATE KEY|(?:cookie|authorization|password|passkey|secret|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|prompt)["']?\s*[:=：]|\b(?:bearer|basic|api[ _-]?key|token|password|cookie)\s+|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{6,}).*$/i, '***')
-    .replace(/(?:[a-z]:[\\/]|\\\\|(?:^|[^a-z0-9_.-])~?\/|file:\/\/).*$/i, ' [路径]')
+    .replace(/(?:[a-z]:[\\/]|\\\\|(?:^|[^a-z0-9_.-])(?:~|\.{1,2})?[\\/]|file:\/\/).*$/i, ' [路径]')
   return trimmedPreview(text.replace(/\s+/g, ' '), max)
+}
+
+const nativeEfforts = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'default'])
+const modelId = /^[a-z0-9][a-z0-9_-]*(?:\.\d+[a-z0-9_-]*)*$/i
+const modelName = /^(?:gemini (?:\d+(?:\.\d+)? )?(?:neon|hydrogen|pro|flash(?: lite)?)|claude (?:opus|sonnet|haiku)(?: \d+(?:\.\d+)?)?|(?:gpt[- ]?\d+(?:\.\d+)?|codex|kimi|k\d+(?:\.\d+)?) (?:mini|nano|pro|astra|codex|code))$/i
+
+export function sanitizeNativeLabels({ targetEffort, targetModelId, role }) {
+  const labels = {}
+  if (nativeEfforts.has(targetEffort)) labels.targetEffort = targetEffort
+  if (typeof targetModelId === 'string' && targetModelId.length <= 48 && !/^inherit$/i.test(targetModelId) &&
+      (modelId.test(targetModelId) || modelName.test(targetModelId)) && clean(targetModelId, 48) === targetModelId) {
+    labels.targetModelId = targetModelId
+  }
+  if (typeof role === 'string' && /^[a-z0-9\u4e00-\u9fff][a-z0-9_\u4e00-\u9fff-]{0,31}$/i.test(role) && clean(role, 32) === role) {
+    labels.role = role
+    labels.targetTitle = role
+  }
+  return labels
 }
 
 function fields(raw, limits) {
@@ -58,19 +76,23 @@ export function sanitizeCollabMeta(raw) {
   if (!id || !startedAt || !sourceHost) return null
   const targetHost = sanitizeCollabHost(raw.targetHost)
   const finishedAt = iso(raw.finishedAt)
+  const labels = raw.native === true
+    ? { native: true, targetSessionId: null, ...sanitizeNativeLabels(raw) }
+    : fields(raw, { targetSessionId: 128, targetModelId: 120, targetEffort: 24, targetTitle: 96, role: 48, summary: 120 })
+  if (labels.targetModelId && raw.targetEffort === null) labels.targetEffort = null
   const targets = Array.isArray(raw.targets) ? raw.targets.slice(0, 8).map((item) =>
     fields(item, { sessionId: 128, title: 80, agentId: 48, hostId: 64, hostName: 64 }),
   ).filter((item) => item.sessionId && item.title) : []
   return {
     id, scope: raw.scope, action: raw.action, direction: raw.direction, status: raw.status, sourceHost,
     ...(targetHost ? { targetHost } : {}),
+    ...labels,
     ...(raw.dispatchAccepted === true ? { dispatchAccepted: true } : {}),
     ...(raw.targetStatus === 'running' || raw.targetStatus === 'idle' ? { targetStatus: raw.targetStatus } : {}),
     ...(raw.timedOut === true ? { timedOut: true } : {}),
     ...(typeof raw.hasReply === 'boolean' ? { hasReply: raw.hasReply } : {}),
-    ...fields(raw, { sourceAgentId: 48, targetAgentId: 48, targetModelId: 120, targetSessionId: 128,
-      targetTitle: 96, role: 48, summary: 120, error: 160, toolEntryId: 256 }),
-    ...(targets.length ? { targets } : {}), startedAt,
+    ...fields(raw, { sourceAgentId: 48, targetAgentId: 48, error: 160, toolEntryId: 256 }),
+    ...(raw.native !== true && targets.length ? { targets } : {}), startedAt,
     ...(finishedAt ? { finishedAt } : {}),
     ...(Number.isSafeInteger(raw.durationMs) && raw.durationMs >= 0 ? { durationMs: raw.durationMs } : {}),
   }
@@ -175,6 +197,11 @@ export function noteCollabTurn(item, turnId) {
   if (turnId) collabTurns.set(item, turnId)
 }
 
+export function toolBelongsToTurn(entry, turnId) {
+  const owner = collabTurns.get(entry) || entry._turnId
+  return owner ? owner === turnId : !turnId || entry.status === 'running'
+}
+
 export function noteCollabHints(entry, input) {
   if (!input || typeof input !== 'object') return
   const hints = fields(input.ToolArgs || input, { session_id: 128, host: 64, role: 48, title: 96 })
@@ -242,6 +269,7 @@ export function bindCollab(record, entry) {
 export function finishCollab(record, error = null, now = Date.now()) {
   if (record.status !== 'running') return
   record.status = error ? 'error' : 'done'
+  if (record.native) record.targetStatus = 'idle'
   if (error) record.error = clean(error, 160)
   record.finishedAt = new Date(now).toISOString()
   record.durationMs = Math.max(0, now - Date.parse(record.startedAt))

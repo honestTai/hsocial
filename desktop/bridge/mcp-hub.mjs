@@ -43,12 +43,13 @@ class SharedUpstream {
   #discoveryOnly = true
   #calls = new Map() // call -> session ID
 
-  constructor(spec, { elicit, env, idleMs, discoveryIdleMs }, onIdle) {
+  constructor(spec, { elicit, env, idleMs, discoveryIdleMs, authProviderFor }, onIdle) {
     this.spec = spec
     this.elicit = elicit
     this.env = env
     this.idleMs = idleMs
     this.discoveryIdleMs = Math.min(idleMs, discoveryIdleMs)
+    this.authProviderFor = authProviderFor
     this.onIdle = onIdle
   }
 
@@ -105,10 +106,16 @@ class SharedUpstream {
   async #start() {
     const { spec } = this
     if (spec.transport === 'http' && spec.url) {
+      const authProvider = typeof this.authProviderFor === 'function' ? this.authProviderFor(spec) : undefined
       try {
-        return await this.#open(new StreamableHTTPClientTransport(new URL(spec.url), { requestInit: { headers: spec.headers || {} } }))
+        return await this.#open(new StreamableHTTPClientTransport(new URL(spec.url), {
+          fetch: authProvider?.fetch,
+          requestInit: { headers: spec.headers || {} },
+        }))
       } catch (err) {
-        // A server that wants an account: mcp-remote signs in once for the whole machine.
+        // A server that wants an account: if hsocial OAuth tokens were tried and failed, do not silently shell out.
+        if (authProvider || spec.authMode === 'oauth') throw err
+        // Legacy fallback when no hsocial OAuth token is present: mcp-remote signs in once for the whole machine.
         if (!spec.command || Object.keys(spec.headers ?? {}).length || !(err?.code === 401 || err?.code === 403)) throw err
       }
     }
@@ -182,8 +189,8 @@ export class McpHub {
    * `mode(sessionId)` is the session's current permission. `local` maps a server ID to an object with
    * info(), listTools() and callTool(sessionId, params, signal, { readonly }).
    */
-  constructor({ local = {}, elicit = async () => ({ action: 'decline' }), mode = () => 'confirm_writes', env = () => ({}), idleMs = IDLE_MS, discoveryIdleMs = DISCOVERY_IDLE_MS } = {}) {
-    Object.assign(this, { local, elicit, mode, env, idleMs, discoveryIdleMs })
+  constructor({ local = {}, elicit = async () => ({ action: 'decline' }), mode = () => 'confirm_writes', env = () => ({}), authProviderFor = null, idleMs = IDLE_MS, discoveryIdleMs = DISCOVERY_IDLE_MS } = {}) {
+    Object.assign(this, { local, elicit, mode, env, authProviderFor, idleMs, discoveryIdleMs })
     this.disposed = false
   }
 
@@ -325,7 +332,7 @@ export class McpHub {
   #key(spec, sessionId) {
     if (spec[AGENT_LIFETIME]) return JSON.stringify([sessionId, spec.id])
     const scope = spec.isolation === 'shared' ? null : spec.isolation === 'project' && spec.projectId ? ['project', spec.projectId] : sessionId
-    return JSON.stringify([scope, spec.id, digest([spec.url, spec.command, spec.args, spec.env, spec.headers, spec.cwd, spec.roots])])
+    return JSON.stringify([scope, spec.id, digest([spec.url, spec.authMode, spec.command, spec.args, spec.env, spec.headers, spec.cwd, spec.roots])])
   }
 
   #upstream(spec, sessionId) {

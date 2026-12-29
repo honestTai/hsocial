@@ -33,11 +33,12 @@ export class McpConfigWatcher {
         }
         this.#close(dir)
         if (!stat.isDirectory()) return
-        const handle = fs.watch(dir, { persistent: false }, (_, filename) => {
+        const handle = fs.watch(dir, { persistent: false }, (event, filename) => {
           const entry = this.#dirs.get(dir)
           if (entry?.handle !== handle) return
           // Some platforms cannot identify the changed file.
           if (filename && !entry.names.has(String(filename).toLowerCase())) return
+          if (event === 'change' && filename && this.#dirs.has(resolve(dir, String(filename)))) return
           this.#schedule()
         })
         this.#dirs.set(dir, { handle, names, dev: stat.dev, ino: stat.ino })

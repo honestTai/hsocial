@@ -1,4 +1,4 @@
-import { remoteMcpInput, remoteMcpView } from './mcp/remote.mjs'
+import { remoteMcpInput, remoteMcpResult } from './mcp/remote.mjs'
 import { mcpRpcModule } from './rpc/mcp.mjs'
 import { isCommandWrite, projectPublicCommandPayload, runPlatformCommand } from './platform-command.mjs'
 import { confirmationFields } from './remote-manage.mjs'
@@ -573,7 +573,7 @@ const registry = createRpcRegistry({
   modules: [sessionsRpc, desktopSessionsRpc, dashboardRpc, diagnosticsRpc, systemRpc, workspaceAppsRpc, mcpRpcModule],
   context: () => ({
     store: dashboardStore, acpHost, botManager, workbenchManager, workspaceAppManager, diagnostics: diagnosticsManager, appVersion,
-    mobileLink, hostName: mobileLink.hostName,
+    mobileLink, peerMesh, hostName: mobileLink.hostName,
   }),
 })
 const mobileLink = new WorkspaceMobileLink({
@@ -709,6 +709,7 @@ const workbenchManager = new WorkbenchManager({
   log: (...args) => log.debug?.(...args.map((a) => redact(a))),
 })
 const marketplaceManager = new MarketplaceManager({
+  onBeforeWorkspaceAppReplace: (id) => workspaceAppManager.prepareForReplace(id),
   onWorkspaceAppsChanged: (summary, id) => workspaceAppManager.sync(summary, id),
   homeDir: join(hsocialHome(), 'workbench'),
   onChange: (snap) => {
@@ -2115,7 +2116,7 @@ async function dispatchBusiness(method, params, remote) {
         if (input.expectedHostId != null && input.expectedHostId !== hostId) throw new HsocialError('invalid_target', '目标设备与请求不一致')
         if (targetMethod.startsWith('mcp.')) {
           const request = remoteMcpInput(targetMethod, { ...input, expectedHostId: hostId })
-          return remoteMcpView(await peerMesh.callPeer(hostId, targetMethod, request, 60_000))
+          return remoteMcpResult(targetMethod, await peerMesh.callPeer(hostId, targetMethod, request, 60_000))
         }
         const timeoutMs = targetMethod === 'workspaceApps.call' ? WORKSPACE_CALL_TIMEOUT_MS : 25_000
         return peerMesh.callPeer(hostId, targetMethod, { ...input, expectedHostId: hostId }, timeoutMs)
@@ -2338,6 +2339,7 @@ async function dispatchBusiness(method, params, remote) {
     case 'bots.memory.delete':
       return { ok: await botManager.deleteMemory(String(params.botId || ''), String(params.memoryId || '')) }
     case 'google.status':
+    case 'google.setServices':
     case 'google.signIn':
     case 'google.begin':
     case 'google.finish':

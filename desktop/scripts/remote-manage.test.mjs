@@ -197,6 +197,33 @@ test('MCP v2 preserves scope, host and revision while filtering private fields o
   await assert.rejects(makeLink(t, 'readonly').call('mcp.setShare', params), { code: 'grant_required' })
 })
 
+test('OAuth begin is the only paired MCP response with a URL; Google selection and sync strip unrelated inputs', async t => {
+  const { call, calls } = makeLink(t, 'full', { dispatch: method => method === 'mcp.oauthBegin'
+    ? { status: 'redirect', flowId: 'test-flow', url: 'https://auth.example/authorize?state=sample', oauth: { state: 'signing_in', signingInUrl: 'private' }, access_token: 'private' }
+    : { ok: true, docsUrl: 'http://example.org/unsafe', keyUrl: 'https://example.org/keys?token=private', url: 'private', headers: { Cookie: 'private' } } })
+  const params = { instanceId: 'demo', expectedRevision: 1, flowId: 'test-flow', state: 'sample', code: 'example', extra: 'private' }
+  const result = await call('mcp.oauthBegin', { ...params, redirectUri: 'http://127.0.0.1:3456/oauth/callback' })
+  assert.match(result.url, /^https:\/\/auth.example/)
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+  const finished = await call('mcp.oauthFinish', params)
+  assert.equal(finished.url, undefined)
+  assert.equal(finished.ok, true)
+  assert.equal(calls.at(-1).params.flowId, 'test-flow')
+  assert.equal(calls.at(-1).params.extra, undefined)
+  const item = await call('mcp.get', params)
+  assert.equal(item.docsUrl, null)
+  assert.equal(item.keyUrl, 'https://example.org/keys')
+  await assert.rejects(call('mcp.oauthUrl', params))
+  await assert.rejects(call('mcp.syncToPeers', params))
+  await assert.rejects(makeLink(t, 'readonly').call('mcp.oauthBegin', params), { code: 'grant_required' })
+  await call('google.setServices', { serviceIds: ['forms'], client: 'private' })
+  assert.deepEqual(calls.at(-1).params, { serviceIds: ['forms'] })
+  await call('google.begin', { serviceIds: ['youtube'], tokens: 'private' })
+  assert.deepEqual(calls.at(-1).params, { serviceIds: ['youtube'] })
+  const google = makeLink(t, 'full', { dispatch: () => ({ google: { enabledServiceIds: ['forms'], refreshToken: 'private', services: [{ id: 'forms', enabled: true, accessToken: 'private' }] } }) })
+  assert.deepEqual(await google.call('google.status'), { google: { enabledServiceIds: ['forms'], services: [{ id: 'forms', enabled: true }] } })
+})
+
 test('a second hop filters MCP arguments, snapshots and events even from an older host', async t => {
   const target = 'c'.repeat(26)
   let forwarded

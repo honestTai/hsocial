@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
-import { AcpHost } from '../bridge/acp-host.mjs'
+import { fileURLToPath } from 'node:url'
+import { AcpHost, buildHsocialSystemPreamble, resolveCollabAgentAndModel } from '../bridge/acp-host.mjs'
+import { CORE_BOT_TEMPLATES } from '../bridge/bot-manager.mjs'
+import { desktopSessionsRpc } from '../bridge/rpc/desktop-sessions.mjs'
+import { sessionsRpc } from '../bridge/rpc/sessions.mjs'
 import { DashboardStore, sanitizeSessionForStorage, summarizeSessionForIndex } from '../bridge/dashboard-store.mjs'
 import { MobileLink } from '../bridge/mobile-link.mjs'
 import { PeerMesh, desktopSubscriptionOwner } from '../bridge/peer-mesh.mjs'
@@ -48,6 +55,264 @@ function mesh(host, callPeer) {
     listTargets: async () => ({ targets: [] }), callPeer,
   })
 }
+
+test('delegation guidance covers same-agent work and keeps dedicated tools and attachment rules', () => {
+  for (const mode of ['readonly', 'confirm_writes', 'full']) {
+    const prompt = buildHsocialSystemPreamble(mode, { desktopTools: true, projectName: 'web', projectPath: 'project/'.repeat(18) })
+    assert.ok(prompt.length < 1800, `long-path preamble: ${prompt.length}`)
+    const line = prompt.split('\n').find((text) => text.includes('多智能体与附件'))
+    assert.ok(line.length <= 180)
+    for (const term of ['同智能体', '模型', '思考档位', '跨智能体', '跨设备', 'workbench_agents', 'start_session',
+      'CLI', '隐藏子代理', 'image-generator', '设备离线禁换机代跑',
+      'list_attachments', 'send_attachment', 'attachment_ids', '勿泄露本机路径']) assert.ok(line.includes(term), term)
+  }
+  const bot = CORE_BOT_TEMPLATES.find((item) => item.id === 'assistant')
+  assert.match(bot.roleMarkdown, /安排别的智能体.*同智能体.*模型.*跨智能体.*workbench_agents\.start_session/)
+})
+
+test('collaboration tools load eagerly and advertise managed same-agent dispatch', () => {
+  const script = fileURLToPath(new URL('../bridge/agent-collab-mcp.mjs', import.meta.url))
+  const output = execFileSync(process.execPath, [script], { input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n' })
+  const { tools } = JSON.parse(output).result
+  for (const name of ['list_agents', 'start_session', 'get_session', 'send_message', 'stop_session']) {
+    assert.equal(tools.find((tool) => tool.name === name)?._meta?.['anthropic/alwaysLoad'], true, name)
+  }
+  const { description } = tools.find((tool) => tool.name === 'start_session')
+  for (const term of ['same agent', 'model', 'paired host', 'topology']) assert.ok(description.toLowerCase().includes(term), term)
+})
+
+const catalog = { agents: [
+  { id: 'demo', name: 'Demo', installed: true, binary: 'stub', models: [
+    { id: 'hydrogen', name: 'Gemini Hydrogen', efforts: ['low', 'high', 'xhigh'], defaultEffort: 'low' },
+    { id: 'neon', name: 'Gemini Neon', efforts: ['medium', 'high', 'default'] },
+    { id: 'opus', name: 'Claude Opus 5.6', efforts: ['high', 'max'] },
+    { id: 'fixed', name: 'Fixed', efforts: [] },
+  ] },
+  { id: 'restricted', name: 'Restricted', installed: true, binary: 'stub', fullOnly: true, models: [{ id: 'special' }] },
+] }
+
+test('model labels accept effort suffixes without overriding explicit effort or bypassing fullOnly', () => {
+  const resolve = (args) => resolveCollabAgentAndModel(catalog, { agentId: 'demo' }, args)
+  for (const [model, modelId, effort] of [
+    ['Gemini Hydrogen (XHigh)', 'hydrogen', 'xhigh'], ['Gemini Neon (HIGH)', 'neon', 'high'],
+    ['Claude Opus 5.6 (Max)', 'opus', 'max'], ['gemini-neon(default)', 'neon', 'default'],
+    ['hydro (LOW)', 'hydrogen', 'low'], ['Neon (medium)', 'neon', 'medium'],
+    ['hydrogen (max)', 'hydrogen', 'low'], ['fixed (high)', 'fixed', null],
+  ]) {
+    const result = resolve({ model })
+    assert.equal(result.modelId, modelId, model)
+    assert.equal(result.effort, effort, model)
+  }
+  assert.equal(resolve({ agent: 'demo', model: 'hydrogen (xhigh)', effort: 'high' }).effort, 'high')
+  assert.equal(resolve({ agent: 'Claude Opus 5.6 (Max)' }).effort, 'max')
+  assert.equal(resolve({ model: 'special (high)' }).ok, false)
+  assert.equal(resolve({ agent: 'restricted', model: 'special (high)' }).ok, true)
+})
+
+test('model shorthands bridge an isolated family version without displacing exact hits', () => {
+  const models = ['neon', 'hydrogen'].map((code) => ({ id: `gemini-4-${code}`, name: `Gemini 4 ${code}`, efforts: ['high', 'xhigh'] }))
+  const resolve = (model) => resolveCollabAgentAndModel({ agents: [{ ...catalog.agents[0], models }] }, { agentId: 'demo' }, { model })
+  for (const name of ['Neon', 'Hydrogen']) {
+    const result = resolve(`Gemini ${name} (XHigh)`)
+    assert.equal(result.modelId, `gemini-4-${name.toLowerCase()}`)
+    assert.equal(result.effort, 'xhigh')
+  }
+  models.push({ id: 'unversioned', name: 'Gemini Neon' })
+  assert.equal(resolve('Gemini Neon (High)').modelId, 'unversioned')
+  assert.equal(resolve('Gemini 4 Neon').modelId, 'gemini-4-neon')
+  assert.equal(resolve('Gemini 5 Neon').ok, false)
+})
+
+test('versioned Gemini queries resolve unversioned catalog names and retain effort', () => {
+  const models = ['Neon', 'Hydrogen'].map((name) => ({ id: name.toLowerCase(), name: `Gemini ${name}`, efforts: ['xhigh'] }))
+  const agents = [{ ...catalog.agents[0], models }]
+  for (const item of models) {
+    const result = resolveCollabAgentAndModel({ agents }, { agentId: 'demo' }, { model: `Gemini 4 ${item.id} (XHigh)` })
+    assert.equal(result.modelId, item.id)
+    assert.equal(result.effort, 'xhigh')
+  }
+})
+
+test('delegate RPC waits for startup, marks manual children and keeps scheduled ancestry', async (t) => {
+  const { host, store, parent } = setup(t)
+  const delegate = () => desktopSessionsRpc.methods['acp.delegateSession'].handler(
+    { parentSessionId: parent.id, prompt: 'task' }, { acpHost: host, store })
+  const pending = Promise.withResolvers()
+  host.sendPrompt = () => pending.promise
+  const dispatch = delegate()
+  assert.equal(await Promise.race([dispatch, Promise.resolve('waiting')]), 'waiting')
+  pending.resolve({ ok: true, running: true })
+  const result = await dispatch
+  assert.equal(result.started, true)
+  assert.equal(result.session.origin, 'delegate')
+  assert.ok(result.sessions.some((item) => item.id === result.session.id))
+  Object.assign(parent, { origin: 'schedule', scheduleId: 'scheduled', scheduleRunId: 'run' })
+  const { session: child } = await delegate()
+  assert.equal(child.origin, 'schedule')
+  assert.equal(child.scheduleRunId, 'run')
+})
+
+test('failed delegate startup rejects and rolls back only empty new children', async (t) => {
+  const { host, store, parent } = setup(t)
+  const delegate = async () => desktopSessionsRpc.methods['acp.delegateSession'].handler(
+    { parentSessionId: parent.id, prompt: 'task' }, { acpHost: host, store })
+  const failure = new Error('model unavailable')
+  delete host.sendPrompt
+  host.listAgents = async () => ({ agents: [] })
+  await assert.rejects(delegate(), /未安装/)
+  assert.deepEqual(store.listSessions().map((session) => session.id), [parent.id])
+  for (const kind of ['empty', 'error', 'cancelled', 'user']) {
+    host.sendPrompt = async ({ sessionId }) => {
+      if (kind === 'cancelled') return { cancelled: true, running: false }
+      if (kind !== 'empty') store.getSession(sessionId).entries.push({ kind, text: 'keep existing conversation' })
+      throw failure
+    }
+    await assert.rejects(delegate(), kind === 'cancelled' ? /取消|启动/ : failure)
+    assert.equal(store.listSessions().length, kind === 'user' ? 2 : 1)
+    assert.ok(store.getSession(parent.id))
+  }
+})
+
+test('archive_session is reversible and preserves conversation history and event logs across restart', async (t) => {
+  const { host, store, call } = setup(t)
+  const child = host.createSession({ title: 'archive me' })
+  child.entries.push({ id: 'message', kind: 'assistant', text: 'preserved', at: new Date().toISOString() })
+  store.upsertSession(child)
+  host.eventLog.append(child.id, 'assistant.delta', { text: 'preserved' })
+  const before = host.eventLog.readBatch(child.id).events
+  assert.ok(before.length)
+  const archive = () => call('archive_session', { session_id: child.id })
+  assert.equal((await archive()).archived, true)
+  assert.equal(store.getSession(child.id)?.archived, true)
+  assert.ok(child.archivedAt)
+  assert.equal(new DashboardStore(() => {}).getSession(child.id).entries[0].text, 'preserved')
+  assert.deepEqual(host.eventLog.readBatch(child.id).events, before)
+  await assert.rejects(archive(), /归档/)
+  host.updateSessionConfig({ sessionId: child.id, archived: false })
+  assert.equal(child.archived, undefined)
+  assert.equal(child.entries[0].text, 'preserved')
+})
+
+test('archive_session never reports success for missing, pinned, running, pending or bot sessions', async (t) => {
+  const { host, store, parent, call } = setup(t)
+  const bot = host.createSession({ title: 'renamed bot' })
+  host.attachScheduler({ botManager: { bots: [{ mainSessionId: bot.id }] } })
+  const archive = (id) => call('archive_session', { session_id: id })
+  await assert.rejects(archive('missing'), /未找到|归档/)
+  for (const kind of ['pinned', 'running', 'permission', 'question', 'bot', 'origin']) {
+    const child = kind === 'bot' ? bot : host.createSession({ title: kind, origin: kind === 'origin' ? 'bot' : 'delegate' })
+    if (kind === 'pinned') child.pinned = true
+    if (kind === 'running') host.activeRuns.set(child.id, { abort() {} })
+    if (['permission', 'question'].includes(kind)) child.entries.push({ kind, status: 'pending' })
+    store.upsertSession(child)
+    await assert.rejects(archive(child.id), /归档|运行/, kind)
+    assert.ok(store.getSession(child.id))
+    assert.equal(child.archived, undefined)
+    assert.equal(parent.collabs.at(-1).status, 'error')
+  }
+})
+
+for (const failure of ['false', 'throw']) {
+  test(`archive save failure (${failure}) rolls back the entire batch and rejects both RPCs without broadcasting`, async (t) => {
+    const { host, store, call, parent } = setup(t)
+    const first = host.createSession({ title: 'first' })
+    const second = host.createSession({ title: 'second' })
+    Object.assign(first, { archived: false, archivedAt: first.createdAt, pinned: false, suggestedReplies: ['继续'] })
+    store.upsertSession(first)
+    assert.equal(store.saveNow(), true)
+    const sessionIds = [first.id, second.id]
+    const archive = () => sessionsRpc.methods['acp.archiveSessions'].handler({ sessionIds }, { acpHost: host, store })
+    const summaries = () => store.listSessions().filter((item) => sessionIds.includes(item.id))
+    const before = structuredClone([first, second])
+    const index = structuredClone(summaries())
+    const broadcasts = []
+    t.mock.method(host, '_broadcastSession', (session) => {
+      if (sessionIds.includes(session.id)) broadcasts.push(session.id)
+    })
+    const save = t.mock.method(store, 'saveNow', () => {
+      if (failure === 'throw') throw new Error('private storage details')
+      return false
+    })
+    const expected = { code: 'SESSION_ARCHIVE_FAILED', message: /归档.*保存失败/ }
+    try {
+      assert.throws(archive, expected)
+      assert.deepEqual([first, second], before)
+      assert.deepEqual(summaries(), index)
+      await assert.rejects(call('archive_session', { session_id: second.id }), expected)
+      assert.equal(parent.collabs.at(-1).status, 'error')
+      assert.doesNotMatch(JSON.stringify(parent.collabs), /private storage details/)
+      assert.deepEqual(sessionIds.map((id) => store.getSession(id)), before)
+      assert.deepEqual(summaries(), index)
+      assert.deepEqual(broadcasts, [])
+    } finally {
+      save.mock.restore()
+    }
+    assert.equal(archive().count, 2)
+    assert.deepEqual(broadcasts.sort(), sessionIds.sort())
+  })
+}
+
+test('collab metadata distinguishes cleared effort from absent effort only with a valid model', () => {
+  for (const native of [true, false]) {
+    const record = { ...sample, native, targetModelId: 'fixed' }
+    assert.equal(sanitizeCollabMeta({ ...record, targetEffort: null }).targetEffort, null)
+    assert.ok(!('targetEffort' in sanitizeCollabMeta(record)))
+    assert.ok(!('targetEffort' in sanitizeCollabMeta({ ...record, targetModelId: ' ', targetEffort: null })))
+  }
+})
+
+test('native model updates clear stale effort in records, tool entries and projections', (t) => {
+  const { host, parent } = setup(t)
+  const send = (fields) => host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call_update', toolCallId: 'model', ...fields })
+  send({ sessionUpdate: 'tool_call', name: 'invoke_subagent', rawInput: { Model: 'demo (High)' } })
+  send({ status: 'in_progress' })
+  assert.equal(parent.collabs[0].targetEffort, 'high')
+  send({ input: { model: 'fixed' } })
+  for (const session of [parent, sanitizeSessionForClient(parent), sanitizeSessionForStorage(parent)]) {
+    for (const record of [session.collabs[0], session.entries.at(-1).collab]) {
+      assert.equal(record.targetModelId, 'fixed')
+      assert.equal(record.targetEffort, null)
+    }
+  }
+  send({ rawInput: { Model: 'demo (Low)' } })
+  assert.equal(parent.collabs[0].targetEffort, 'low')
+  send({ rawInput: { Model: 'demo' } })
+  assert.equal(parent.collabs[0].targetEffort, null)
+})
+
+test('native metadata is bounded, read-only and never carries an actionable session id', () => {
+  const safe = sanitizeCollabMeta({ ...sample, native: true, targetSessionId: 'fake', targetEffort: 'a'.repeat(30), prompt: 'hidden' })
+  assert.equal(safe.native, true)
+  assert.equal(safe.targetSessionId, null)
+  assert.equal(safe.targetEffort, undefined)
+  assert.equal(sanitizeCollabMeta({ ...sample, targetEffort: 'a'.repeat(30) }).targetEffort.length, 24)
+  assert.ok(!('prompt' in safe))
+  for (const value of [false, 'true', 1, {}]) assert.ok(!('native' in sanitizeCollabMeta({ ...sample, native: value })))
+  for (const value of [' ', null, {}]) assert.ok(!('targetEffort' in sanitizeCollabMeta({ ...sample, targetEffort: value })))
+  for (const targetEffort of ['token=hidden', '/tmp/hidden', 'C:\\hidden', '../hidden', '.\\hidden', 'prompt: hidden']) {
+    assert.doesNotMatch(JSON.stringify(sanitizeCollabMeta({ ...sample, targetEffort })), /hidden/)
+  }
+})
+
+test('native fields reject arbitrary labels and derive titles only from safe identifiers', () => {
+  const native = (fields) => sanitizeCollabMeta({ ...sample, role: undefined, native: true, targetTitle: 'hidden', ...fields })
+  for (const value of ['low', 'medium', 'high', 'xhigh', 'max', 'default']) assert.equal(native({ targetEffort: value }).targetEffort, value)
+  for (const value of ['inherit', 'unsupported', 'high\n', 'max value', 'token=hidden', {}]) assert.equal(native({ targetEffort: value }).targetEffort, undefined)
+  for (const value of ['src/file', 'src\\file', '../hidden', 'a..b', 'a\nb', 'https://example.org', 'read private files', 'x'.repeat(49),
+    ...['ts', 'js', 'mjs', 'tsx', 'json', 'txt', 'md', 'py'].map((ext) => `hidden.${ext}`)]) {
+    const record = native({ role: value, targetModelId: value })
+    assert.equal(record.role, undefined, value)
+    assert.equal(record.targetModelId, undefined, value)
+    assert.equal(record.targetTitle, undefined, value)
+  }
+  assert.equal(native({ role: 'x'.repeat(33) }).role, undefined)
+  for (const model of ['gpt-5.4-mini', 'Claude Opus 5.6', 'Gemini 4 Neon']) {
+    const record = native({ role: 'image-generator', targetModelId: model })
+    assert.equal(record.targetModelId, model)
+    assert.equal(record.targetTitle, record.role)
+    assert.equal(record.role, 'image-generator')
+  }
+})
 
 test('metadata validates enums, bounds history, removes paths, credentials and unlisted fields', () => {
   const dirty = { ...sample, prompt: 'hidden', summary: '文件 C:\\Users\\hidden name', targetTitle: '标题 /home/hidden',
@@ -136,6 +401,290 @@ test('tool snapshots, detail, index and fast digest agree, legacy sessions omit 
   assert.equal(summarizeSessionForIndex(session, false).activeCollab, undefined)
   assert.equal(digestSession(projected, false).activeCollab, undefined)
   assert.ok(!('collabs' in sanitizeSessionForClient({ id: 'old' })))
+})
+
+test('ACP native calls bind once, scrub labels and finish without creating a managed session', (t) => {
+  const { host, parent, store } = setup(t)
+  parent.agentId = 'antigravity'
+  const send = (update) => host._handleAcpSessionUpdate(parent, { toolCallId: 'image', sessionUpdate: 'tool_call_update', ...update })
+  send({ sessionUpdate: 'tool_call', name: 'invoke_subagent', title: 'invoke_subagent: hidden', rawInput: {
+    TypeName: 'image-generator', Model: 'Gemini Hydrogen (XHigh)', Prompt: 'hidden', prompt: 'hidden', session_id: 'hidden',
+  } })
+  const step = parent.entries.at(-1)
+  const record = parent.collabs?.[0]
+  assert.ok(record?.native)
+  assert.deepEqual(record, { id: record.id, startedAt: record.startedAt, sourceHost: record.sourceHost,
+    scope: 'agent', action: 'start_session', direction: 'outbound', native: true, dispatchAccepted: true,
+    sourceAgentId: parent.agentId, targetAgentId: parent.agentId, targetSessionId: null, toolEntryId: step.id,
+    targetModelId: 'Gemini Hydrogen', targetEffort: 'xhigh', role: 'image-generator', targetTitle: 'image-generator',
+    status: 'running', targetStatus: 'running' })
+  assert.deepEqual(step.collab, record)
+  assert.equal(summarizeSessionForIndex(parent, true).activeCollab.id, record.id)
+  send({ status: 'in_progress', title: 'hidden' })
+  send({ status: 'completed' })
+  assert.equal(parent.collabs.length, 1)
+  assert.equal(record.status, 'done')
+  assert.equal(record.targetStatus, 'idle')
+  assert.ok(record.finishedAt && record.durationMs >= 0)
+  assert.deepEqual(step.collab, record)
+  assert.equal(store.listSessions().length, 1)
+  assert.equal(summarizeSessionForIndex(parent, true).activeCollab, undefined)
+  for (const snapshot of [sanitizeSessionForStorage(parent), sanitizeSessionForClient(parent)]) {
+    assert.deepEqual(snapshot.collabs[0], record)
+    assert.deepEqual(snapshot.entries.at(-1).collab, record)
+    assert.doesNotMatch(JSON.stringify(snapshot), /hidden/)
+  }
+})
+
+test('ACP rejects shell, reads, management, unrelated titles and MCP tools even on later updates', (t) => {
+  const { host, parent } = setup(t)
+  for (const [index, input] of [
+    { name: 'manage_subagents' }, { name: 'define_subagent' }, { name: 'wait' }, { name: 'close' },
+    { name: 'Agent' }, { name: 'Task' }, { name: 'bash' }, { kind: 'execute' }, { kind: 'read' },
+    { rawInput: { CommandLine: 'invoke_subagent' } }, { rawInput: { file_path: '/tmp/invoke_subagent' } },
+    { name: 'mcp__other__invoke_subagent' }, { rawInput: { ServerName: 'other', ToolName: 'invoke_subagent' } },
+    { name: 'invoke_subagent', title: 'mcp__other__invoke_subagent' }, { kind: 'mcp' },
+    { _meta: { claudeCode: { toolName: 'mcp__other__Agent' } } }, { title: 'MCP Tool invoke_subagent' },
+    { title: 'rg invoke_subagent' }, { title: 'File /tmp/invoke_subagent' }, { title: 'image-generator' },
+  ].entries()) {
+    const toolCallId = `negative-${index}`
+    host._handleAcpSessionUpdate(parent, { toolCallId, sessionUpdate: 'tool_call', title: 'invoke_subagent', ...input })
+    host._handleAcpSessionUpdate(parent, { toolCallId, sessionUpdate: 'tool_call_update', title: 'invoke_subagent', status: 'completed' })
+    assert.equal(parent.entries.at(-1).collab, undefined, toolCallId)
+  }
+  assert.equal(parent.collabs?.length || 0, 0)
+})
+
+test('ACP checks both input channels, retracts mistaken native calls, and never reattaches them', (t) => {
+  const { host, parent } = setup(t)
+  const send = (toolCallId, fields, sessionUpdate = 'tool_call_update') => host._handleAcpSessionUpdate(parent, { toolCallId, sessionUpdate, ...fields })
+  for (const [index, veto] of [
+    { input: { command: 'echo task' } }, { rawInput: { cmd: 'echo task' } }, { input: { ServerName: 'foreign' } },
+    { rawInput: { server: 'other', tool: 'invoke_subagent' } }, { input: { server: 'other', tool: 'invoke_subagent' } },
+    { rawInput: { ServerName: 'other' } }, { input: { file_path: 'src/file.ts' } }, { input: { ToolName: 'mcp__other__Agent' } },
+    { input: { command: '' }, rawInput: { Role: 'review' } }, { kind: 'execute' }, { name: 'Bash' }, { name: 'Read' },
+    { name: 'mcp__other__invoke_subagent' }, { title: 'MCP Tool invoke_subagent' }, { title: 'manage_subagents' },
+    { name: 'define_subagent' }, { _meta: { claudeCode: { toolName: 'mcp__other__Agent' } } },
+  ].entries()) {
+    const id = `veto-${index}`
+    send(`${id}-initial`, { title: 'invoke_subagent', ...veto }, 'tool_call')
+    assert.equal(parent.entries.at(-1).collab, undefined, id)
+    send(id, { title: 'invoke_subagent', input: { TypeName: 'image-generator', Model: 'Gemini Neon (High)', description: 'hidden' } }, 'tool_call')
+    const step = parent.entries.at(-1)
+    assert.equal(step.collab?.targetEffort, 'high')
+    assert.equal(step.collab.targetTitle, 'image-generator')
+    send(id, veto)
+    assert.equal(step.collab, undefined, id)
+    assert.equal(step._collabId, undefined)
+    send(id, { name: 'invoke_subagent', rawInput: { Role: 'hidden' }, status: 'completed' })
+    assert.equal(step.collab, undefined)
+    assert.equal(parent.collabs.length, 0)
+  }
+  assert.doesNotMatch(JSON.stringify(sanitizeSessionForClient(parent)), /hidden/)
+})
+
+test('terminal output cannot attach to a running native step', async (t) => {
+  const { host, parent } = setup(t)
+  const turnId = 'terminal-turn'
+  host.activeRuns.get(parent.id).turnId = turnId
+  host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call', toolCallId: 'native', name: 'invoke_subagent' })
+  const native = parent.entries.at(-1)
+  const terminals = new Map()
+  const { terminalId } = await host._handleAcpTerminalCreate(parent, terminals, { command: process.execPath, args: ['--version'] }, turnId)
+  await terminals.get(terminalId).exitPromise
+  assert.equal(native.status, 'running')
+  assert.equal(native._terminalBound, undefined)
+  assert.equal(native.output, '')
+  assert.equal(parent.entries.at(-1).category, 'shell')
+  assert.match(parent.entries.at(-1).output, /v\d+/)
+})
+
+test('reused tool ids start a distinct lifecycle across turns without swallowing shell updates', (t) => {
+  const { host, parent } = setup(t)
+  const run = host.activeRuns.get(parent.id)
+  const send = (sessionUpdate, fields) => host._handleAcpSessionUpdate(parent, { sessionUpdate, toolCallId: 'shared', ...fields })
+  run.turnId = 'turn-first'
+  send('tool_call', { name: 'invoke_subagent', rawInput: { Role: 'review' } })
+  send('tool_call_update', { status: 'completed' })
+  const previous = parent.entries.at(-1)
+  send('tool_call_update', { status: 'failed' })
+  assert.equal(previous.status, 'done')
+  run.turnId = 'turn-second'
+  send('tool_call', { kind: 'execute', input: { command: 'node --version' } })
+  const shell = parent.entries.at(-1)
+  assert.notEqual(shell.id, previous.id)
+  assert.equal(shell.command, 'node --version')
+  assert.equal(shell.collab, undefined)
+  host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call_update', toolCallId: 'shared', status: 'completed' }, 'turn-first')
+  assert.equal(shell.status, 'running')
+  send('tool_call_update', { status: 'failed' })
+  assert.equal(shell.status, 'error')
+  run.turnId = 'turn-third'
+  send('tool_call', { name: 'invoke_subagent', input: { Role: 'test' } })
+  assert.equal(parent.entries.length, 3)
+  assert.equal(parent.collabs.length, 2)
+  assert.equal(new Set(parent.entries.map((item) => item.id)).size, 3)
+  assert.equal(parent.collabs[0].toolEntryId, previous.id)
+  assert.equal(parent.collabs[1].toolEntryId, parent.entries.at(-1).id)
+  assert.equal(previous.collab.status, 'done')
+  assert.equal(parent.entries.at(-1).collab.status, 'running')
+})
+
+test('native calls stay separate from concurrent workbench dispatch even when inputs arrive late', async (t) => {
+  const { host, parent, entry, call } = setup(t)
+  const managed = entry('start_session')
+  const pending = call('start_session', { prompt: 'hidden', wait: false })
+  const toolCallId = 'native'
+  host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call', toolCallId, name: 'invoke_subagent' })
+  const native = parent.entries.at(-1)
+  host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call_update', toolCallId,
+    rawInput: { Model: 'Gemini Neon (High)', Role: 'review', description: '检查', Prompt: 'hidden' } })
+  const child = await pending
+  assert.equal(managed.collab.targetSessionId, child.session_id)
+  assert.equal(managed.collab.native, undefined)
+  assert.equal(native.collab.targetSessionId, null)
+  assert.equal(native.collab.targetEffort, 'high')
+  assert.equal(native.collab.targetTitle, 'review')
+  assert.equal(native.collab.role, 'review')
+  assert.equal(parent.collabs.length, 2)
+  finishRunningCollabs(parent)
+  assert.equal(native.collab.status, 'done')
+  assert.equal(native.collab.targetStatus, 'idle')
+  assert.doesNotMatch(JSON.stringify(parent.collabs), /hidden/)
+})
+
+test('native errors, crash recovery and cancellation settle both copies and ignore late success', (t) => {
+  const { host, parent, store } = setup(t)
+  const start = (toolCallId) => host._handleAcpSessionUpdate(parent, { toolCallId, sessionUpdate: 'tool_call',
+    title: 'invoke_subagent', rawInput: { Role: 'review /tmp/hidden', Model: 'inherit', description: 'cookie: hidden' } })
+  start('failure')
+  host._handleAcpSessionUpdate(parent, { toolCallId: 'failure', sessionUpdate: 'tool_call_update', status: 'failed' })
+  start('interrupted')
+  store.upsertSession(parent)
+  assert.ok(store.saveNow())
+  const restored = new DashboardStore(() => {}).getSession(parent.id)
+  host.cancelPrompt(parent.id)
+  host._handleAcpSessionUpdate(parent, { toolCallId: 'interrupted', sessionUpdate: 'tool_call_update', status: 'completed' })
+  for (const session of [parent, restored]) {
+    assert.equal(session.collabs?.length, 2)
+    for (const record of session.collabs) {
+      assert.equal(record.status, 'error')
+      assert.equal(record.targetStatus, 'idle')
+      assert.ok(record.finishedAt && record.durationMs >= 0)
+      assert.deepEqual(session.entries.find((item) => item.id === record.toolEntryId).collab, record)
+      assert.doesNotMatch(JSON.stringify(record), /hidden|inherit/)
+    }
+  }
+})
+
+async function replayCli(host, parent, agentId, messages) {
+  parent.agentId = agentId
+  host._ensureCollabServer = async () => null
+  host._sharedMcps = async () => ({ servers: [] })
+  host._spawnTurnCli = () => {
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() })
+    queueMicrotask(() => {
+      for (const message of messages) child.stdout.write(`${JSON.stringify(message)}\n`)
+      child.emit('close', 0)
+    })
+    return child
+  }
+  const run = agentId === 'codex' ? host._runCodexTurn : host._runClaudeTurn
+  await run.call(host, parent, { id: agentId, binary: 'stub', models: [] }, 'task', process.env.HSOCIAL_HOME, () => false, [])
+}
+
+test('Claude only observes exact Agent and Task tool_use blocks, not commands or MCP names', async (t) => {
+  const { host, parent } = setup(t)
+  const blocks = ['Agent', 'Task', 'TaskList', 'mcp__other__Agent', 'Bash', 'Read'].map((name) => ({
+    type: 'tool_use', id: name, name, input: { subagent_type: name === 'Agent' ? 'Explore' : 'src/hidden.ts', description: 'hidden',
+      model: name === 'Agent' ? 'Claude Opus 5.6 (Max)' : 'inherit', prompt: 'hidden', ...(name === 'Bash' ? { command: 'Agent' } : {}) },
+  }))
+  await replayCli(host, parent, 'claude-code', [
+    { type: 'assistant', message: { content: blocks } },
+    { type: 'user', message: { content: blocks.map(({ id }) => ({ type: 'tool_result', tool_use_id: id, is_error: id === 'Task' })) } },
+  ])
+  assert.equal(parent.collabs?.length, 2)
+  const [agent, task] = parent.collabs
+  assert.equal(agent.targetEffort, 'max')
+  assert.equal(agent.targetModelId, 'Claude Opus 5.6')
+  assert.equal(agent.targetTitle, 'Explore')
+  assert.equal(agent.role, 'Explore')
+  assert.equal(task.targetTitle, undefined)
+  assert.equal(task.role, undefined)
+  assert.equal(agent.status, 'done')
+  assert.equal(task.status, 'error')
+  assert.equal(task.targetStatus, 'idle')
+  assert.equal(task.targetModelId, undefined)
+  assert.doesNotMatch(JSON.stringify(parent.entries), /hidden/)
+})
+
+test('Codex observes only spawn actions, omitting prompts from labels and metadata', async (t) => {
+  const { host, parent } = setup(t)
+  const items = ['spawn', 'spawn_agent', 'agent', 'wait', 'close', 'send_input', 'mcp__other__spawn'].map((tool) => ({
+    id: tool, type: 'collab_agent_tool_call', tool, model: 'demo (High)', reasoning_effort: 'low', agent_path: 'review', prompt: 'hidden',
+  }))
+  items.push({ id: 'command', type: 'command_execution', command: 'spawn_agent' },
+    { id: 'other', type: 'mcp_tool_call', server: 'other', tool: 'spawn_agent' },
+    { id: 'activity', type: 'sub_agent_activity', kind: 'spawn_agent' })
+  await replayCli(host, parent, 'codex', items.flatMap((item) => [
+    { type: 'item.started', item }, { type: 'item.completed', item: { ...item, status: item.tool === 'agent' ? 'failed' : 'completed' } },
+  ]))
+  assert.deepEqual(parent.collabs?.map((record) => record.status), ['done', 'done', 'error'])
+  for (const record of parent.collabs) {
+    assert.equal(record.targetEffort, 'low')
+    assert.equal(record.targetModelId, 'demo')
+    assert.equal(record.role, 'review')
+    assert.equal(record.targetSessionId, null)
+    assert.equal(record.targetStatus, 'idle')
+    assert.equal(record.native, true)
+  }
+  assert.doesNotMatch(JSON.stringify([parent.entries, parent.collabs]), /hidden/)
+})
+
+test('Codex rejects unsafe native model, role and effort in live records and tool labels', async (t) => {
+  const { host, parent } = setup(t)
+  const item = { id: 'unsafe', type: 'collab_agent_tool_call', tool: 'spawn', model: 'src/hidden.ts',
+    reasoning_effort: 'hidden', agent_path: 'hidden.py', prompt: 'hidden' }
+  await replayCli(host, parent, 'codex', [{ type: 'item.started', item }, { type: 'item.completed', item }])
+  assert.ok(parent.collabs[0].native)
+  assert.doesNotMatch(JSON.stringify([parent.entries, parent.collabs]), /hidden/)
+})
+
+test('managed local and remote responses carry the target effort through dispatch, follow-up and collection', async (t) => {
+  const { host, parent, call, entry } = setup(t)
+  host.listAgents = async () => catalog
+  parent.agentId = 'demo'
+  let sessionId
+  for (const tool of ['start_session', 'send_message', 'get_session']) {
+    const step = entry(tool)
+    const result = await call(tool, { session_id: sessionId, model: 'Gemini Hydrogen (XHigh)', prompt: 'task', text: 'next', wait: false })
+    sessionId = result.session_id
+    assert.equal(result.effort, 'xhigh')
+    assert.equal(step.collab.targetEffort, 'xhigh')
+    assert.equal(step.collab.native, undefined)
+    assert.deepEqual(step.collab, parent.collabs.at(-1))
+  }
+  for (const tool of ['stop_session', 'archive_session']) {
+    const step = entry(tool)
+    const result = await call(tool, { session_id: sessionId })
+    assert.equal(result.effort, 'xhigh')
+    assert.equal(step.collab.targetEffort, 'xhigh')
+  }
+  mesh(host, async () => ({ session_id: 'remote', status: 'idle', effort: 'max', stopped: true }))
+  for (const tool of ['start_session', 'send_message', 'get_session', 'stop_session', 'archive_session']) {
+    const step = entry(tool)
+    await call(tool, { host: 'two', session_id: 'remote', prompt: 'task', text: 'next', effort: 'low' })
+    assert.equal(step.collab.targetEffort, 'max')
+  }
+})
+
+test('remote session results forward explicit effort resets alongside the model', async (t) => {
+  const { host, call, entry } = setup(t)
+  mesh(host, async () => ({ session_id: 'remote', status: 'idle', model: 'fixed', effort: null }))
+  const step = entry('get_session')
+  await call('get_session', { host: 'two', session_id: 'remote' })
+  assert.equal(step.collab.targetModelId, 'fixed')
+  assert.equal(step.collab.targetEffort, null)
 })
 
 test('local delegation publishes before waiting, supports both event orders and immediate watches', async (t) => {

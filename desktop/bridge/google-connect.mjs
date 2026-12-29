@@ -49,10 +49,11 @@ export function connectGoogle({ home, acpHost, workbenchManager, getBots, emitEv
       }
       if (method === 'google.cancel') { auth.cancelSignIn(); return { google: auth.status() } }
       if (method === 'google.signOut') return { google: remote ? (await remote(method)).google : await auth.signOut() }
-      if (method === 'google.begin') return auth.begin({ redirectUri: params.redirectUri, client: params.client })
+      if (method === 'google.setServices') return remote ? remote(method, { serviceIds: params.serviceIds }) : { google: await auth.setServices(params.serviceIds) }
+      if (method === 'google.begin') return auth.begin({ redirectUri: params.redirectUri, client: params.client, serviceIds: params.serviceIds })
       if (method === 'google.finish') return { google: await auth.finish({ state: params.state, code: params.code }) }
       if (method === 'google.signIn') {
-        return auth.signIn(remote ? { begin: (p) => remote('google.begin', p), finish: (p) => remote('google.finish', p) } : undefined)
+        return auth.signIn(remote ? { begin: (p) => remote('google.begin', p), finish: (p) => remote('google.finish', p) } : auth, { serviceIds: params.serviceIds })
       }
       throw Object.assign(new Error(`未知方法：${method}`), { code: 'USAGE' })
     },

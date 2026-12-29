@@ -2,13 +2,21 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  beginDelegationRequest,
+  cancelPendingWorkflowSelection,
+  consumePendingWorkflowSelection,
+  createDelegationGuard,
   extractRemoteLinkedSessions,
   formatCollabActionText,
+  formatModelShortName,
+  isDelegationRequestCurrent,
   isRichCollabAction,
   mergeCollabTimeline,
   resolveClientHostKey,
   resolveCollabTarget,
   resolveRemoteOriginJump,
+  setPendingWorkflowSelection,
+  switchDelegationSession,
 } from '../src/lib/collab-view.ts'
 import { groupSteps } from '../src/lib/step-format.ts'
 import { describeToolRuntime, detectRuntimeFromText } from '../src/lib/tool-runtime.ts'
@@ -1317,4 +1325,476 @@ test('round-3 review regressions: unaccepted running send_message never flickers
   assert.match(subagentBarSrc, /const offline = !w\.online \|\| w\.status === 'offline'/, 'top bar tracks offline status explicitly')
   assert.match(subagentBarSrc, /counts\.offline > 0/, 'top summary renders offline count instead of falling through to done check')
   assert.match(subagentBarSrc, /item\.offline \?/, 'drawer rows render offline badge instead of green check')
+})
+
+test('same-agent sub-agent model badges, native built-in sub-agent telemetry, archive filtering, and management UI contracts', () => {
+  // 1) formatModelShortName handles Antigravity / Claude / Codex / effort suffixes cleanly
+  assert.equal(formatModelShortName('gemini-4-hydrogen', 'xhigh'), 'Gemini Hydrogen · XHigh')
+  assert.equal(formatModelShortName('Gemini Hydrogen (XHigh)'), 'Gemini Hydrogen · XHigh')
+  assert.equal(formatModelShortName('gemini-4-neon', 'high'), 'Gemini Neon · High')
+  assert.equal(formatModelShortName('claude-opus-5-6', 'max'), 'Claude Opus 5.6 · Max')
+  assert.equal(formatModelShortName('kimi-code/k3.1-pro', 'high'), 'k3.1-pro · High')
+  assert.equal(formatModelShortName('inherit'), '')
+  assert.equal(formatModelShortName('default'), '')
+
+  // 2) Same-agent different-model managed sub-agent + native built-in sub-agent + archived sub-agent
+  const parentSession = {
+    id: 'parent_ag',
+    title: '重构 16 页课件',
+    agentId: 'antigravity',
+    modelId: 'gemini-4-neon',
+    effort: 'high',
+    permissionMode: 'full',
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:05:00.000Z',
+    entries: [],
+    collabs: [
+      {
+        id: 'clb_managed_hy',
+        scope: 'agent',
+        action: 'start_session',
+        direction: 'outbound',
+        status: 'done',
+        targetStatus: 'running',
+        dispatchAccepted: true,
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        sourceAgentId: 'antigravity',
+        targetAgentId: 'antigravity',
+        targetModelId: 'gemini-4-hydrogen',
+        targetEffort: 'xhigh',
+        targetSessionId: 'child_hy_1',
+        targetTitle: '去 AI 味文案精修',
+        role: '文案润色',
+        startedAt: '2026-12-29T10:01:00.000Z',
+        finishedAt: '2026-12-29T10:01:02.000Z',
+        durationMs: 2_000,
+      },
+      {
+        id: 'clb_native_img',
+        scope: 'agent',
+        action: 'start_session',
+        direction: 'outbound',
+        status: 'running',
+        targetStatus: 'running',
+        dispatchAccepted: true,
+        native: true,
+        toolEntryId: 'tool_native_img',
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        sourceAgentId: 'antigravity',
+        targetAgentId: 'antigravity',
+        targetModelId: 'Gemini Hydrogen (XHigh)',
+        targetSessionId: null,
+        targetTitle: '生成板书配图',
+        role: 'image-generator',
+        startedAt: '2026-12-29T10:02:00.000Z',
+      },
+      {
+        id: 'clb_native_done',
+        scope: 'agent',
+        action: 'start_session',
+        direction: 'outbound',
+        status: 'done',
+        targetStatus: 'idle',
+        dispatchAccepted: true,
+        native: true,
+        toolEntryId: 'tool_native_done',
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        sourceAgentId: 'antigravity',
+        targetAgentId: 'antigravity',
+        targetSessionId: null,
+        targetTitle: '内置只读检索',
+        role: 'research',
+        startedAt: '2026-12-29T10:00:10.000Z',
+        finishedAt: '2026-12-29T10:00:15.000Z',
+        durationMs: 5_000,
+      },
+      {
+        id: 'clb_archived_child',
+        scope: 'agent',
+        action: 'start_session',
+        direction: 'outbound',
+        status: 'done',
+        targetStatus: 'idle',
+        dispatchAccepted: true,
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        sourceAgentId: 'antigravity',
+        targetAgentId: 'antigravity',
+        targetSessionId: 'child_archived_1',
+        targetTitle: '已归档旧子代理',
+        role: '旧任务',
+        startedAt: '2026-12-29T09:50:00.000Z',
+        finishedAt: '2026-12-29T09:51:00.000Z',
+        durationMs: 60_000,
+      },
+    ],
+  }
+
+  const localSummaries = [
+    {
+      id: 'child_hy_1',
+      title: '去 AI 味文案精修',
+      agentId: 'antigravity',
+      modelId: 'gemini-4-hydrogen',
+      effort: 'xhigh',
+      permissionMode: 'full',
+      parentSessionId: 'parent_ag',
+      delegateRole: '文案润色',
+      createdAt: '2026-12-29T10:01:00.000Z',
+      updatedAt: '2026-12-29T10:01:01.000Z',
+      entryCount: 2,
+    },
+    {
+      id: 'child_archived_1',
+      title: '已归档旧子代理',
+      agentId: 'antigravity',
+      modelId: 'gemini-4-carbon',
+      effort: 'high',
+      permissionMode: 'full',
+      parentSessionId: 'parent_ag',
+      delegateRole: '旧任务',
+      archived: true,
+      createdAt: '2026-12-29T09:50:00.000Z',
+      updatedAt: '2026-12-29T09:51:00.000Z',
+      entryCount: 4,
+    },
+  ]
+
+  const ctx = {
+    executionHostId: 'local',
+    localHost: { hostId: 'local', name: 'HONESTTAI', platform: 'win32', headless: false },
+    localSessions: localSummaries,
+    localRunningIds: new Set(['child_hy_1']),
+  }
+
+  const graph = buildSessionWorkflowGraph(parentSession, localSummaries, ctx, true, false)
+  assert.equal(graph.root.modelLabel, 'Gemini Neon · High', 'root displays model + effort')
+  assert.equal(graph.workers.length, 3, 'archived child excluded; managed + 2 distinct native sub-agents kept')
+
+  const managedWorker = graph.workers.find((w) => w.sessionId === 'child_hy_1')
+  assert.ok(managedWorker)
+  assert.equal(managedWorker.agentId, 'antigravity')
+  assert.equal(managedWorker.modelLabel, 'Gemini Hydrogen · XHigh')
+  assert.equal(managedWorker.canFollowUp, true)
+  assert.equal(managedWorker.native, undefined)
+
+  const nativeRunning = graph.workers.find((w) => w.key === 'native:clb_native_img')
+  assert.ok(nativeRunning)
+  assert.equal(nativeRunning.sessionId, null)
+  assert.equal(nativeRunning.native, true)
+  assert.equal(nativeRunning.canFollowUp, false)
+  assert.equal(nativeRunning.toolEntryId, 'tool_native_img')
+  assert.equal(nativeRunning.modelLabel, 'Gemini Hydrogen · XHigh')
+  assert.equal(resolveWorkflowVisualStatus(nativeRunning), 'running', 'running native sub-agent renders live, never queued')
+
+  const nativeDone = graph.workers.find((w) => w.key === 'native:clb_native_done')
+  assert.ok(nativeDone)
+  assert.equal(nativeDone.native, true)
+  assert.equal(resolveWorkflowVisualStatus(nativeDone), 'done')
+
+  assert.equal(formatCollabActionText(parentSession.collabs[1], false), '内置子代理执行中')
+  assert.equal(formatCollabActionText(parentSession.collabs[2], false), '内置子代理已完成')
+
+  // 3) UI management contracts: stay on parent after delegate, pane has + Delegate, inspector has Stop/Archive + native card
+  const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const paneSrc = readFileSync(new URL('../src/features/sessions/workflow/WorkflowCollabPane.tsx', import.meta.url), 'utf8')
+  const inspectorSrc = readFileSync(new URL('../src/features/sessions/workflow/WorkflowNodeInspector.tsx', import.meta.url), 'utf8')
+  const delegateHandler = appSrc.slice(appSrc.indexOf('const handleDelegateSubAgent'), appSrc.indexOf('const handleArchiveWorkflowNode'))
+  assert.doesNotMatch(delegateHandler, /setActiveSession\(firstCreated\)/, 'manual delegation stays on parent session to show live topology')
+  assert.match(delegateHandler, /failedCount/, 'multi-copy delegation tracks partial failures without losing created sessions')
+  assert.match(paneSrc, /onDelegateSubAgent &&/, 'topology pane exposes quick Delegate trigger')
+  assert.match(inspectorSrc, /handleArchive/, 'inspector exposes Archive management action')
+  assert.match(inspectorSrc, /node\.native \?/, 'inspector renders dedicated read-only native sub-agent card')
+  assert.doesNotMatch(inspectorSrc, /nativeToolEntry\.output/, 'native inspector never renders raw unsanitized tool output')
+  assert.match(inspectorSrc, /node\.canStop/, 'inspector gates stop action on explicit canStop capability')
+  assert.match(inspectorSrc, /node\.canArchive/, 'inspector gates archive action on explicit canArchive capability')
+
+  const sessionViewSrc = readFileSync(new URL('../src/views/SessionView.tsx', import.meta.url), 'utf8')
+  assert.match(sessionViewSrc, /switchDelegationSession/, 'delegation invalidates prior visits on session switch')
+  assert.match(sessionViewSrc, /beginDelegationRequest/, 'delegation tags requests with visitEpoch + reqId')
+  assert.match(sessionViewSrc, /cancelPendingWorkflowSelection/, 'explicit user close/select cancels pending selection')
+  assert.match(sessionViewSrc, /handleCollabCardJump[\s\S]*?handleUserSelectWorkflowNode\(matched\.key\)/, 'collab card jump cancels pending selection too')
+
+  const relayCardSrc = readFileSync(new URL('../src/components/CollabRelayCard.tsx', import.meta.url), 'utf8')
+  assert.match(relayCardSrc, /!collab\.native && collab\.targets && collab\.targets\.length > 0/, 'native collab cards never render clickable multi-target chips')
+
+  // 3b) R2-P1-03 & R2-P2-04: Executable A -> B -> A delayed-return & user-intent cancellation checks
+  const guard = createDelegationGuard('local:sess_A')
+  const tokA1 = beginDelegationRequest(guard)
+  assert.equal(isDelegationRequestCurrent(guard, tokA1), true)
+  // User switches A -> B -> A while tokA1 is still in flight and types a new draft
+  assert.equal(switchDelegationSession(guard, 'local:sess_B'), true)
+  assert.equal(isDelegationRequestCurrent(guard, tokA1), false, 'A -> B invalidates tokA1')
+  assert.equal(switchDelegationSession(guard, 'local:sess_A'), true)
+  assert.equal(isDelegationRequestCurrent(guard, tokA1), false, 'A -> B -> A keeps tokA1 invalidated via visitEpoch')
+  // New request in second visit to A succeeds and sets pending selection
+  const tokA2 = beginDelegationRequest(guard)
+  assert.equal(isDelegationRequestCurrent(guard, tokA2), true)
+  setPendingWorkflowSelection(guard, 'local:child_new', 1_000)
+  assert.deepEqual(consumePendingWorkflowSelection(guard, ['local:child_old'], 2_000), { matchedKey: null, stillWaiting: true })
+  // User explicitly closes pane or picks another node -> pending selection cancelled, late arrival will NOT hijack
+  cancelPendingWorkflowSelection(guard)
+  assert.deepEqual(consumePendingWorkflowSelection(guard, ['local:child_old', 'local:child_new'], 2_500), { matchedKey: null, stillWaiting: false })
+  // Pending selection expires cleanly after TTL
+  setPendingWorkflowSelection(guard, 'local:child_never', 10_000)
+  assert.deepEqual(consumePendingWorkflowSelection(guard, [], 30_000), { matchedKey: null, stillWaiting: false })
+
+  // 3c) R2-P2-01 & R2-P2-02: Native timeline drops targets; explicit targetEffort:null is preserved on same-model update
+  const forgedNativeWithTargets = {
+    id: 'clb_native_targets',
+    scope: 'agent',
+    action: 'start_session',
+    direction: 'outbound',
+    status: 'done',
+    native: true,
+    sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+    targetAgentId: 'antigravity',
+    targetSessionId: null,
+    targets: [{ sessionId: 'evil_sess', title: 'Hijack' }],
+    startedAt: '2026-12-29T10:00:00.000Z',
+  }
+  const mergedNativeTargets = mergeCollabTimeline([forgedNativeWithTargets], ctx)
+  assert.equal(mergedNativeTargets[0].collab.targets, undefined, 'mergeCollabTimeline strips targets from native records')
+
+  const sameModelClearEffort = mergeCollabTimeline(
+    [
+      {
+        id: 'clb_sm_1',
+        scope: 'agent',
+        action: 'start_session',
+        direction: 'outbound',
+        status: 'done',
+        targetStatus: 'idle',
+        dispatchAccepted: true,
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        targetAgentId: 'antigravity',
+        targetModelId: 'gemini-4-hydrogen',
+        targetEffort: 'xhigh',
+        targetSessionId: 'child_sm_1',
+        startedAt: '2026-12-29T10:00:00.000Z',
+        finishedAt: '2026-12-29T10:00:05.000Z',
+      },
+      {
+        id: 'clb_sm_2',
+        scope: 'agent',
+        action: 'send_message',
+        direction: 'outbound',
+        status: 'done',
+        targetStatus: 'idle',
+        dispatchAccepted: true,
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        targetAgentId: 'antigravity',
+        targetModelId: 'gemini-4-hydrogen',
+        targetEffort: null,
+        targetSessionId: 'child_sm_1',
+        startedAt: '2026-12-29T10:01:00.000Z',
+        finishedAt: '2026-12-29T10:01:05.000Z',
+      },
+    ],
+    ctx,
+  )
+  assert.equal(sameModelClearEffort[0].collab.targetEffort, null, 'explicit null effort clears prior effort on same model')
+
+  // 4) P1-03: Native collab records NEVER resolve sessionId or clickable jump (even forged or remoteOrigin-matching)
+  const forgedNative = {
+    id: 'clb_forged_native',
+    scope: 'device',
+    action: 'start_session',
+    direction: 'outbound',
+    status: 'done',
+    native: true,
+    sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+    targetHost: { hostId: 'peer_mac', hostName: 'Mac', platform: 'darwin' },
+    targetAgentId: 'antigravity',
+    targetSessionId: 'forged_sess_99',
+    role: 'research',
+    startedAt: '2026-12-29T10:00:00.000Z',
+  }
+  const peerCtx = {
+    executionHostId: 'local',
+    localHost: { hostId: 'local', name: 'HONESTTAI', platform: 'win32', headless: false },
+    remotePeers: [makePeer('peer_mac', 'Mac', 'dev_mac')],
+    peerSessionsByHost: {
+      peer_mac: [
+        {
+          id: 'real_mac_sess',
+          title: 'Mac Real',
+          agentId: 'codex',
+          modelId: 'gpt-6.3-astra',
+          effort: null,
+          permissionMode: 'full',
+          createdAt: '2026-12-29T10:00:00.000Z',
+          updatedAt: '2026-12-29T10:00:01.000Z',
+          entryCount: 1,
+          remoteOrigin: { hostId: 'local', hostName: 'HONESTTAI', sessionId: 'parent_ag', collabId: 'clb_forged_native' },
+        },
+      ],
+    },
+  }
+  const forgedRes = resolveCollabTarget(forgedNative, peerCtx)
+  assert.equal(forgedRes.sessionId, null, 'native record never exposes forged targetSessionId')
+  assert.equal(forgedRes.jump, null, 'native record never creates a clickable session jump')
+  const remoteOriginNative = { ...forgedNative, targetSessionId: null }
+  const roRes = resolveCollabTarget(remoteOriginNative, peerCtx)
+  assert.equal(roRes.sessionId, null, 'native record never reverse-matches remoteOrigin.collabId')
+  assert.equal(roRes.jump, null, 'native record never emits remote jump')
+
+  // 5) P1-06: Archived child with stale historical targetStatus:'running' stays excluded & non-running
+  const archivedWithStaleRunning = {
+    ...parentSession,
+    collabs: [
+      {
+        id: 'clb_stale_archived',
+        scope: 'agent',
+        action: 'start_session',
+        direction: 'outbound',
+        status: 'done',
+        targetStatus: 'running',
+        dispatchAccepted: true,
+        sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+        sourceAgentId: 'antigravity',
+        targetAgentId: 'antigravity',
+        targetSessionId: 'child_archived_1',
+        targetTitle: '已归档旧子代理',
+        role: '旧任务',
+        startedAt: '2026-12-29T10:10:00.000Z',
+        finishedAt: '2026-12-29T10:10:01.000Z',
+      },
+    ],
+  }
+  const staleRes = resolveCollabTarget(archivedWithStaleRunning.collabs[0], ctx)
+  assert.equal(staleRes.liveRunning, false, 'archived session is not resurrected by stale targetStatus:running')
+  const staleGraph = buildSessionWorkflowGraph(archivedWithStaleRunning, [localSummaries[1]], ctx, false, false)
+  assert.equal(staleGraph.workers.length, 0, 'archived child with stale targetStatus:running stays out of active topology')
+
+  // 6) P2-02: Model switch from effort-enabled model to effort-less model never inherits stale effort
+  const switchEvents = [
+    {
+      id: 'clb_sw_1',
+      scope: 'agent',
+      action: 'start_session',
+      direction: 'outbound',
+      status: 'done',
+      targetStatus: 'idle',
+      dispatchAccepted: true,
+      sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+      targetAgentId: 'antigravity',
+      targetModelId: 'gemini-4-hydrogen',
+      targetEffort: 'xhigh',
+      targetSessionId: 'child_sw_1',
+      startedAt: '2026-12-29T10:00:00.000Z',
+      finishedAt: '2026-12-29T10:00:10.000Z',
+    },
+    {
+      id: 'clb_sw_2',
+      scope: 'agent',
+      action: 'send_message',
+      direction: 'outbound',
+      status: 'done',
+      targetStatus: 'idle',
+      dispatchAccepted: true,
+      sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+      targetAgentId: 'codex',
+      targetModelId: 'gpt-6.3-astra',
+      targetSessionId: 'child_sw_1',
+      startedAt: '2026-12-29T10:01:00.000Z',
+      finishedAt: '2026-12-29T10:01:10.000Z',
+    },
+  ]
+  const mergedSwitch = mergeCollabTimeline(switchEvents, ctx)
+  assert.equal(mergedSwitch[0].collab.targetModelId, 'gpt-6.3-astra')
+  assert.equal(mergedSwitch[0].collab.targetEffort, undefined, 'effort is not inherited across model switch')
+  const switchSummary = {
+    id: 'child_sw_1',
+    title: '模型切换子节点',
+    agentId: 'codex',
+    modelId: 'gpt-6.3-astra',
+    effort: null,
+    permissionMode: 'full',
+    parentSessionId: 'parent_ag',
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:01:10.000Z',
+    entryCount: 4,
+  }
+  const switchGraph = buildSessionWorkflowGraph(
+    { ...parentSession, collabs: switchEvents },
+    [switchSummary],
+    { ...ctx, localSessions: [switchSummary] },
+    false,
+    false,
+  )
+  assert.equal(switchGraph.workers[0].effort, null)
+  assert.equal(switchGraph.workers[0].modelLabel, 'gpt-6.3-astra', 'no stale XHigh appended to effort-less model')
+
+  // 7) P2-04 & P2-05: Foreign contacted session cannot be archived; readonly remote peer cannot stop/archive
+  const foreignSummary = {
+    id: 'foreign_sess_1',
+    title: '其他父会话的子节点',
+    agentId: 'codex',
+    modelId: 'gpt-6.3-astra',
+    effort: null,
+    permissionMode: 'full',
+    parentSessionId: 'some_other_parent',
+    createdAt: '2026-12-29T09:00:00.000Z',
+    updatedAt: '2026-12-29T10:00:00.000Z',
+    entryCount: 2,
+  }
+  const foreignGraph = buildSessionWorkflowGraph(
+    {
+      ...parentSession,
+      collabs: [
+        {
+          id: 'clb_foreign_msg',
+          scope: 'agent',
+          action: 'send_message',
+          direction: 'outbound',
+          status: 'done',
+          targetStatus: 'idle',
+          dispatchAccepted: true,
+          sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+          targetAgentId: 'codex',
+          targetSessionId: 'foreign_sess_1',
+          startedAt: '2026-12-29T10:00:00.000Z',
+          finishedAt: '2026-12-29T10:00:05.000Z',
+        },
+      ],
+    },
+    [],
+    { ...ctx, localSessions: [foreignSummary] },
+    false,
+    false,
+  )
+  assert.equal(foreignGraph.workers[0].owned, false)
+  assert.equal(foreignGraph.workers[0].canFollowUp, true)
+  assert.equal(foreignGraph.workers[0].canArchive, false, 'foreign contacted session cannot be archived as owned child')
+
+  const roPeer = { ...makePeer('peer_ro', 'ReadonlyMac', 'dev_ro'), grant: 'readonly' }
+  const roGraph = buildSessionWorkflowGraph(
+    {
+      ...parentSession,
+      collabs: [
+        {
+          id: 'clb_ro_start',
+          scope: 'device',
+          action: 'start_session',
+          direction: 'outbound',
+          status: 'done',
+          targetStatus: 'running',
+          dispatchAccepted: true,
+          sourceHost: { hostId: 'local', hostName: 'HONESTTAI', platform: 'win32' },
+          targetHost: { hostId: 'peer_ro', hostName: 'ReadonlyMac', platform: 'darwin' },
+          targetAgentId: 'codex',
+          targetSessionId: 'ro_child_1',
+          startedAt: '2026-12-29T10:00:00.000Z',
+          finishedAt: '2026-12-29T10:00:01.000Z',
+        },
+      ],
+    },
+    [],
+    { ...ctx, remotePeers: [roPeer], peerSessionsByHost: { peer_ro: [] }, peerRunningIdsByHost: { peer_ro: ['ro_child_1'] } },
+    false,
+    false,
+  )
+  assert.equal(roGraph.workers[0].canFollowUp, false)
+  assert.equal(roGraph.workers[0].canStop, false, 'readonly remote peer disables stop action')
+  assert.equal(roGraph.workers[0].canArchive, false, 'readonly remote peer disables archive action')
 })

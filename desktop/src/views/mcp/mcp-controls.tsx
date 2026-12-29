@@ -1,5 +1,6 @@
-import { Check, ChevronDown } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, Share2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { AgentMark } from '../../components/AgentMark'
 import { useDesktopI18n } from '../../lib/i18n'
 
@@ -11,7 +12,7 @@ interface McpInkSwitchProps {
   onToggle: () => void
 }
 
-/** Kettu-style monochrome ink switch (works seamlessly in both light & dark themes). */
+/** Monochrome ink switch matching the clean studio workbench theme. */
 export function McpInkSwitch({
   checked,
   disabled = false,
@@ -60,12 +61,296 @@ export function McpInkSwitch({
   )
 }
 
+/** Viewport-aware floating portal popover with resize/content observers and focus restoration (P2-03). */
+function FloatingMenu({
+  anchor,
+  align = 'right',
+  minWidth = 236,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLElement | null>
+  align?: 'left' | 'right'
+  minWidth?: number
+  onClose: () => void
+  children: ReactNode
+}) {
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+
+  useLayoutEffect(() => {
+    const reposition = () => {
+      const a = anchor.current?.getBoundingClientRect()
+      const m = menuRef.current
+      if (!a || !m) return
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const maxW = Math.max(180, vw - 16)
+      const w = Math.min(Math.max(m.offsetWidth, minWidth), maxW)
+      const h = Math.min(m.scrollHeight, vh - 16)
+      const rawLeft = align === 'right' ? a.right - w : a.left
+      const left = Math.max(8, Math.min(rawLeft, vw - w - 8))
+      const spaceBelow = vh - a.bottom - 14
+      const spaceAbove = a.top - 14
+      let top: number
+      let maxHeight: number
+      if (spaceBelow >= h || spaceBelow >= spaceAbove) {
+        top = Math.min(a.bottom + 6, Math.max(8, vh - h - 8))
+        maxHeight = Math.max(140, vh - top - 8)
+      } else {
+        maxHeight = Math.max(140, spaceAbove)
+        top = Math.max(8, a.top - Math.min(h, maxHeight) - 6)
+      }
+      setPos({ left, top, maxHeight })
+    }
+
+    reposition()
+    const ro = typeof ResizeObserver !== 'undefined' && menuRef.current ? new ResizeObserver(reposition) : null
+    if (ro && menuRef.current) ro.observe(menuRef.current)
+    window.addEventListener('resize', reposition)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', reposition)
+    }
+  }, [align, anchor, minWidth])
+
+  useEffect(() => {
+    const onPointerDown = (ev: MouseEvent) => {
+      const target = ev.target as Node
+      if (!menuRef.current?.contains(target) && !anchor.current?.contains(target)) {
+        closeRef.current()
+      }
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        closeRef.current()
+        anchor.current?.focus()
+      }
+    }
+    const onScroll = (ev: Event) => {
+      if (menuRef.current && ev.target instanceof Node && menuRef.current.contains(ev.target)) return
+      closeRef.current()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [anchor])
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="fixed z-[120] overflow-y-auto rounded-[12px] border p-1.5"
+      style={{
+        minWidth: `min(${minWidth}px, calc(100vw - 16px))`,
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: pos ? `${pos.maxHeight}px` : 'calc(100vh - 16px)',
+        left: pos ? pos.left : -9999,
+        top: pos ? pos.top : -9999,
+        visibility: pos ? 'visible' : 'hidden',
+        background: 'var(--bg-surface)',
+        borderColor: 'var(--border-default)',
+        boxShadow: 'var(--picker-shadow)',
+      }}
+    >
+      {children}
+    </div>,
+    document.body,
+  )
+}
+
 export interface AgentOption {
   id: string
   name: string
   isNative?: boolean
   unsupported?: boolean
   selected: boolean
+}
+
+interface McpAgentSharePillProps {
+  label: string
+  agentIds: string[]
+  isAll: boolean
+  isNone: boolean
+  isUnsharedExternal?: boolean
+  options: AgentOption[]
+  disabled?: boolean
+  onSelectAll: () => void
+  onSelectNone?: () => void
+  onToggleAgent: (agentId: string) => void
+}
+
+/**
+ * Direct inline sharing trigger for each MCP row:
+ * click right on any row to see which agents have access and toggle sharing without leaving the list.
+ */
+export function McpAgentSharePill({
+  label,
+  agentIds,
+  isAll,
+  isNone,
+  isUnsharedExternal = false,
+  options,
+  disabled = false,
+  onSelectAll,
+  onSelectNone,
+  onToggleAgent,
+}: McpAgentSharePillProps) {
+  const { t } = useDesktopI18n()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  return (
+    <div className="inline-flex min-w-0 items-center" onClick={(e) => e.stopPropagation()}>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title={t('点击调整哪些智能体可使用此 MCP', 'Click to choose which agents share this MCP')}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((v) => !v)
+        }}
+        className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[7px] border px-2 text-[12px] transition hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+        style={{
+          background: open ? 'var(--bg-selected)' : 'var(--bg-surface)',
+          borderColor: open ? 'var(--border-strong)' : 'var(--border-subtle)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        {agentIds.length > 0 && (
+          <span className="flex shrink-0 items-center gap-0.5">
+            {agentIds.slice(0, 3).map((aid) => (
+              <AgentMark key={aid} agentId={aid} size={13} />
+            ))}
+          </span>
+        )}
+        <span className="truncate font-medium" style={{ color: isNone ? 'var(--text-tertiary)' : 'var(--text-primary)' }}>
+          {label}
+        </span>
+        {isUnsharedExternal && (
+          <span
+            className="hidden shrink-0 items-center gap-0.5 text-[11px] xl:inline-flex"
+            style={{ color: 'var(--text-tertiary)' }}
+          >
+            <span>·</span>
+            <Share2 size={10.5} />
+            <span>{t('可共享', 'Share')}</span>
+          </span>
+        )}
+        <ChevronDown
+          size={12}
+          className="shrink-0 transition-transform duration-150"
+          style={{
+            color: 'var(--text-tertiary)',
+            transform: open ? 'rotate(180deg)' : undefined,
+          }}
+        />
+      </button>
+
+      {open && (
+        <FloatingMenu anchor={triggerRef} align="left" minWidth={252} onClose={() => setOpen(false)}>
+          <div className="px-2.5 pt-1 pb-2">
+            <div className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('共享给智能体', 'Share with agents')}
+            </div>
+            <div className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--text-tertiary)' }}>
+              {t('通过 hsocial Hub 共享，不改写原配置文件', 'Shared via hsocial Hub without editing native configs')}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={isAll}
+            onClick={() => {
+              onSelectAll()
+              setOpen(false)
+            }}
+            className="flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <span className="font-medium">{t('全部智能体', 'All agents')}</span>
+            {isAll && <Check size={13.5} style={{ color: 'var(--text-primary)' }} />}
+          </button>
+
+          {options.length > 0 && (
+            <div className="my-1 h-px" style={{ background: 'var(--border-subtle)' }} />
+          )}
+
+          <div className="max-h-[240px] overflow-y-auto">
+            {options.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={opt.selected}
+                disabled={opt.unsupported}
+                onClick={() => onToggleAgent(opt.id)}
+                className="flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <AgentMark agentId={opt.id} size={14} />
+                  <span className="truncate">{opt.name}</span>
+                  {opt.isNative && (
+                    <span
+                      className="shrink-0 rounded px-1.5 py-0.2 text-[10px]"
+                      style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+                    >
+                      {t('原装', 'Native')}
+                    </span>
+                  )}
+                  {opt.unsupported && (
+                    <span className="shrink-0 text-[10px]" style={{ color: 'var(--text-disabled)' }}>
+                      {t('不支持', 'N/A')}
+                    </span>
+                  )}
+                </span>
+                {opt.selected && !opt.unsupported && (
+                  <Check size={13.5} className="shrink-0" style={{ color: 'var(--text-primary)' }} />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {onSelectNone && (
+            <>
+              <div className="my-1 h-px" style={{ background: 'var(--border-subtle)' }} />
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={isNone}
+                onClick={() => {
+                  onSelectNone()
+                  setOpen(false)
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12px] transition hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--text-tertiary)' }}
+              >
+                <span>{t('取消全部智能体授权', 'Disable for all agents')}</span>
+                {isNone && <Check size={13} style={{ color: 'var(--text-primary)' }} />}
+              </button>
+            </>
+          )}
+        </FloatingMenu>
+      )}
+    </div>
+  )
 }
 
 interface McpAgentDropdownProps {
@@ -93,29 +378,12 @@ export function McpAgentDropdown({
 }: McpAgentDropdownProps) {
   const { t } = useDesktopI18n()
   const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handlePointer = (ev: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const handleKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointer)
-    document.addEventListener('keydown', handleKey)
-    return () => {
-      document.removeEventListener('mousedown', handlePointer)
-      document.removeEventListener('keydown', handleKey)
-    }
-  }, [open])
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   return (
-    <div ref={rootRef} className="relative inline-block">
+    <div className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
@@ -138,15 +406,7 @@ export function McpAgentDropdown({
       </button>
 
       {open && (
-        <div
-          role="menu"
-          className={`absolute top-full z-40 mt-1.5 min-w-[220px] overflow-hidden rounded-[11px] border p-1 ${align === 'right' ? 'right-0' : 'left-0'}`}
-          style={{
-            background: 'var(--bg-surface)',
-            borderColor: 'var(--border-default)',
-            boxShadow: 'var(--picker-shadow)',
-          }}
-        >
+        <FloatingMenu anchor={triggerRef} align={align} minWidth={236} onClose={() => setOpen(false)}>
           <button
             type="button"
             role="menuitemcheckbox"
@@ -221,7 +481,7 @@ export function McpAgentDropdown({
               </button>
             </>
           )}
-        </div>
+        </FloatingMenu>
       )}
     </div>
   )
@@ -256,33 +516,16 @@ export function McpProjectDropdown({
 }: McpProjectDropdownProps) {
   const { t } = useDesktopI18n()
   const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handlePointer = (ev: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const handleKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointer)
-    document.addEventListener('keydown', handleKey)
-    return () => {
-      document.removeEventListener('mousedown', handlePointer)
-      document.removeEventListener('keydown', handleKey)
-    }
-  }, [open])
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   return (
-    <div ref={rootRef} className="relative inline-block">
+    <div className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 min-w-[148px] max-w-[260px] items-center justify-between gap-2 rounded-[8px] border px-2.5 text-[12.5px] font-medium transition hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-8 min-w-[140px] max-w-[230px] items-center justify-between gap-2 rounded-[8px] border px-2.5 text-[12.5px] font-medium transition hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
         style={{
           background: 'var(--bg-surface)',
           borderColor: open ? 'var(--border-strong)' : 'var(--border-default)',
@@ -301,15 +544,7 @@ export function McpProjectDropdown({
       </button>
 
       {open && (
-        <div
-          role="menu"
-          className="absolute top-full right-0 z-40 mt-1.5 min-w-[220px] overflow-hidden rounded-[11px] border p-1"
-          style={{
-            background: 'var(--bg-surface)',
-            borderColor: 'var(--border-default)',
-            boxShadow: 'var(--picker-shadow)',
-          }}
-        >
+        <FloatingMenu anchor={triggerRef} align="right" minWidth={224} onClose={() => setOpen(false)}>
           <button
             type="button"
             role="menuitemcheckbox"
@@ -363,7 +598,7 @@ export function McpProjectDropdown({
             <span>{t('禁止全部项目', 'Disable for all projects')}</span>
             {isNone && <Check size={13} style={{ color: 'var(--text-primary)' }} />}
           </button>
-        </div>
+        </FloatingMenu>
       )}
     </div>
   )

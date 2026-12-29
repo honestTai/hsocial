@@ -16,6 +16,7 @@ import {
   formatAgentShortName,
   formatCollabActionText,
   formatCollabDuration,
+  formatModelShortName,
   mergeCollabTimeline,
   resolveCollabTarget,
   type CollabHostContext,
@@ -219,6 +220,7 @@ export const CollabRelayCard = memo(function CollabRelayCard({
 
   const targetHostName = collab.targetHost?.hostName || t('远端设备', 'Remote device')
   const targetAgentLabel = resolved.agentId ? formatAgentShortName(resolved.agentId) : null
+  const targetModelLabel = formatModelShortName(collab.targetModelId, collab.targetEffort)
   const targetPrimary = isDevice
     ? targetHostName
     : targetAgentLabel || collab.role || resolved.title || t('子智能体', 'Sub-agent')
@@ -324,6 +326,22 @@ export const CollabRelayCard = memo(function CollabRelayCard({
               <AgentMark agentId={resolved.agentId || 'codex'} size={14.5} />
             )}
             <span className="max-w-[180px] truncate">{targetPrimary}</span>
+            {!isDevice && targetModelLabel && (
+              <span
+                className="hidden max-w-[150px] truncate rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium sm:inline"
+                style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+              >
+                {targetModelLabel}
+              </span>
+            )}
+            {collab.native === true && (
+              <span
+                className="shrink-0 rounded-[4px] px-1.5 py-0.2 text-[10px] font-medium"
+                style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+              >
+                {t('内置子代理', 'Built-in')}
+              </span>
+            )}
             {isDevice && resolved.agentId && (
               <>
                 <span className="font-normal" style={{ color: 'var(--text-disabled)' }}>·</span>
@@ -364,7 +382,7 @@ export const CollabRelayCard = memo(function CollabRelayCard({
             </span>
           ) : null}
 
-          {resolved.jump && onJump && jumpLabel ? (
+          {!collab.native && resolved.jump && onJump && jumpLabel ? (
             <button
               type="button"
               onClick={() => onJump(resolved.jump!, collab)}
@@ -409,8 +427,8 @@ export const CollabRelayCard = memo(function CollabRelayCard({
         </div>
       )}
 
-      {/* Clickable chips when watching multiple sub-agents */}
-      {collab.targets && collab.targets.length > 0 && (
+      {/* Clickable chips when watching multiple sub-agents (never rendered for read-only native telemetry) */}
+      {!collab.native && collab.targets && collab.targets.length > 0 && (
         <div className={`mt-2 flex flex-wrap items-center gap-1.5 ${treeChild ? 'pl-[26px]' : ''}`}>
           {collab.targets.map((tgt) => {
             const targetHostId = tgt.hostId || hostCtx.executionHostId

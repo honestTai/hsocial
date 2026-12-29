@@ -384,6 +384,14 @@ test('an open remote server is used directly, one that needs an account signs in
   assert.equal(await started(), 1)
 })
 
+test('explicit OAuth never starts a legacy command on unauthorized HTTP', async t => {
+  const { open, spec, started } = await setup(t)
+  const locked = { ...spec, id: 'locked', authMode: 'oauth', transport: 'http', url: await remote(t, { needsLogin: true }) }
+  const call = await open('oauth', [locked])
+  assert.doesNotMatch(textOf(await call('tools/call', { name: 'echo' })), /^echo:/)
+  assert.equal(await started(), 0)
+})
+
 test('default isolation, empty scopes and revocation invalidate every prior bearer', async t => {
   const { hub, open, spec, started } = await setup(t)
   const isolated = { ...spec, isolation: undefined }

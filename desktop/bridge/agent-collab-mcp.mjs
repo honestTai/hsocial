@@ -66,6 +66,7 @@ const TOOLS = [
   },
   {
     name: 'list_agents',
+    _meta: { 'anthropic/alwaysLoad': true },
     description: 'List installed AI agents, models and effort levels on this computer or a paired remote host.',
     inputSchema: {
       type: 'object',
@@ -78,7 +79,8 @@ const TOOLS = [
   },
   {
     name: 'start_session',
-    description: 'Start a child AI agent session locally or on a paired host. Waits for completion by default; set wait=false for parallel fan-out and collect via get_session.',
+    _meta: { 'anthropic/alwaysLoad': true },
+    description: 'Start a child session locally with the same agent (optionally change model or effort), with another agent, or on a paired host. The child appears in the workbench live topology for progress tracking, follow-ups and stopping. Waits for completion by default; set wait=false for parallel fan-out and collect via get_session.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -102,6 +104,7 @@ const TOOLS = [
   },
   {
     name: 'send_message',
+    _meta: { 'anthropic/alwaysLoad': true },
     description: 'Send a follow-up prompt to an existing local or remote session (waits by default).',
     inputSchema: {
       type: 'object',
@@ -119,6 +122,7 @@ const TOOLS = [
   },
   {
     name: 'get_session',
+    _meta: { 'anthropic/alwaysLoad': true },
     description: 'Read session status ("running"/"idle") and latest reply. Set wait=true to await an active turn.',
     inputSchema: {
       type: 'object',
@@ -159,6 +163,7 @@ const TOOLS = [
   },
   {
     name: 'stop_session',
+    _meta: { 'anthropic/alwaysLoad': true },
     description: 'Cancel a running child or remote session (refuses self/ancestors).',
     inputSchema: {
       type: 'object',

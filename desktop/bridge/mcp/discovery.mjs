@@ -31,6 +31,7 @@ export function normalizeExternal(name, raw, root) {
   if (!Array.isArray(args) || args.some(a => typeof a !== 'string')) return null
   const cwd = typeof raw.cwd === 'string' ? expand(raw.cwd) : url ? undefined : root
   return { name, env, headers, url, transport: url ? 'http' : 'stdio', cwd: cwd && root ? resolve(root, cwd) : cwd,
+    ...(['none','oauth','api_key'].includes(raw.authMode) && { authMode: raw.authMode }),
     command: url ? NPX_CMD : expand(cmd), args: url ? ['-y', 'mcp-remote', url] : args.map(expand),
     disabledTools: Array.isArray(raw.disabled_tools ?? raw.disabledTools) ? (raw.disabled_tools ?? raw.disabledTools).filter(x => typeof x === 'string') : [],
     enabledTools: Array.isArray(raw.enabled_tools) ? raw.enabled_tools.filter(x => typeof x === 'string') : null }

@@ -133,7 +133,7 @@ import type {
 } from './types'
 import type { MarketplaceCategoryFilter } from './views/MarketplaceView'
 import { NewSessionView } from './views/NewSessionView'
-import { SessionView, type DelegateSubAgentPayload } from './views/SessionView'
+import { SessionView, type DelegateSubAgentPayload, type DelegateSubAgentResult } from './views/SessionView'
 
 function activeCollabFromSession(session: AcpSessionDetail): ActiveCollabSummary | null {
   const list = session.collabs
@@ -3409,33 +3409,75 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   )
 
   const handleDelegateSubAgent = useCallback(
-    async (payload: DelegateSubAgentPayload) => {
+    async (payload: DelegateSubAgentPayload): Promise<DelegateSubAgentResult> => {
       const copies = Math.max(1, Math.min(3, Math.floor(payload.copies || 1)))
-      let firstCreated: AcpSessionDetail | null = null
+      const created: AcpSessionDetail[] = []
+      let failedCount = 0
+      let firstError: string | undefined
       for (let i = 0; i < copies; i++) {
         const suffix = copies > 1 ? ` #${i + 1}` : ''
-        const res = await rpc<{ session: AcpSessionDetail; sessions?: AcpSessionSummary[] }>('acp.delegateSession', {
-          parentSessionId: payload.parentSessionId,
-          agentId: payload.agentId,
-          modelId: payload.modelId,
-          effort: payload.effort,
-          delegateRole: payload.delegateRole ? `${payload.delegateRole}${suffix}` : copies > 1 ? `副本${suffix}` : undefined,
-          title: `${payload.title || '子 Agent 协作'}${suffix}`,
-          prompt: payload.prompt,
-        })
-        if (!firstCreated && res.session) firstCreated = res.session
-        if (res.sessions) setAcpSessions(res.sessions)
-        if (res.session?.id) setRunningSessionIds((prev) => new Set(prev).add(res.session.id))
+        try {
+          const res = await rpc<{ session: AcpSessionDetail; sessions?: AcpSessionSummary[]; started?: boolean }>(
+            'acp.delegateSession',
+            {
+              parentSessionId: payload.parentSessionId,
+              agentId: payload.agentId,
+              modelId: payload.modelId,
+              effort: payload.effort,
+              delegateRole: payload.delegateRole ? `${payload.delegateRole}${suffix}` : copies > 1 ? `副本${suffix}` : undefined,
+              title: `${payload.title || '子 Agent 协作'}${suffix}`,
+              prompt: payload.prompt,
+            },
+          )
+          if (res.session) created.push(res.session)
+          if (res.sessions) setAcpSessions(res.sessions)
+          if (res.session?.id && res.started !== false) {
+            setRunningSessionIds((prev) => new Set(prev).add(res.session.id))
+          }
+        } catch (err) {
+          failedCount++
+          if (!firstError) firstError = err instanceof Error ? err.message : String(err)
+        }
       }
-      if (copies === 1 && firstCreated) {
-        setActiveSession(firstCreated)
-        navigate('session')
-        pushToast('success', t('已派生子 Agent 会话并开始执行', 'Sub-agent session started'), firstCreated.title)
-      } else {
-        pushToast('success', t(`已并行派生 ${copies} 个子 Agent 会话`, `Spawned ${copies} parallel sub-agent sessions`))
+      if (created.length > 0 && failedCount > 0) {
+        pushToast(
+          'attention',
+          t(`已派生 ${created.length}/${copies} 个子智能体，${failedCount} 个失败`, `Spawned ${created.length}/${copies} sub-agents (${failedCount} failed)`),
+          firstError,
+        )
+      } else if (copies === 1 && created[0]) {
+        pushToast('success', t('已派生子智能体并在右侧拓扑中实时执行', 'Sub-agent started in workflow topology'), created[0].title)
+      } else if (created.length > 0) {
+        pushToast('success', t(`已并行派生 ${created.length} 个子智能体`, `Spawned ${created.length} parallel sub-agents`))
+      }
+      return { created, failedCount, firstError }
+    },
+    [pushToast, t],
+  )
+
+  const handleArchiveWorkflowNode = useCallback(
+    async (hostId: string, sessionId: string) => {
+      try {
+        const res: { count: number; sessions?: AcpSessionSummary[] } =
+          hostId === 'local'
+            ? await rpc<{ count: number; sessions?: AcpSessionSummary[] }>('acp.archiveSessions', { sessionIds: [sessionId] })
+            : await rpc<{ count: number }>('peers.archiveSessions', { hostId, sessionIds: [sessionId] })
+        if (hostId === 'local') {
+          if (Array.isArray(res?.sessions)) setAcpSessions(res.sessions)
+          else void refreshAcpSessionsList()
+        } else {
+          void refreshPeerSessions(hostId)
+        }
+        if ((res?.count ?? 0) > 0) {
+          pushToast('success', t('已归档该子智能体节点', 'Sub-agent session archived'))
+        } else {
+          pushToast('info', t('该节点当前无法归档（可能仍在运行或已置顶）', 'Node cannot be archived right now'))
+        }
+      } catch (err) {
+        pushToast('error', t('归档子智能体失败', 'Failed to archive sub-agent'), err instanceof Error ? err.message : String(err))
       }
     },
-    [navigate, pushToast, t],
+    [pushToast, refreshAcpSessionsList, refreshPeerSessions, t],
   )
 
   useEffect(() => () => {
@@ -4112,6 +4154,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                     deviceHopNotice={deviceHopNotice}
                     onDismissDeviceHop={() => setDeviceHopNotice(null)}
                     onDelegateSubAgent={isRemote ? undefined : handleDelegateSubAgent}
+                    onArchiveWorkflowNode={handleArchiveWorkflowNode}
                     onReportToParentSession={isRemote ? undefined : handleReportToParentSession}
                     onSelectAgentModel={handleSelectAgentModel}
                     onChangeEffort={handleChangeEffort}

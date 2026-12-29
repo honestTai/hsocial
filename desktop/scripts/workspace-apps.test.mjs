@@ -1071,3 +1071,83 @@ test('scheduler only reuses a plugin session it created for the same job', async
   await run('three')
   assert.notEqual(sent[2], original)
 })
+
+test('hot-updating, rolling back, and uninstalling a workspace app succeeds while its ServiceWorker is active', async (t) => {
+  const { home, root } = fixture(t)
+  const stage = join(home, 'stage')
+  const archive = join(home, 'suite.tgz')
+  const pack = (version, broken = false) => {
+    rmSync(stage, { recursive: true, force: true })
+    bundle(stage, { version, schedules: [] })
+    if (broken) put(join(stage, 'adapters/example/index.cjs'), 'throw new Error("broken update")')
+    execFileSync('tar', ['-czf', archive, '-C', stage, '.'])
+    const bytes = readFileSync(archive)
+    return { version, bytes, sha256: createHash('sha256').update(bytes).digest('hex') }
+  }
+
+  let pkg = pack('1.0.0')
+  const server = createServer((req, res) => {
+    if (req.url === '/suite.tgz') return res.end(pkg.bytes)
+    res.end(JSON.stringify({
+      items: [{ kind: 'workspace-app', id: 'suite', downloadUrl: '/suite.tgz', version: pkg.version, sha256: pkg.sha256 }],
+    }))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const url = `http://127.0.0.1:${server.address().port}`
+
+  const market = new MarketplaceManager({
+    pluginsDir: root,
+    homeDir: join(home, 'wb'),
+    officialUrl: url,
+    autoUpdate: false,
+    onBeforeWorkspaceAppReplace: (id) => host.prepareForReplace(id),
+    onWorkspaceAppsChanged: (summary, id) => host.sync(summary, id),
+  })
+  const host = manager(t, { pluginsDir: root, marketplaceManager: market })
+  t.after(() => market.dispose())
+  await market.init()
+
+  // 1. Install v1.0.0 and wake up its ServiceWorker
+  await market.installPlugin({ id: 'suite' })
+  const first = await host.callPluginMethod('suite', 'service.call', { method: 'hello' })
+  assert.ok(Number.isInteger(first.pid))
+
+  // Keep an in-flight call open while triggering hot update to v1.1.0
+  const inflight = assert.rejects(host.callPluginMethod('suite', 'service.call', { method: 'never' }), { code: 'UNSUPPORTED' })
+  pkg = pack('1.1.0')
+  await market.refreshRegistry()
+  const updated = await market.installPlugin({ id: 'suite' })
+  await inflight
+  assert.equal(updated.updated, true)
+  assert.equal(updated.manifest.version, '1.1.0')
+  assert.equal(host.getApp('suite')?.version, '1.1.0')
+
+  // 2. New v1.1.0 worker respawns cleanly with a new PID
+  const second = await host.callPluginMethod('suite', 'service.call', { method: 'hello' })
+  assert.ok(Number.isInteger(second.pid))
+  assert.notEqual(second.pid, first.pid)
+
+  // 3. Broken v1.2.0 update while worker is running rolls back cleanly to v1.1.0 and worker remains usable
+  pkg = pack('1.2.0', true)
+  await market.refreshRegistry()
+  await assert.rejects(market.installPlugin({ id: 'suite' }), /已回滚至旧版本/)
+  assert.equal(host.getApp('suite')?.version, '1.1.0')
+  const afterRollback = await host.callPluginMethod('suite', 'service.call', { method: 'hello' })
+  assert.notEqual(afterRollback.pid, second.pid)
+
+  // 4. Concurrent service.call while prepareForReplace lock is held must not respawn the worker
+  const release = await host.prepareForReplace('suite')
+  try {
+    await assert.rejects(host.callPluginMethod('suite', 'service.call', { method: 'hello' }), { code: 'UNSUPPORTED' })
+  } finally {
+    release()
+  }
+  const respawned = await host.callPluginMethod('suite', 'service.call', { method: 'hello' })
+  assert.notEqual(respawned.pid, afterRollback.pid)
+
+  // 5. Uninstalling while ServiceWorker is actively running succeeds cleanly
+  await market.uninstallPlugin('suite')
+  assert.equal(host.getApp('suite'), null)
+  assert.equal(market.getSnapshot().workspaceApps[0].installed, false)
+})

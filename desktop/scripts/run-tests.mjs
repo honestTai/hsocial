@@ -63,6 +63,7 @@ const CORE_TESTS = [
   'scripts/google-mcp.test.mjs',
   'scripts/mcp-hub.test.mjs',
   'scripts/mcp-registry.test.mjs',
+  'scripts/mcp-oauth.test.mjs',
   'scripts/mcp-center-ui.test.mjs',
   'scripts/bot-routines.test.mjs',
   'scripts/scheduler.test.mjs',

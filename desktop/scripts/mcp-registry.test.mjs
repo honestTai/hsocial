@@ -229,6 +229,106 @@ test('exact peers group, selected source is authoritative and missing private st
   assert.equal(external().length, 0)
 })
 
+test('catalog, remote preview and add enforce one transport and template boundary', async t => {
+  const { reg, rpc } = fixture(t)
+  await reg.init()
+  const bridge = rpc('daemon')
+  const remote = (method, params) => bridge.dispatch(method, params, { remote: true })
+  for (const method of ['mcp.previewAdd','mcp.add']) {
+    for (const patch of [{ headers: { Cookie: 'not-allowed' } }, { authMode: 'none' }, { env: { MDB_MCP_CONNECTION_STRING: '${HOME}' } }]) {
+      await assert.rejects(remote(method, { catalogId: 'com.mongodb/mcp', ...patch }), { code: 'FORBIDDEN' })
+    }
+    for (const rawInput of ['ftp://invalid.example','npx example','http://example.org/mcp','https://user@example.org']) {
+      await assert.rejects(remote(method, { rawInput, expectedTransport: 'http', confirm: true }), { code: 'USAGE' })
+    }
+  }
+  const { categories, catalog } = await remote('mcp.catalog', {})
+  assert.deepEqual(categories, reg.getSnapshot().categories)
+  assert.ok(categories.every(category => category.order > 0))
+  assert.equal(catalog.filter(entry => entry.maintenanceStatus === 'archived').length, 5)
+  assert.equal(catalog.filter(entry => entry.requiresCustomClient).length, 2)
+  assert.equal(catalog.filter(entry => entry.id.startsWith('com.google/')).length, 6)
+  assert.ok(catalog.every(entry => ['readonly','readwrite'].includes(entry.accessMode)))
+  const upstash = catalog.find(entry => entry.id === 'com.upstash/mcp')
+  assert.equal(upstash.keyUrl, 'https://console.upstash.com/account/api')
+  assert.equal(upstash.docsUrl, 'https://github.com/upstash/mcp-server')
+  assert.deepEqual(reg.parse({ catalogId: upstash.id }).spec.args, ['-y','@upstash/mcp-server@latest'])
+  assert.deepEqual(reg.parse({ catalogId: 'com.mongodb/mcp' }).spec.args, ['-y','mongodb-mcp-server@latest','--readOnly'])
+})
+
+test('filesystem rejects links, private trees, roots, files and relative paths at create and edit', async t => {
+  const { reg, home, put, homeDir } = fixture(t)
+  const catalogId = 'io.github.modelcontextprotocol/filesystem'
+  put('valid/nested/test.txt', 'test')
+  put('.hsocial/private/test.txt', 'test')
+  put('wb/test.txt', 'test')
+  symlinkSync(join(home, 'valid'), join(home, 'alias'), 'junction')
+  const config = ALLOWED_DIR => ({ catalogId, env: { ALLOWED_DIR } })
+  for (const path of ['', 'relative', home, homeDir, join(home,'.hsocial/private'), join(home,'alias/nested'), join(home,'valid/nested/test.txt'), join(home,'absent'), '/', 'C:\\']) {
+    await assert.rejects(reg.previewAdd(config(path)), { code: 'USAGE' })
+    await assert.rejects(reg.add(config(path)), { code: 'USAGE' })
+  }
+  const item = await reg.add(config(join(home,'valid')))
+  await assert.rejects(reg.setSecret(item.id, { key: 'ALLOWED_DIR', value: home }), { code: 'USAGE' })
+  assert.ok(reg.planner.resolve({ agentId: 'codex' }).servers.some(server => server.id === item.id))
+})
+
+test('share-all updates a restricted external policy atomically without accepting unrelated edits', async t => {
+  const { reg, rpc, external, put } = fixture(t)
+  put('.claude.json', config('one', server))
+  await reg.init()
+  const { id } = external()[0]
+  await reg.updatePolicy(id, { agents: ['codex'], disabledTools: ['send'] })
+  const item = await rpc('desktop').dispatch('mcp.setShare', { instanceId: id, shareWithAllAgents: true, disabledTools: [], expectedRevision: 1 })
+  assert.equal(item.policy.revision, 2)
+  assert.deepEqual(item.policy.agents, { mode: 'all' })
+  assert.equal(item.policy.shareWithOtherAgents, true)
+  assert.deepEqual(item.policy.disabledTools, ['send'])
+})
+
+test('peer sync sends empty credential slots, deduplicates, preserves target secrets and rejects inline paths', async t => {
+  const source = fixture(t)
+  const target = fixture(t, { hostId: 'other' })
+  const calls = []
+  const daemon = target.rpc('daemon')
+  const peerMesh = { callPeer: async (host, method, params) => {
+    calls.push({ host, method, params })
+    if (host !== 'other') throw new Error('offline')
+    const response = await runManage(manageSpec(method), method, params, (name, input) => daemon.dispatch(name, input, { remote: true }))
+    calls.push(response)
+    return response
+  } }
+  const bridge = createRpcRegistry({ modules: [mcpRpcModule], context: { mcpRegistry: source.reg, peerMesh } })
+  const sync = (instanceId, extra = {}) => bridge.dispatch('mcp.syncToPeers', { instanceId, targetHostIds: ['other'], ...extra })
+  const { id } = await source.reg.add({ rawInput: 'https://example.com/mcp', env: { LOCAL_KEY: 'local-test-value' }, headers: { Authorization: 'Bearer private-test-value' }, agents: ['codex'], disabledTools: ['delete'], isolation: 'project' })
+  const { results: [first, offline] } = await sync(id, { targetHostIds: ['other','offline'] })
+  assert.equal(first.status, 'needs_config')
+  assert.equal(offline.status, 'error')
+  assert.deepEqual(first.missingKeys.sort(), ['Authorization','LOCAL_KEY'])
+  const other = target.reg.get(first.targetInstanceId)
+  assert.deepEqual(other.policy.agents.ids, ['codex'])
+  assert.equal(other.policy.isolation, 'project')
+  assert.deepEqual(other.policy.disabledTools, ['delete'])
+  await target.reg.setSecret(other.id, { key: 'LOCAL_KEY', value: 'target-test-value' })
+  assert.equal((await sync(id)).results[0].status, 'already_exists')
+  await source.reg.updatePolicy(id, { disabledTools: ['write'] })
+  assert.equal((await sync(id)).results[0].status, 'updated')
+  assert.equal(target.reg.syncSource(other.id).spec.env.LOCAL_KEY, 'target-test-value')
+  const catalog = await source.reg.add({ catalogId: 'com.upstash/mcp', env: { UPSTASH_API_KEY: 'private-test-value' } })
+  assert.equal((await sync(catalog.id)).results[0].status, 'needs_config')
+  const stdio = await source.reg.add({ rawInput: 'npx -y @vendor/mcp@latest', env: { DEMO_KEY: 'private-test-value' } })
+  assert.equal((await sync(stdio.id)).results[0].status, 'needs_config')
+  const reverse = await sync(other.id, { sourceHostId: 'other', targetHostIds: ['local'] })
+  assert.equal(reverse.results[0].targetInstanceId, id)
+  const before = calls.length
+  for (const rawInput of ['node /Users/example/local.js', 'npx example --token=private-test-value', 'https://example.org/mcp?token=private-test-value']) {
+    const item = await source.reg.add({ rawInput })
+    assert.equal((await sync(item.id)).results[0].status, 'unsupported')
+  }
+  assert.equal(calls.length, before)
+  assert.doesNotMatch(JSON.stringify(calls), /test-value|Bearer|local\.js/)
+})
+
 test('empty lists are explicit denial, include/exclude and stale revisions are enforced', async t => {
   const { reg, manager } = fixture(t)
   assert.deepEqual(normalizeScope([]), { mode: 'none' })
@@ -348,6 +448,8 @@ test('v3 migration is idempotent, keeps only references for imports and preserve
   await new McpRegistry(options).init()
   assert.equal(file('migration'), previous)
   assert.equal(sessionTools(manager, { agentId: 'kimi', mcpServerIds: ['old'] }).servers.length, 0)
+  await assert.rejects(reg.confirmMigration({ legacyId: 'old', decision: 'share', expectedRevision: 999 }), { code: 'REVISION_CONFLICT' })
+  await assert.rejects(reg.confirmMigration({ legacyId: 'old', decision: 'dismiss', expectedRevision: 999 }), { code: 'REVISION_CONFLICT' })
   await reg.confirmMigration({ legacyId: 'old', decision: 'share' })
   assert.equal(sessionTools(manager, { agentId: 'kimi', mcpServerIds: ['old'] }).servers[0].id, reg.get('old').id)
   assert.deepEqual(reg.get('old').legacyIds, ['old'])
@@ -398,8 +500,20 @@ test('daemon and desktop share v2, guard targets, redact secrets and replay a mu
   assert.equal(events.at(-1).channel, 'mcp:changed')
 })
 
-test('symlinked private files and external configs fail closed', { skip: process.platform === 'win32' }, async t => {
+test('symlinked private files and external configs fail closed', async t => {
   const { reg, home, homeDir, put } = fixture(t)
+  if (process.platform === 'win32') {
+    put('target/mcp.json', {})
+    put('target/managed.json', {})
+    symlinkSync(join(home, 'target'), join(home, '.cursor'), 'junction')
+    await reg.init()
+    assert.equal(reg.sourceErrors[0].status, 'unreadable')
+    mkdirSync(homeDir, { recursive: true })
+    symlinkSync(join(home, 'target'), join(homeDir, 'mcp'), 'junction')
+    await assert.rejects(reg.add({ rawInput: 'node app' }))
+    assert.equal(readFileSync(join(home,'target/managed.json'),'utf8'), '{}')
+    return
+  }
   put('target', {})
   symlinkSync(join(home, 'target'), join(home, '.claude.json'))
   await reg.init()

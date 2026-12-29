@@ -4,6 +4,15 @@ export type McpProtocol = 'claude-cli' | 'claude-acp' | 'codex' | 'acp'
 export type McpOwner = 'agent' | 'hsocial' | 'workspace_app' | 'builtin'
 export type Distribution = 'hsocial' | 'vendor' | 'community' | 'local'
 export type Transport = 'stdio' | 'http' | 'builtin'
+export type McpAuthMode = 'none' | 'oauth' | 'api_key'
+export interface McpOAuthStatus {
+  supported: boolean
+  state: 'none' | 'connected' | 'refreshing' | 'expired' | 'signing_in' | 'needs_auth'
+  expiresAt: string | null
+  hasCustomClient: boolean
+  hasRefreshToken: boolean
+  flowId: string | null
+}
 export interface McpPolicy {
   mode: 'follow_native' | 'managed' | 'disabled'
   agents: Scope
@@ -70,13 +79,21 @@ export interface McpInstanceView extends McpDisplay {
   catalogId: string | null
   distribution: Distribution
   publisher: string
+  authMode: McpAuthMode
+  docsUrl: string | null
+  keyUrl: string | null
+  oauth: McpOAuthStatus
   sources: McpSource[]
   policy: McpPolicy
   bindings: McpBinding[]
   health: McpHealth
-  actions: Record<'canShare' | 'canManage' | 'canToggle' | 'canEditPolicy' | 'canCheck' | 'canRemove' | 'canForget' | 'canEditCredentials' | 'canManageApp', boolean>
+  actions: Record<'canShare' | 'canManage' | 'canToggle' | 'canEditPolicy' | 'canCheck' | 'canRemove' | 'canForget' | 'canEditCredentials' | 'canManageApp' | 'canOAuth', boolean>
 }
+export interface McpCatalogCategory { id: string, name: string, enName: string, order: number }
 export interface McpTemplate {
+  maintenanceStatus: 'active' | 'archived'
+  requiresCustomClient: boolean
+  accessMode: 'readonly' | 'readwrite'
   id: string
   name: string
   enName: string
@@ -84,6 +101,9 @@ export interface McpTemplate {
   origin: Distribution
   author: string
   featured: boolean
+  authMode: McpAuthMode
+  docsUrl: string | null
+  keyUrl: string | null
   description: string
   enDescription: string
   transport: 'stdio' | 'http'
@@ -107,6 +127,7 @@ export interface McpSnapshot {
   summary: { total: number, hidden: number, enabled: number, pending: number }
   items: McpInstanceView[]
   catalog: McpTemplate[]
+  categories?: McpCatalogCategory[]
   agentCapabilities: AgentMcpCapabilities[]
   sourceErrors: SourceError[]
   migration: McpMigration
@@ -158,7 +179,7 @@ type Edit = Write & { expectedRevision?: number }
 type Target = { instanceId: string } | { id: string }
 type List = Host & { includeHidden?: boolean, projectId?: string | null }
 type Agent = { agentId: string, protocol?: McpProtocol }
-type PreviewInput = Host & { catalogId?: string, rawInput?: string, name?: string, description?: string, env?: Record<string, string>,
+export type PreviewInput = Host & { catalogId?: string, rawInput?: string, name?: string, description?: string, env?: Record<string, string>, headers?: Record<string, string>, authMode?: McpAuthMode, expectedTransport?: 'http' | 'stdio',
   /** Local preview only. The executing host resolves catalogId again on add. */
   marketItem?: { kind: 'mcp', id: string, name: string, description?: string, mcpSpec: Record<string, unknown> } }
 export type AddInput = Write & Omit<PreviewInput, 'marketItem'> & {
@@ -190,25 +211,63 @@ export interface LegacyPlugin {
 }
 type Added = { item: McpInstanceView, plugin: LegacyPlugin }
 type Rpc<P, R> = { params: P, result: R }
+type OAuthTarget = Edit & Target & { hostId?: string, flowId?: string }
+type OAuthOptions = { clientId?: string, clientSecret?: string, clearCustomClient?: boolean, force?: boolean }
+export type McpOAuthStartResult = { status: 'redirect' | 'authorized' | 'no_auth_required', url: string | null, flowId: string | null, oauth: McpOAuthStatus }
+type SyncSource = { instanceId: string, includePolicy?: boolean, includeDisabledTools?: boolean }
+export type McpSyncInput = Write & SyncSource & { sourceHostId?: string, targetHostIds: string[] }
+export interface McpSyncPeerResult {
+  hostId: string
+  ok: boolean
+  status: 'synced' | 'updated' | 'already_exists' | 'needs_auth' | 'needs_config' | 'unsupported' | 'error'
+  targetInstanceId?: string
+  missingKeys?: string[]
+  canRemoteOAuth?: boolean
+  error?: string
+}
+type SyncPayload = { policy: Partial<Pick<McpPolicy, 'agents' | 'projects' | 'disabledTools' | 'mode' | 'isolation'>> } &
+  ({ catalogId: string } | ({ name: string, description: string, authMode: McpAuthMode, envKeys: string[], headerKeys: string[] } & ({ url: string } | { command: string, args: string[] })))
 export interface McpRpc {
   'mcp.capabilities': Rpc<Host & Partial<Agent>, Pick<McpSnapshot, 'schemaVersion' | 'hostId' | 'agentCapabilities'>>
-  'mcp.list': Rpc<List, McpSnapshot>
+  'mcp.list': Rpc<List, Required<McpSnapshot>>
   'mcp.runtime': Rpc<Host, McpRuntimeSnapshot>
   'mcp.get': Rpc<Host & Target, McpInstanceView>
   'mcp.sources': Rpc<Host & Partial<Target>, { sources: McpSource[], files: McpSourceFile[], sourceErrors: SourceError[] }>
-  'mcp.refresh': Rpc<List, McpSnapshot>
-  'mcp.catalog': Rpc<Host, { catalog: McpTemplate[] }>
+  'mcp.refresh': Rpc<List, Required<McpSnapshot>>
+  'mcp.catalog': Rpc<Host, Pick<Required<McpSnapshot>, 'catalog' | 'categories'>>
   'mcp.plan': Rpc<Host & Agent & { projectId?: string | null, mcpServerIds?: string[] | null }, McpRuntimePlan>
   'mcp.previewAdd': Rpc<PreviewInput, McpPreview>
   'mcp.check': Rpc<Write & Target, McpHealth>
   'mcp.add': Rpc<AddInput, Added>
   'mcp.updatePolicy': Rpc<Edit & Target & { patch: McpPolicyPatch }, McpInstanceView>
   'mcp.setEnabled': Rpc<Edit & Target & { enabled: boolean }, McpInstanceView>
-  'mcp.setShare': Rpc<Edit & Target & { shareWithOtherAgents: boolean }, McpInstanceView>
+  'mcp.setShare': Rpc<Edit & Target & ({ shareWithOtherAgents: boolean } | { shareWithAllAgents: true }), McpInstanceView>
   'mcp.setSecret': Rpc<Edit & Target & { key: string, value: string, target?: 'env' | 'headers' }, McpInstanceView>
   'mcp.forget': Rpc<Edit & Target, McpInstanceView>
   'mcp.unhide': Rpc<Edit & Target, McpInstanceView>
   'mcp.remove': Rpc<Edit & Target, { ok: true }>
   'mcp.confirmMigration': Rpc<Edit & { legacyId: string, decision: 'share' | 'keep_native' | 'relink' | 'dismiss', instanceId?: string }, McpMigration>
+  'mcp.oauthStart': Rpc<OAuthTarget & OAuthOptions, McpOAuthStartResult>
+  'mcp.oauthUrl': Rpc<Host & Target & { hostId?: string, flowId?: string }, Pick<McpOAuthStartResult, 'url' | 'flowId'>>
+  'mcp.oauthBegin': Rpc<Edit & Target & OAuthOptions & { redirectUri: string, flowId?: string }, McpOAuthStartResult>
+  'mcp.oauthFinish': Rpc<Edit & Target & { flowId: string, state: string, code: string | null }, { ok: boolean, oauth: McpOAuthStatus }>
+  'mcp.oauthCancel': Rpc<OAuthTarget, { oauth: McpOAuthStatus }>
+  'mcp.oauthSignOut': Rpc<OAuthTarget, { oauth: McpOAuthStatus }>
+  'mcp.syncToPeers': Rpc<McpSyncInput, { sourceHostId: string, instanceId: string, results: McpSyncPeerResult[] }>
+  'mcp.syncExport': Rpc<Host & SyncSource, SyncPayload>
+  'mcp.syncImport': Rpc<Write & { payload: SyncPayload }, Omit<McpSyncPeerResult, 'hostId'>>
   'mcp.update': Rpc<Edit & Target & McpPolicyPatch & { enabled?: boolean, env?: Record<string,string> }, Added>
+}
+export type GoogleServiceId = 'gmail' | 'calendar' | 'drive' | 'docs' | 'sheets' | 'slides' | 'tasks' | 'people' | 'chat' | 'forms' | 'meet' | 'classroom' | 'youtube'
+export interface GoogleStatus {
+  available: boolean, connected: boolean, expired: boolean, signingIn: boolean, email: string | null
+  enabledServiceIds: GoogleServiceId[]
+  services: Array<{ id: GoogleServiceId, name: string, enName: string, group: 'workspace' | 'workspace_extra' | 'media', kind: 'mcp' | 'rest', description: string, enDescription: string, granted: boolean, enabled: boolean }>
+}
+export interface GoogleRpc {
+  'google.status': Rpc<{ hostId?: string }, { google: GoogleStatus }>
+  'google.setServices': Rpc<{ hostId?: string, serviceIds: GoogleServiceId[] }, { google: GoogleStatus }>
+  'google.signIn': Rpc<{ hostId?: string, serviceIds?: GoogleServiceId[] }, { url: string }>
+  'google.begin': Rpc<{ redirectUri: string, client?: { client_id: string, client_secret?: string }, serviceIds?: GoogleServiceId[] }, { url: string }>
+  'google.finish': Rpc<{ state: string, code: string | null }, { google: GoogleStatus }>
 }

@@ -1,7 +1,7 @@
 import {
   COLLAB_ACTIONS, appendCollab, bindCollab, detectCollabToolAction, finishCollab, finishRunningCollabs,
   externalMcpEntries, findCollabMatch, normalizeMcpToolLabel, noteCollabHints, noteCollabTurn,
-  sanitizeCollabHost, sanitizeCollabMeta, sanitizeRemoteOrigin,
+  sanitizeCollabHost, sanitizeCollabMeta, sanitizeNativeLabels, sanitizeRemoteOrigin, toolBelongsToTurn,
 } from './sessions/collab.mjs'
 import { markStreamSnapshot } from './runtime/outbound-queue.mjs'
 import { execFileSync, spawn } from 'node:child_process'
@@ -175,16 +175,31 @@ function normalizeMatchToken(value) {
     .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '')
 }
 
+function splitModelEffort(label) {
+  const model = typeof label === 'string' ? label.trim() : ''
+  const suffix = model.match(/\(\s*(low|medium|high|xhigh|max|default)\s*\)$/i)
+  return suffix
+    ? { model: model.slice(0, suffix.index).trimEnd(), effort: suffix[1].toLowerCase() }
+    : { model, effort: null }
+}
+
+function unversionedModelToken(label) {
+  if (typeof label !== 'string') return null
+  const short = label.replace(/^([a-z]+)[ _-]+\d+[ _-]+(?=[a-z])/i, '$1 ')
+  return short === label ? null : normalizeMatchToken(short)
+}
+
 function findModelInAgentCatalog(agent, query) {
   const raw = String(query || '').trim()
   if (!raw || !Array.isArray(agent?.models) || agent.models.length === 0) return null
-  const low = raw.toLowerCase()
-  const normQ = normalizeMatchToken(raw)
+  const { model } = splitModelEffort(raw)
+  const normQ = normalizeMatchToken(model)
   // 1. Exact ID or display name
-  for (const m of agent.models) {
-    if (String(m.id || '').toLowerCase() === low || String(m.name || '').toLowerCase() === low) {
-      return m
-    }
+  for (const label of raw === model ? [raw] : [raw, model]) {
+    if (!label) continue
+    const low = label.toLowerCase()
+    const exact = agent.models.find((item) => String(item.id || '').toLowerCase() === low || String(item.name || '').toLowerCase() === low)
+    if (exact) return exact
   }
   // 2. Exact normalized match
   if (normQ) {
@@ -193,6 +208,17 @@ function findModelInAgentCatalog(agent, query) {
         return m
       }
     }
+    const shortQuery = unversionedModelToken(model)
+    let shorthand = null
+    for (const item of agent.models) {
+      for (const label of [item.id, item.name]) {
+        const shortLabel = unversionedModelToken(label)
+        if ((shortLabel ?? normalizeMatchToken(label)) !== (shortQuery ?? normQ)) continue
+        if (shortQuery && shortLabel) return null
+        shorthand ??= item
+      }
+    }
+    if (shorthand) return shorthand
     // 3. Normalized substring match (shortest/closest hit wins)
     const partial = agent.models
       .filter((m) => {
@@ -348,7 +374,7 @@ export function resolveCollabAgentAndModel(catalog, callerSession, { agent, mode
       : targetAgent.defaultModel || targetAgent.models[0]?.id || '')
 
   const { efforts: validEfforts, defaultEffort } = resolveModelEfforts(targetAgent, finalModelId)
-  const requestedEffort = String(effort || '').trim()
+  const requestedEffort = String(effort || '').trim() || (resolvedModel && splitModelEffort(modelQuery || agentQuery).effort)
   const finalEffort =
     validEfforts.length === 0
       ? null
@@ -1722,7 +1748,7 @@ export function buildHsocialSystemPreamble(
     '工作台准则：',
     '- **交付与步骤**：交付文件（图片/PPTX/Excel/Word/PDF/HTML）保存到 `exports/` 并在回复用行内代码标出 `exports/文件名`（图片会直接显示，勿放凭证或中间文件）；三步以上任务用自带待办工具或 `workbench_agents.update_steps` 实时汇报进度。',
     ...(permissionMode === 'readonly' ? [] : [ARTIFACT_RULES]),
-    '- **多智能体与附件**：跨代理/跨设备派发调用 `workbench_agents`（先 `list_targets`/`list_agents`/`list_workspace`，再用 `start_session`/`get_session`/`send_message`，设备离线禁换机代跑）；跨设备传附件先 `list_attachments`/`send_attachment` 再传 `attachment_ids`，勿泄露本机路径。',
+    '- **多智能体与附件**：同智能体/换模型或思考档位/跨智能体/跨设备均用 `workbench_agents.start_session`，勿用 CLI 隐藏子代理（image-generator 等专用例外）。设备离线禁换机代跑；跨机附件 list_attachments→send_attachment→attachment_ids，勿泄露本机路径。',
     '- **定时任务**：当用户要求创建、查看、修改、开关或删除定时任务时，**直接调用** `workbench_agents.schedule`（支持本机或已配对的 7×24 Linux 服务器），不要只给命令或让用户手工配 crontab；创建完成后会立即同步显示在左侧「定时」可视化面板中。',
     '- **技能与安全**：按已挂载工具与 `list_skills`/`read_skill` 执行，缺失工具说明配置不虚构；发布/修改账号前先确认；严禁输出任何明文 Cookie、Token、API Key、密码或私钥；使用清晰 Markdown 排版。',
     ...(socialPackEnabled && platformDesc
@@ -2560,6 +2586,7 @@ export class AcpHost {
         return session ? this._effectiveTurnPermission(session) : 'readonly'
       },
       env: () => buildAgentEnv(),
+      authProviderFor: (spec) => this.workbenchManager?.mcpRegistry?.oauthAuthProvider?.(spec),
     })
     /** parentSessionId -> Set<childSessionId> spawned during the parent's active turn */
     this._turnChildSessions = new Map()
@@ -3128,12 +3155,13 @@ export class AcpHost {
     effectiveSourceDeviceId, effectiveSourceGrantEpoch, effectiveCallerPerm, reqSignal, record, remoteOrigin }) {
     const locate = (target) => this._updateCollab(callerSession, record, {
       targetSessionId: target.id, targetTitle: target.title, targetAgentId: target.agentId,
-      targetModelId: target.modelId, role: target.delegateRole,
+      targetModelId: target.modelId, targetEffort: target.effort, role: target.delegateRole,
       ...(tool === 'start_session' ? { dispatchAccepted: true } : {}),
     })
     const sessionResult = (result, details) => {
       this._updateCollab(callerSession, record, {
         ...details, targetStatus: result.status, timedOut: result.timed_out === true,
+        ...(result.effort !== undefined ? { targetEffort: result.effort } : {}),
         ...(['start_session', 'send_message', 'get_session'].includes(tool)
           ? { hasReply: typeof result.reply === 'string' && result.reply.trim().length > 0 } : {}),
       })
@@ -3344,7 +3372,7 @@ export class AcpHost {
             : 45_000
         const remoteRes = await this.peerMesh.callPeer(resolved.hostId, 'peer.collab', { expectedHostId: resolved.hostId, tool, args: forwardedArgs }, rpcTimeoutMs)
         if (tool === 'stop_session' && remoteRes?.stopped === true) {
-          this._updateCollab(callerSession, record, { targetStatus: 'idle' })
+          this._updateCollab(callerSession, record, { targetStatus: 'idle', targetEffort: remoteRes.effort })
         } else if (record && remoteRes?.session_id) {
           sessionResult(remoteRes, {
             ...(tool === 'start_session' || tool === 'send_message' ? { dispatchAccepted: true } : {}),
@@ -3628,6 +3656,7 @@ export class AcpHost {
           title: target.title,
           agent: target.agentId,
           model: target.modelId,
+          effort: target.effort ?? null,
           status: this.activeRuns.has(target.id) ? 'running' : 'idle',
           queued: Boolean(dispatchRes?.queued),
           steered: Boolean(dispatchRes?.steered),
@@ -3649,6 +3678,7 @@ export class AcpHost {
         title: latest.title,
         agent: latest.agentId,
         model: latest.modelId,
+        effort: latest.effort ?? null,
         status: this.activeRuns.has(latest.id) ? 'running' : 'idle',
         timed_out: waitOutcome.timedOut,
         turn_count: turnCount,
@@ -3722,7 +3752,7 @@ export class AcpHost {
       locate(target)
       this.cancelPrompt(targetId)
       this._updateCollab(callerSession, record, { targetStatus: 'idle' })
-      return { session_id: targetId, stopped: true }
+      return { session_id: targetId, stopped: true, ...(target.effort ? { effort: target.effort } : {}) }
     }
 
     if (tool === 'archive_session') {
@@ -3737,17 +3767,17 @@ export class AcpHost {
           throw new Error('不能归档父级或祖先会话')
         }
       }
-      if (effectiveCallerPerm === 'readonly') {
-        throw new Error('只读权限不允许删除或归档目标会话')
-      }
-      if (this.activeRuns.has(targetId)) {
-        throw new Error('目标子会话仍在运行中，请先等待完成或调用 stop_session 停止后再归档')
-      }
+      if (effectiveCallerPerm === 'readonly') throw new Error('只读权限不允许归档目标会话')
       const target = this.store.getSession(targetId)
       if (target) locate(target)
-      const deleted = this.deleteSession(targetId)
-      if (!deleted) throw new Error(`未找到会话 ${targetId}`)
-      return { session_id: targetId, archived: true }
+      const { count } = this.archiveSessions({
+        sessionIds: [targetId],
+        excludeIds: this.scheduler?.botManager?.bots?.map((bot) => bot.mainSessionId),
+      })
+      if (!count) {
+        throw createPublicBusinessError('无法归档：会话不存在、已归档、已置顶、正在运行、有待处理请求或属于助理。', { code: 'SESSION_NOT_ARCHIVABLE' })
+      }
+      return { session_id: targetId, archived: true, ...(target?.effort ? { effort: target.effort } : {}) }
     }
 
     throw new Error(`未知协同工具：${String(tool || '')}`)
@@ -5167,6 +5197,7 @@ export class AcpHost {
       Boolean(s && s.id) &&
       !s.archived &&
       !s.pinned &&
+      s.origin !== 'bot' &&
       !excluded.has(s.id) &&
       !this.activeRuns.has(s.id) &&
       !hasPending(s) &&
@@ -5253,12 +5284,16 @@ export class AcpHost {
 
     const archivedIds = []
     const changed = []
+    const archiveFields = ['archived', 'archivedAt', 'pinned', 'suggestedReplies']
     for (const { id } of targets) {
       const s = this.store.getSession(id)
       if (!canArchive(s)) continue
-      this._cancelPromptSuggestion(id)
+      const previous = {}
+      for (const key of archiveFields) {
+        if (Object.hasOwn(s, key)) previous[key] = s[key]
+      }
+      changed.push({ session: s, previous })
       delete s.suggestedReplies
-      changed.push(s)
       s.archived = true
       s.archivedAt = nowIso
       delete s.pinned
@@ -5266,9 +5301,21 @@ export class AcpHost {
       archivedIds.push(s.id)
     }
     if (archivedIds.length > 0) {
-      this.store.saveNow()
-      for (const s of changed) {
-        this._broadcastSession(s, false, true)
+      let saved = false
+      try {
+        saved = this.store.saveNow() !== false
+      } catch {}
+      if (!saved) {
+        for (const { session, previous } of changed) {
+          for (const key of archiveFields) delete session[key]
+          Object.assign(session, previous)
+          this.store.upsertSession(session, { touchUpdatedAt: false })
+        }
+        throw createPublicBusinessError('会话归档保存失败，请检查磁盘空间或权限后重试', { code: 'SESSION_ARCHIVE_FAILED' })
+      }
+      for (const { session } of changed) {
+        this._cancelPromptSuggestion(session.id)
+        this._broadcastSession(session, false, true)
       }
     }
     return { archivedIds, count: archivedIds.length }
@@ -7291,6 +7338,8 @@ export class AcpHost {
   _handleAcpSessionUpdate(session, update, ownerTurnId = null) {
     if (!update || typeof update !== 'object' || this._isDeleted(session)) return
     const kind = update.sessionUpdate
+    if (ownerTurnId && (kind === 'tool_call' || kind === 'tool_call_update') &&
+        this.activeRuns.get(session.id)?.turnId !== ownerTurnId && !session._ephemeral) return
     if (session._noTools && !['agent_message_chunk', 'session_message_chunk', 'session_message'].includes(kind)) return
 
     if (kind === 'notice') {
@@ -7567,9 +7616,9 @@ export class AcpHost {
 
     const startedAt = Date.now()
     // Reuse an existing running `tool_call` entry from ACP `session/update` so we never duplicate UI rows!
-    let toolEntry = [...session.entries]
-      .reverse()
-      .find((e) => e.kind === 'tool' && e.status === 'running' && !e._terminalBound)
+    const terminalTurnId = ownerTurnId || this.activeRuns.get(session.id)?.turnId
+    let toolEntry = session.entries.findLast((entry) => entry.kind === 'tool' && entry.status === 'running' &&
+      !entry._terminalBound && !entry.collab?.native && toolBelongsToTurn(entry, terminalTurnId))
     if (toolEntry) {
       toolEntry._terminalBound = terminalId
       const opaque = summarizeOpaqueToolStep(fullCmd, toolEntry.title)
@@ -7951,17 +8000,21 @@ export class AcpHost {
             if (!session._ephemeral) this._broadcastSession(session, true)
           } else if (it.type === 'collab_agent_tool_call') {
             this._closeStreamingEntries(session, { thoughts: true, assistant: true })
-            const subLabel = [it.tool || 'subagent', it.model].filter(Boolean).join(' · ')
+            const details = nativeAgentDetails(null, it)
+            const subLabel = [sanitizeNativeLabels({ role: it.tool }).role || 'subagent', details.targetModelId].filter(Boolean).join(' · ')
             this._upsertToolEntry(session, {
               toolCallId: itemId,
-              title: it.prompt ? `${subLabel}: ${it.prompt}` : subLabel,
+              title: subLabel,
               command: subLabel,
-              status: it.status === 'failed' ? 'error' : isCompleted ? 'done' : 'running',
+              nativeAgent: typeof it.tool === 'string' && /^(?:spawn(?:_?agent)?|agent)$/i.test(it.tool)
+                ? details : null,
+              status: it.status === 'failed' || it.error ? 'error' : isCompleted ? 'done' : 'running',
             })
             if (!session._ephemeral) this._broadcastSession(session, true)
           } else if (it.type === 'sub_agent_activity') {
             this._closeStreamingEntries(session, { thoughts: true, assistant: true })
-            const subLabel = [it.agent_path || it.kind || 'subagent', it.model].filter(Boolean).join(' · ')
+            const details = nativeAgentDetails({ Role: it.agent_path || it.kind }, it)
+            const subLabel = [details.role || 'subagent', details.targetModelId].filter(Boolean).join(' · ')
             this._upsertToolEntry(session, {
               toolCallId: itemId,
               title: subLabel,
@@ -8360,7 +8413,8 @@ export class AcpHost {
                 if (toolPlan) this._noteAgentPlan(session, toolPlan)
                 const filePath = typeof block.input?.file_path === 'string' ? block.input.file_path
                   : typeof block.input?.notebook_path === 'string' ? block.input.notebook_path : ''
-                const cmdStr = filePath && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(String(block.name))
+                const nativeAgent = block.name === 'Agent' || block.name === 'Task'
+                const cmdStr = nativeAgent ? block.name : filePath && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(String(block.name))
                   ? `${block.name === 'Write' ? 'write' : 'edit'} ${filePath}`
                   : String(block.input?.command || block.name || 'tool')
                 this._upsertToolEntry(session, {
@@ -8368,6 +8422,7 @@ export class AcpHost {
                   title: cmdStr,
                   command: cmdStr,
                   rawInput: block.input,
+                  nativeAgent: nativeAgent ? nativeAgentDetails(block.input) : null,
                   status: 'running',
                 })
               }
@@ -8750,19 +8805,55 @@ export class AcpHost {
     return entry
   }
 
+  _syncNativeCollab(session, entry, details) {
+    let record = entry.collab
+    if (!record) {
+      record = sanitizeCollabMeta({
+        id: `clb_${randomUUID().slice(0, 8)}`, scope: 'agent', action: 'start_session', direction: 'outbound',
+        native: true, dispatchAccepted: true, status: 'running', targetStatus: 'running', startedAt: entry.at,
+        sourceHost: this._getLocalHostRef(), sourceAgentId: session.agentId, targetAgentId: session.agentId,
+        toolEntryId: entry.id, ...details,
+      })
+      if (!record) return
+      appendCollab(session.collabs ??= [], record)
+    } else {
+      record = session.collabs?.find((item) => item.id === entry.collab.id) || record
+      if (details?.targetModelId && !details.targetEffort) record.targetEffort = null
+      if (details) Object.assign(record, details)
+    }
+    if (entry.status !== 'running') finishCollab(record, entry.status === 'done' ? null : '内置子智能体执行失败')
+    bindCollab(record, entry)
+    this.store.markSessionDirty?.(session.id)
+  }
+
   _upsertToolEntry(session, patch) {
     const toolCallId = patch.toolCallId || randomUUID().slice(0, 8)
     const metaKey = this._metaKey(session.id, toolCallId)
     const activeTurnId = this.activeRuns.get(session.id)?.turnId || null
     this._trackToolKey(activeTurnId, metaKey)
-    let entry = session.entries.find((e) => e.kind === 'tool' && e.toolCallId === toolCallId)
+    const previous = session.entries.findLast((item) => item.kind === 'tool' && item.toolCallId === toolCallId)
+    let entry = previous && toolBelongsToTurn(previous, activeTurnId) ? previous : null
     const update = patch.acpUpdate
     const external = externalMcpEntries.has(entry)
-    const command = external ? entry.command : normalizeMcpToolLabel(
+    const incoming = normalizeMcpToolLabel(
       update ? extractAcpToolCommand(update, update.sessionUpdate === 'tool_call') : patch.command, true,
     )
-    const title = external ? entry.title : normalizeMcpToolLabel(update?.title || patch.title, true)
-    const prevMeta = this._internalToolMeta.get(metaKey)
+    const wasNative = entry?.collab?.native === true
+    const ineligible = external || /^mcp__/i.test(incoming) || patch.category === 'shell'
+    const acpNative = update && (!entry || wasNative) && !ineligible && isAcpSubagent(update, wasNative)
+    if (wasNative && (ineligible || (update && !acpNative))) {
+      const index = session.collabs?.findIndex((record) => record.id === entry.collab.id)
+      if (index >= 0) session.collabs.splice(index, 1)
+      delete entry.collab
+      delete entry._collabId
+      entry.command = ''
+      entry.title = '执行工具'
+      this._internalToolMeta.delete(metaKey)
+      this.store.markSessionDirty?.(session.id)
+    } else if (wasNative && entry.collab.status !== 'running') return entry
+    const command = acpNative ? 'invoke_subagent' : external ? entry.command : incoming
+    const title = acpNative ? command : external ? entry.title : normalizeMcpToolLabel(update?.title || patch.title, true)
+    const prevMeta = entry && this._internalToolMeta.get(metaKey)
     const rawCommand = command || prevMeta?.rawCommand || ''
     if (rawCommand) {
       this._internalToolMeta.set(metaKey, { rawCommand })
@@ -8780,7 +8871,7 @@ export class AcpHost {
         : null
     if (!entry) {
       entry = {
-        id: `tool_${toolCallId}`,
+        id: previous ? `tool_${randomUUID()}` : `tool_${toolCallId}`,
         kind: 'tool',
         toolCallId,
         title: opaque.label,
@@ -8791,7 +8882,6 @@ export class AcpHost {
         datasetIds: [],
         at: new Date().toISOString(),
       }
-      noteCollabTurn(entry, activeTurnId)
       session.entries.push(entry)
     } else {
       if (command || title) {
@@ -8813,8 +8903,12 @@ export class AcpHost {
       }
       if (patch.status) entry.status = patch.status
     }
+    noteCollabTurn(entry, activeTurnId)
     if (externalCommand) externalMcpEntries.add(entry)
-    if (!entry.collab && !external && !externalCommand) {
+    const nativeAgent = acpNative ? nativeAgentDetails(update.rawInput, null, update.input) : patch.nativeAgent
+    if (!session._ephemeral && (entry.collab?.native || (nativeAgent && !entry.collab && !external && !externalCommand))) {
+      this._syncNativeCollab(session, entry, nativeAgent)
+    } else if (!entry.collab && !external && !externalCommand) {
       const action = detectCollabToolAction(rawCommand, title || entry.title) || entry._collabAction
       if (action) {
         entry._collabAction = action
@@ -9115,6 +9209,32 @@ function mapAcpToolKindToCategory(kind) {
   return null
 }
 
+function isAcpSubagent(update, continuing = false) {
+  const claude = update._meta?.claudeCode
+  if (claude?.mcpServer || update.locations?.length || update._meta?.terminal_output || update._meta?.terminal_output_delta ||
+      /^(?:execute|shell|read|write|edit|search|fetch|delete|move|mcp)$/i.test(update.kind) ||
+      /^\s*(?:mcp(?:__|\s|·|:)|(?:manage_subagents|define_subagent|wait|close|bash|shell|read|write|edit|file|run_command|view_file|read_file|write_file)\b)/i.test(update.title)) return false
+  for (const input of [update.rawInput, update.input]) {
+    if (!input || typeof input !== 'object') continue
+    if (typeof input.server === 'string' && input.server.trim()) return false
+    if (Object.keys(input).some((key) => /^(?:server_?name|mcp_?server|tool_?name|command(?:_?line)?|cmd|shell|file_?path|path|target_?file|absolute_?path)$/i.test(key))) return false
+    if ([input.name, input.tool].some((name) => typeof name === 'string' && !/^invoke_subagent$/i.test(name.trim()))) return false
+  }
+  const names = [update.name, claude?.toolName].filter(Boolean)
+  if (names.length) return names.every((name) => typeof name === 'string' && /^invoke_subagent$/i.test(name.trim()))
+  return continuing || (typeof update.title === 'string' && /^invoke_subagent$/i.test(update.title.trim()))
+}
+
+function nativeAgentDetails(input, item, fallback) {
+  const label = input?.Model || input?.model || fallback?.Model || fallback?.model || item?.model
+  const { model, effort } = splitModelEffort(typeof label === 'string' && !/[\r\n\u2028\u2029]/.test(label) ? label : '')
+  return sanitizeNativeLabels({
+    targetModelId: model,
+    targetEffort: item?.reasoning_effort ?? effort,
+    role: input?.Role || input?.TypeName || input?.subagent_type || fallback?.Role || fallback?.TypeName || fallback?.subagent_type || item?.agent_path || item?.tool,
+  })
+}
+
 function extractAcpToolCommand(update, isInitial = false) {
   for (const name of [update?.name, update?._meta?.claudeCode?.toolName]) {
     if (typeof name !== 'string') continue
@@ -9123,10 +9243,12 @@ function extractAcpToolCommand(update, isInitial = false) {
       return /^mcp__[a-z0-9_.-]+$/i.test(name.trim()) ? name.trim() : 'mcp__external__tool'
     }
   }
-  const rawIn = update?.rawInput && typeof update.rawInput === 'object' ? update.rawInput : {}
-  const server = rawIn.ServerName || update?._meta?.claudeCode?.mcpServer?.name
+  const rawIn = update?.rawInput || {}
+  const input = update?.input || {}
+  const servers = [rawIn.ServerName, input.ServerName, update?._meta?.claudeCode?.mcpServer?.name].filter(Boolean)
+  const server = servers.find((name) => name !== 'workbench_agents') || servers[0]
   const action = detectCollabToolAction(update?.name, update?._meta?.claudeCode?.toolName) ||
-    (server === 'workbench_agents' && detectCollabToolAction(rawIn.ToolName)) ||
+    (server === 'workbench_agents' && detectCollabToolAction(rawIn.ToolName || input.ToolName)) ||
     (typeof update?.title === 'string' && /^MCP Tool /i.test(update.title) && detectCollabToolAction(update.title))
   if (server && server !== 'workbench_agents') {
     const namespace = typeof server === 'string' && /^[a-z0-9_-]{1,64}$/i.test(server) ? server : 'external'
@@ -9146,7 +9268,7 @@ function extractAcpToolCommand(update, isInitial = false) {
   if (editPaths.length || fileArg) {
     return `${/write|create/i.test(String(update?.title || '')) ? 'write' : 'edit'} ${(editPaths.length ? editPaths : [fileArg]).join(', ')}`
   }
-  const explicitCmd = rawIn.CommandLine || rawIn.command || rawIn.cmd
+  const explicitCmd = rawIn.CommandLine || rawIn.command || rawIn.cmd || input.CommandLine || input.command || input.cmd
   if (typeof explicitCmd === 'string' && explicitCmd.trim()) return explicitCmd
   if (isInitial) return String(update?.title || 'tool')
   return ''

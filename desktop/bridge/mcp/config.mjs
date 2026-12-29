@@ -211,6 +211,7 @@ export function parseMcpConfigInput(rawInput, fallbackName = '') {
       return {
         name: entryName || deriveNameFromUrl(url),
         transport: 'http',
+        ...(['none','oauth','api_key'].includes(entry.authMode) && { authMode: entry.authMode }),
         url,
         command: NPX_CMD,
         args,

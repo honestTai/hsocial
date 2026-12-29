@@ -1,6 +1,7 @@
 import {
   collectAncestorSessionKeys,
   formatAgentShortName,
+  formatModelShortName,
   isAcceptedDispatchEvent,
   isOwnedChildSession,
   isRichCollabAction,
@@ -32,6 +33,8 @@ export interface WorkflowNode {
   agentId: string
   agentLabel: string
   modelId?: string
+  effort?: string | null
+  modelLabel?: string
   title: string
   role?: string | null
   status: WorkflowNodeStatus
@@ -39,8 +42,16 @@ export interface WorkflowNode {
   durationMs?: number
   turnCount?: number
   online: boolean
+  /** True only for real child sessions owned by this parent (not foreign contacted sessions or native telemetry). */
+  owned: boolean
   canFollowUp: boolean
+  canStop: boolean
+  canArchive: boolean
   readOnlyReason?: string
+  /** True only for CLI built-in sub-agent telemetry (e.g. Antigravity invoke_subagent / image-generator). */
+  native?: boolean
+  /** Bound tool entry ID in the parent session for native telemetry correlation (never raw output rendering). */
+  toolEntryId?: string | null
 }
 
 export interface WorkflowJoinNode {
@@ -123,30 +134,51 @@ function resolveHostMeta(
   }
 }
 
-function resolveFollowUpCapability(
+function resolveNodeCapabilities(
   sessionId: string | null,
   hostMeta: { online: boolean; grant: 'readonly' | 'confirm_writes' | 'full' },
+  opts: { owned: boolean; native?: boolean },
   isEn: boolean,
-): { canFollowUp: boolean; readOnlyReason?: string } {
+): { canFollowUp: boolean; canStop: boolean; canArchive: boolean; readOnlyReason?: string } {
+  if (opts.native) {
+    return {
+      canFollowUp: false,
+      canStop: false,
+      canArchive: false,
+      readOnlyReason: isEn
+        ? 'Ran inside the CLI built-in sub-agent runtime (read-only). Use Delegate Sub-Agent to manage live sessions.'
+        : '由代理内置子代理执行（仅观测状态）。如需实时查看过程、中断与追问，可点击「委派」改由工作台统一托管。',
+    }
+  }
   if (!sessionId) {
     return {
       canFollowUp: false,
+      canStop: false,
+      canArchive: false,
       readOnlyReason: isEn ? 'Session is still initializing…' : '子会话正在建立中…',
     }
   }
   if (!hostMeta.online) {
     return {
       canFollowUp: false,
+      canStop: false,
+      canArchive: false,
       readOnlyReason: isEn ? 'Device is offline; reconnect to follow up.' : '该设备当前离线，重连后即可直接追问。',
     }
   }
   if (hostMeta.grant === 'readonly') {
     return {
       canFollowUp: false,
+      canStop: false,
+      canArchive: false,
       readOnlyReason: isEn ? 'Device grant is read-only; follow-up is disabled.' : '该设备授权为只读模式，暂不可直接追问。',
     }
   }
-  return { canFollowUp: true }
+  return {
+    canFollowUp: true,
+    canStop: true,
+    canArchive: opts.owned,
+  }
 }
 
 function summarizeNodeStatus(opts: {
@@ -198,12 +230,25 @@ export function buildSessionWorkflowGraph(
       : statusPriority(node.status) >= statusPriority(existing.status)
         ? node.status
         : existing.status
+    const modelChanged = Boolean(node.modelId && existing.modelId && node.modelId !== existing.modelId)
+    const nextModelId = node.modelId || existing.modelId
+    const nextEffort = modelChanged
+      ? (node.effort ?? null)
+      : node.modelId
+        ? (node.effort !== undefined ? node.effort : existing.effort)
+        : existing.effort
+    const nextModelLabel = formatModelShortName(nextModelId, nextEffort) || node.modelLabel || existing.modelLabel
+    const nextOwned = Boolean(existing.owned || node.owned)
     workerMap.set(node.key, {
       ...existing,
       ...node,
       role: node.role || existing.role,
       title: node.title || existing.title,
-      modelId: node.modelId || existing.modelId,
+      modelId: nextModelId,
+      effort: nextEffort,
+      modelLabel: nextModelLabel,
+      owned: nextOwned,
+      canArchive: Boolean(nextOwned && node.canArchive),
       startedAt: existing.startedAt || node.startedAt,
       durationMs: node.durationMs ?? existing.durationMs,
       turnCount: Math.max(existing.turnCount ?? 0, node.turnCount ?? 0) || undefined,
@@ -220,6 +265,52 @@ export function buildSessionWorkflowGraph(
 
   for (const item of merged) {
     const c = item.collab
+    if (c.native === true) {
+      const nativeKey = `native:${c.id}`
+      const agentId = c.targetAgentId || session.agentId || 'codex'
+      const modelId = c.targetModelId || undefined
+      const effort = modelId ? (c.targetEffort ?? null) : null
+      const modelLabel = formatModelShortName(modelId, effort) || undefined
+      const nativeRunning = rootHostMeta.online && (c.status === 'running' || c.targetStatus === 'running')
+      const caps = resolveNodeCapabilities(null, rootHostMeta, { owned: false, native: true }, isEn)
+      upsertWorker({
+        key: nativeKey,
+        kind: 'worker',
+        scope: 'local',
+        hostId: hostCtx.executionHostId,
+        hostName: rootHostMeta.hostName,
+        platform: rootHostMeta.platform,
+        headless: rootHostMeta.headless,
+        transportLabel: rootHostMeta.transportLabel,
+        sessionId: null,
+        agentId,
+        agentLabel: formatAgentShortName(agentId),
+        modelId,
+        effort,
+        modelLabel,
+        title: c.targetTitle || c.role || (isEn ? 'Built-in sub-agent' : '内置子代理'),
+        role: c.role || null,
+        status: summarizeNodeStatus({
+          running: nativeRunning,
+          waiting: false,
+          failed: c.status === 'error',
+          online: rootHostMeta.online,
+        }),
+        startedAt: item.startedAt,
+        durationMs: item.totalDurationMs ?? c.durationMs ?? undefined,
+        turnCount: 1,
+        online: rootHostMeta.online,
+        owned: false,
+        canFollowUp: caps.canFollowUp,
+        canStop: caps.canStop,
+        canArchive: caps.canArchive,
+        readOnlyReason: caps.readOnlyReason,
+        native: true,
+        toolEntryId: c.toolEntryId ?? null,
+      })
+      continue
+    }
+
     const resolved = resolveCollabTarget(c, hostCtx)
     const isDevice = c.scope === 'device'
     const targetHostId = isDevice
@@ -237,7 +328,15 @@ export function buildSessionWorkflowGraph(
       targetHostId === 'local'
         ? (hostCtx.localSessions ?? [])
         : (hostCtx.peerSessionsByHost?.[targetHostId] ?? [])
+    const hostRunningSet =
+      targetHostId === 'local'
+        ? hostCtx.localRunningIds
+        : new Set(hostCtx.peerRunningIdsByHost?.[targetHostId] ?? [])
     const summary = resolved.sessionId ? hostSessions.find((s) => s.id === resolved.sessionId) : undefined
+    // Archived sessions stay hidden from active topology unless actually present in the live running set.
+    if (summary?.archived && !hostRunningSet?.has(summary.id)) {
+      continue
+    }
     const acceptedDispatches = item.events.filter(isAcceptedDispatchEvent)
     const ownedChild = isOwnedChildSession(session, targetHostId, resolved.sessionId, summary, hostCtx)
 
@@ -251,8 +350,13 @@ export function buildSessionWorkflowGraph(
       platform: c.targetHost?.platform,
       headless: c.targetHost?.headless,
     })
-    const followUp = resolveFollowUpCapability(resolved.sessionId, hostMeta, isEn)
+    const caps = resolveNodeCapabilities(resolved.sessionId, hostMeta, { owned: ownedChild }, isEn)
     const agentId = resolved.agentId || summary?.agentId || 'codex'
+    // Keep (modelId, effort) atomic: when summary specifies modelId, honor summary.effort (even null)
+    // instead of backfilling a stale effort from an earlier model in collab history.
+    const modelId = summary?.modelId || c.targetModelId || undefined
+    const effort = summary?.modelId ? (summary.effort ?? null) : (c.targetEffort ?? null)
+    const modelLabel = formatModelShortName(modelId, effort) || undefined
     const effectiveRunning = hostMeta.online && resolved.liveRunning
     const effectiveWaiting = hostMeta.online && resolved.waiting
     const nodeStartedAt =
@@ -282,7 +386,9 @@ export function buildSessionWorkflowGraph(
       sessionId: resolved.sessionId,
       agentId,
       agentLabel: formatAgentShortName(agentId),
-      modelId: summary?.modelId,
+      modelId,
+      effort,
+      modelLabel,
       title: resolved.title || summary?.title || c.role || formatAgentShortName(agentId),
       role: c.role || summary?.delegateRole || null,
       status: summarizeNodeStatus({
@@ -295,8 +401,11 @@ export function buildSessionWorkflowGraph(
       durationMs: item.totalDurationMs ?? c.durationMs ?? undefined,
       turnCount: turnCount > 0 ? turnCount : undefined,
       online: hostMeta.online,
-      canFollowUp: followUp.canFollowUp,
-      readOnlyReason: followUp.readOnlyReason,
+      owned: ownedChild,
+      canFollowUp: caps.canFollowUp,
+      canStop: caps.canStop,
+      canArchive: caps.canArchive,
+      readOnlyReason: caps.readOnlyReason,
     })
   }
 
@@ -319,14 +428,14 @@ export function buildSessionWorkflowGraph(
           ? new Set(hostCtx.peerRunningIdsByHost?.[remoteHostId] ?? [])
           : undefined
     const ownedRemote = summaries
-      .filter((s) => isOwnedChildSession(session, remoteHostId, s.id, s, hostCtx))
+      .filter((s) => !s.archived && isOwnedChildSession(session, remoteHostId, s.id, s, hostCtx))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     for (const child of ownedRemote) {
       const key = `${remoteHostId}:${child.id}`
       if (key === selfKey || ancestorKeys.has(key) || workerMap.has(key)) continue
       const isRun = Boolean(hostMeta.online && remoteRunningSet?.has(child.id))
       const isWait = Boolean(hostMeta.online && ((child.pendingCount ?? 0) > 0 || (child.questionCount ?? 0) > 0))
-      const followUp = resolveFollowUpCapability(child.id, hostMeta, isEn)
+      const caps = resolveNodeCapabilities(child.id, hostMeta, { owned: true }, isEn)
       upsertWorker({
         key,
         kind: 'worker',
@@ -340,6 +449,8 @@ export function buildSessionWorkflowGraph(
         agentId: child.agentId,
         agentLabel: formatAgentShortName(child.agentId),
         modelId: child.modelId,
+        effort: child.effort ?? null,
+        modelLabel: formatModelShortName(child.modelId, child.effort) || undefined,
         title: child.title,
         role: child.delegateRole || null,
         status: summarizeNodeStatus({
@@ -350,8 +461,11 @@ export function buildSessionWorkflowGraph(
         }),
         startedAt: child.createdAt,
         online: hostMeta.online,
-        canFollowUp: followUp.canFollowUp,
-        readOnlyReason: followUp.readOnlyReason,
+        owned: true,
+        canFollowUp: caps.canFollowUp,
+        canStop: caps.canStop,
+        canArchive: caps.canArchive,
+        readOnlyReason: caps.readOnlyReason,
       })
     }
   }
@@ -364,13 +478,15 @@ export function buildSessionWorkflowGraph(
         ? new Set(hostCtx.peerRunningIdsByHost?.[hostCtx.executionHostId] ?? [])
         : undefined
 
-  const orderedChildren = [...childSessions].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const orderedChildren = [...childSessions]
+    .filter((c) => !c.archived)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   for (const child of orderedChildren) {
     const key = `${hostCtx.executionHostId}:${child.id}`
     if (key === selfKey || ancestorKeys.has(key)) continue
     const isRun = Boolean(rootHostMeta.online && localRunningSet?.has(child.id))
     const isWait = Boolean(rootHostMeta.online && ((child.pendingCount ?? 0) > 0 || (child.questionCount ?? 0) > 0))
-    const followUp = resolveFollowUpCapability(child.id, rootHostMeta, isEn)
+    const caps = resolveNodeCapabilities(child.id, rootHostMeta, { owned: true }, isEn)
     const existing = workerMap.get(key)
     const childUpdatedMs = Date.parse(child.updatedAt || '')
     const existingStampMs = workerStatusStampMs.get(key) ?? Date.parse(existing?.startedAt || '')
@@ -395,6 +511,8 @@ export function buildSessionWorkflowGraph(
         agentId: child.agentId,
         agentLabel: formatAgentShortName(child.agentId),
         modelId: child.modelId,
+        effort: child.effort ?? null,
+        modelLabel: formatModelShortName(child.modelId, child.effort) || undefined,
         title: child.title,
         role: child.delegateRole || null,
         status: summarizeNodeStatus({
@@ -405,8 +523,11 @@ export function buildSessionWorkflowGraph(
         }),
         startedAt: child.createdAt,
         online: rootHostMeta.online,
-        canFollowUp: followUp.canFollowUp,
-        readOnlyReason: followUp.readOnlyReason,
+        owned: true,
+        canFollowUp: caps.canFollowUp,
+        canStop: caps.canStop,
+        canArchive: caps.canArchive,
+        readOnlyReason: caps.readOnlyReason,
       },
       true,
     )
@@ -435,12 +556,17 @@ export function buildSessionWorkflowGraph(
     agentId: session.agentId,
     agentLabel: formatAgentShortName(session.agentId),
     modelId: session.modelId,
+    effort: session.effort ?? null,
+    modelLabel: formatModelShortName(session.modelId, session.effort) || undefined,
     title: session.title,
     role: isEn ? 'Orchestrator' : '主控编排',
     status: parentRunning ? 'running' : 'done',
     startedAt: session.createdAt,
     online: rootHostMeta.online,
+    owned: false,
     canFollowUp: false,
+    canStop: false,
+    canArchive: false,
   }
 
   const join: WorkflowJoinNode | null =
@@ -535,7 +661,7 @@ export function resolveWorkflowVisualStatus(node: WorkflowNode): WorkflowVisualS
   if (node.status === 'error') return 'error'
   if (node.status === 'idle') return 'queued'
   if (node.status === 'running') {
-    return node.sessionId ? 'running' : 'queued'
+    return node.sessionId || node.native ? 'running' : 'queued'
   }
   return 'done'
 }
@@ -595,7 +721,8 @@ export function partitionWorkflowWorkers(
       w.agentLabel.toLowerCase().includes(q) ||
       w.title.toLowerCase().includes(q) ||
       (w.role?.toLowerCase().includes(q) ?? false) ||
-      (w.modelId?.toLowerCase().includes(q) ?? false)
+      (w.modelId?.toLowerCase().includes(q) ?? false) ||
+      (w.modelLabel?.toLowerCase().includes(q) ?? false)
     )
   })
 

@@ -19,8 +19,22 @@ export function mcpSignature({ url = '', command = '', args = [] } = {}) {
 }
 
 export function managedSpec(spec, id) {
-  const { name, description = '', catalogId = null, transport = spec.url ? 'http' : 'stdio', command, url = '', args = [], env = {}, headers = {}, cwd } = spec
-  return { owner: 'hsocial', id, name, description, catalogId, transport, command, url, args, env, headers, cwd }
+  const { name, description = '', catalogId = null, transport = spec.url ? 'http' : 'stdio', authMode, command, url = '', args = [], env = {}, headers = {}, cwd } = spec
+  return {
+    owner: 'hsocial',
+    id,
+    name,
+    description,
+    catalogId,
+    transport,
+    ...(authMode && ['none', 'oauth', 'api_key'].includes(authMode) ? { authMode } : {}),
+    command,
+    url,
+    args,
+    env,
+    headers,
+    cwd,
+  }
 }
 export function migrateLegacy(state, legacy, records) {
   if (state.migration.version) return

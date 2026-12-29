@@ -69,6 +69,21 @@ test('signing in for a server uses the client of the computer in front of the us
   await assert.rejects(server.google.rpc('google.other', {}), { code: 'USAGE' })
 })
 
+test('incremental service settings apply to the selected device only', async t => {
+  const laptop = await machine(t, CLIENT)
+  const server = await machine(t, null, true)
+  const call = (_, name, params) => server.google.rpc(name, params)
+  const target = { hostId: 'server', serviceIds: ['meet','forms'] }
+  await laptop.google.rpc('google.setServices', target, call)
+  assert.deepEqual(server.google.auth.status().enabledServiceIds, target.serviceIds)
+  assert.equal(laptop.google.auth.status().enabledServiceIds.length, 9)
+  const { url } = await laptop.google.rpc('google.signIn', target, call)
+  const query = new URL(url).searchParams
+  assert.match(query.get('scope'), /forms.responses.readonly/)
+  assert.doesNotMatch(query.get('scope'), /gmail|youtube/)
+  assert.equal(query.get('include_granted_scopes'), 'true')
+})
+
 test('packages embed the downloaded client file, or none', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'hsocial-define-'))
   t.after(() => rm(dir, { recursive: true, force: true }))

@@ -629,6 +629,7 @@ export interface CollabMeta {
   sourceAgentId?: string | null
   targetAgentId?: string | null
   targetModelId?: string | null
+  targetEffort?: string | null
   targetSessionId?: string | null
   targetTitle?: string | null
   role?: string | null
@@ -643,6 +644,8 @@ export interface CollabMeta {
   timedOut?: boolean
   hasReply?: boolean
   dispatchAccepted?: boolean
+  /** True only for CLI built-in sub-agent telemetry (e.g. Antigravity invoke_subagent / image-generator). */
+  native?: boolean
 }
 
 export interface RemoteOriginRef {
@@ -2052,13 +2055,20 @@ export type {
   AddInput as McpAddInput,
   AgentMcpCapabilities,
   Distribution as McpDistribution,
+  GoogleRpc,
+  GoogleServiceId,
+  GoogleStatus,
+  McpAuthMode,
   McpBinding,
+  McpCatalogCategory,
   McpChanged,
   McpDisplay,
   McpEvent,
   McpHealth,
   McpInstanceView,
   McpMigration,
+  McpOAuthStartResult,
+  McpOAuthStatus,
   McpOwner,
   McpPolicy,
   McpPolicyPatch,
@@ -2070,6 +2080,8 @@ export type {
   McpSnapshot,
   McpSource,
   McpSourceFile,
+  McpSyncInput,
+  McpSyncPeerResult,
   McpTemplate,
   ReasonCode as McpReasonCode,
   Scope as McpScope,
@@ -2077,6 +2089,9 @@ export type {
   SourceError as McpSourceError,
   Transport as McpTransport,
 } from '../bridge/mcp/contracts.d.mts'
+
+import type { GoogleStatus as _BridgeGoogleStatus } from '../bridge/mcp/contracts.d.mts'
+export type GoogleServiceStatus = _BridgeGoogleStatus['services'][number]
 
 export interface McpToolItem {
   name: string
@@ -2089,16 +2104,6 @@ export interface McpCheckResult {
   tools: McpToolItem[]
   error?: string | null
   stderrTail?: string
-}
-
-export interface GoogleStatus {
-  /** This build has a Google client, so sign-in can work. */
-  available: boolean
-  connected: boolean
-  expired: boolean
-  signingIn: boolean
-  email: string | null
-  services: { id: string; name: string; description: string; granted: boolean }[]
 }
 
 export type MarketplaceOrigin = 'hsocial' | 'vendor' | 'local'

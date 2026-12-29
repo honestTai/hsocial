@@ -401,7 +401,7 @@ export async function createHeadlessDaemon(options = {}) {
     // 2. 内部 RPC 分发器（与桌面 Bridge 严格对齐方法签名）
     const registry = createRpcRegistry({
       target: 'daemon', modules: [sessionsRpc, dashboardRpc, systemRpc, workspaceAppsRpc, mcpRpcModule],
-      context: () => ({ store, acpHost, botManager, mobileLink, hostName, workbenchManager, workspaceAppManager }),
+      context: () => ({ store, acpHost, botManager, mobileLink, peerMesh, hostName, workbenchManager, workspaceAppManager }),
     })
     const dispatchBusiness = async (method, params = {}) => {
       if (Object.hasOwn(mcpRpcModule.methods, method) || method.startsWith('plugins.') || method.startsWith('workspaceApps.') || method.startsWith('marketplace.')) await workspaceAppsReady
@@ -645,6 +645,7 @@ export async function createHeadlessDaemon(options = {}) {
         case 'bots.memory.delete':
           return { ok: await botManager.deleteMemory(String(params.botId || ''), String(params.memoryId || '')) }
         case 'google.status':
+        case 'google.setServices':
         case 'google.signIn':
         case 'google.begin':
         case 'google.finish':
@@ -880,6 +881,7 @@ export async function createHeadlessDaemon(options = {}) {
     await workbenchManager.init()
     marketplaceManager = new MarketplaceManager({
       homeDir: join(homeRoot, 'workbench'), pluginsDir: join(homeRoot, 'plugins'),
+      onBeforeWorkspaceAppReplace: (id) => workspaceAppManager.prepareForReplace(id),
       onWorkspaceAppsChanged: (summary, id) => workspaceAppManager.sync(summary, id),
       autoSync: options.autoSyncMarketplace === true,
       onChange: (snap) => emitEvent({ channel: 'marketplace:updated', marketplace: snap }),

@@ -23,7 +23,7 @@ export const desktopSessionsRpc = {
         ...batch,
       }
     }),
-    'acp.delegateSession': desktop('write', (params, { store: dashboardStore, acpHost }) => {
+    'acp.delegateSession': desktop('write', async (params, { store: dashboardStore, acpHost }) => {
       const parentSessionId = String(params.parentSessionId || '').trim()
       const parent = parentSessionId ? dashboardStore.getSession(parentSessionId) : null
       if (!parent) throw new HsocialError('NOT_FOUND', '未找到父会话，无法委派子 Agent')
@@ -52,10 +52,10 @@ export const desktopSessionsRpc = {
               scheduleName: parent.scheduleName || null,
               scheduleRunId: parent.scheduleRunId || null,
             }
-          : {}),
+          : { origin: 'delegate' }),
       })
-      void acpHost
-        .sendPrompt({
+      try {
+        const result = await acpHost.sendPrompt({
           sessionId: child.id,
           text: prompt,
           agentId: child.agentId,
@@ -63,8 +63,19 @@ export const desktopSessionsRpc = {
           effort: child.effort,
           permissionMode: child.permissionMode,
         })
-        .catch(() => {})
+        if (result?.running !== true || result.cancelled || result.ok === false) {
+          throw new HsocialError('ERROR', '子会话未能启动或已取消')
+        }
+      } catch (error) {
+        const current = dashboardStore.getSession(child.id)
+        if (current === child && !current.pinned && !current.queuedPrompts?.length && !acpHost.activeRuns?.has(child.id) &&
+            (!current.entries?.length || (current.entries.length === 1 && current.entries[0].kind === 'error'))) {
+          acpHost.deleteSession(child.id)
+        }
+        throw error
+      }
       return {
+        started: true,
         session: sanitizeSessionForClient(child),
         sessions: dashboardStore.listSessions(),
       }

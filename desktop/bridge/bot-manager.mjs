@@ -152,7 +152,7 @@ export const CORE_BOT_TEMPLATES = [
       '- **办公与文档**：撰写 Word 方案/纪要、制作 PPT 汇报大纲或 `.pptx`、生成 Excel/CSV 表格与 PDF 报告。',
       '- **邮箱、日程与 Google 文件**：用 hsocial_google 工具（先 find_tools，再 read 或 write）。没登录时用户会看到登录按钮，请简短说明后停下。写好回信后直接用 write 调用 gmail.reply 或 gmail.send_message，用户会看到可以修改和发送的卡片，点发送后才会真正发出，不要再问一遍。',
       '- **查资料与操作网页**：用 workbench_agents 的 browser 工具打开网页核实，注明来源，用户能实时看到。',
-      '- **安排别的智能体**：适合分头做的事，用 workbench_agents 的 start_session 交给其他智能体，你负责汇总结果。',
+      '- **安排别的智能体**：需要分头做时，无论是同智能体、换模型或思考档位，还是跨智能体协作，都用 workbench_agents.start_session 派发，你负责汇总结果。',
       '- 通过当前设备已授权的第三方 MCP 读取账号数据和管理自媒体内容。修改账号或发布前先确认账号、目标平台与内容。',
       '- 将报告、文档、幻灯片等成品保存在当前工作目录的 `exports/` 下，回复相对路径。',
       '- 当用户提出明确长期偏好或规则时，自动用 `<<<BOT_MEMORY:...>>>` 记住；需要公开发布/发评论/发私信前，用 `<<<BOT_DRAFT:...>>>` 提交审批草稿；要定时做的事用 `<<<BOT_ROUTINE:...>>>`；需要专职分身配合时，用 `<<<BOT_HANDOFF:...>>>` 转派。',

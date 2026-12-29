@@ -148,10 +148,10 @@ const WorkerNodeCard = memo(function WorkerNodeCard({
       : node.hostName
 
   const subParts = isLocal
-    ? [node.agentLabel, durText || null].filter(Boolean)
+    ? [node.agentLabel, node.modelLabel || null, durText || null].filter(Boolean)
     : promoteRemoteRole
-      ? [node.hostName, node.transportLabel || null, node.agentLabel, durText || null].filter(Boolean)
-      : [node.agentLabel, node.transportLabel || null, durText || null].filter(Boolean)
+      ? [node.hostName, node.transportLabel || null, node.agentLabel, node.modelLabel || null, durText || null].filter(Boolean)
+      : [node.agentLabel, node.modelLabel || null, node.transportLabel || null, durText || null].filter(Boolean)
 
   const borderColor = selected
     ? 'var(--accent)'
@@ -166,7 +166,7 @@ const WorkerNodeCard = memo(function WorkerNodeCard({
       type="button"
       onClick={() => onSelect(node.key)}
       aria-pressed={selected}
-      title={`${node.hostName} · ${node.agentLabel} · ${node.role || node.title}`}
+      title={`${node.hostName} · ${node.agentLabel}${node.modelLabel ? ` (${node.modelLabel})` : ''} · ${node.role || node.title}`}
       className={`group flex min-w-0 flex-col rounded-[10px] border px-2.5 py-2 text-left transition-all duration-150 hover:-translate-y-[1px] ${
         visualStatus === 'queued' ? 'border-dashed' : ''
       } ${visualStatus === 'offline' ? 'opacity-75' : ''}`}
@@ -208,9 +208,12 @@ const WorkerNodeCard = memo(function WorkerNodeCard({
         {isLocal ? (
           <span
             className="shrink-0 rounded-[4px] px-1 py-0.2 text-[9.5px] font-medium"
-            style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+            style={{
+              background: 'var(--bg-subtle)',
+              color: node.native ? 'var(--text-tertiary)' : 'var(--text-secondary)',
+            }}
           >
-            {t('子智能体', 'Sub-agent')}
+            {node.native ? t('内置子代理', 'Built-in') : t('子智能体', 'Sub-agent')}
           </span>
         ) : promoteRemoteRole ? (
           <OsGlyph
@@ -372,6 +375,7 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
   const remoteTotal = graph.workers.length - localTotal
   const rootSubParts = [
     root.agentLabel,
+    root.modelLabel || null,
     t(`派发 ${graph.workers.length} 个节点`, `${graph.workers.length} node${graph.workers.length === 1 ? '' : 's'}`),
     localTotal > 0 && remoteTotal > 0
       ? t(`子智能体 ${localTotal} · 跨设备 ${remoteTotal}`, `${localTotal} sub-agent · ${remoteTotal} remote`)

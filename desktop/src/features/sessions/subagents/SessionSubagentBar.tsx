@@ -35,6 +35,7 @@ interface SessionSubagentBarProps {
   workflowRunningCount?: number
   onToggleWorkflowSplit?: () => void
   onInspectWorkflowNode?: (hostId: string, sessionId: string) => void
+  onSelectWorkflowNodeKey?: (nodeKey: string) => void
 }
 
 interface UnifiedCollabItem {
@@ -46,6 +47,8 @@ interface UnifiedCollabItem {
   headless?: boolean
   sessionId: string | null
   agentId: string
+  modelLabel?: string
+  native?: boolean
   title: string
   role?: string | null
   running: boolean
@@ -82,6 +85,7 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
   workflowRunningCount = 0,
   onToggleWorkflowSplit,
   onInspectWorkflowNode,
+  onSelectWorkflowNodeKey,
 }: SessionSubagentBarProps) {
   const { t } = useDesktopI18n()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -124,6 +128,8 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
           headless: w.headless,
           sessionId: w.sessionId,
           agentId: w.agentId,
+          modelLabel: w.modelLabel,
+          native: w.native,
           title: w.title,
           role: w.role || null,
           running,
@@ -219,6 +225,7 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
         item.title.toLowerCase().includes(q) ||
         (item.role?.toLowerCase().includes(q) ?? false) ||
         (item.hostName?.toLowerCase().includes(q) ?? false) ||
+        (item.modelLabel?.toLowerCase().includes(q) ?? false) ||
         item.agentId.toLowerCase().includes(q)
       )
     })
@@ -260,7 +267,11 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
   const openNode = (item: UnifiedCollabItem) => {
     setDrawerOpen(false)
     if (!item.sessionId) {
-      if (!workflowSplitOpen) onToggleWorkflowSplit?.()
+      if (onSelectWorkflowNodeKey) {
+        onSelectWorkflowNodeKey(item.key)
+      } else if (!workflowSplitOpen) {
+        onToggleWorkflowSplit?.()
+      }
       return
     }
     if (onInspectWorkflowNode) {
@@ -559,9 +570,25 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
                           {item.role}
                         </span>
                       )}
+                      {item.native && (
+                        <span
+                          className="shrink-0 rounded-[4px] px-1.5 py-0.2 text-[10px] font-medium"
+                          style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+                        >
+                          {t('内置', 'Built-in')}
+                        </span>
+                      )}
                       <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
                         {item.title}
                       </span>
+                      {item.modelLabel && (
+                        <span
+                          className="hidden max-w-[120px] shrink-0 truncate text-[10.5px] sm:inline"
+                          style={{ color: 'var(--text-tertiary)' }}
+                        >
+                          · {item.modelLabel}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="flex shrink-0 items-center gap-1.5">
