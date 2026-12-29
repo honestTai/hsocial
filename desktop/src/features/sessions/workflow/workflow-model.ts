@@ -1,0 +1,647 @@
+import {
+  collectAncestorSessionKeys,
+  formatAgentShortName,
+  isAcceptedDispatchEvent,
+  isOwnedChildSession,
+  isRichCollabAction,
+  mergeCollabTimeline,
+  resolveClientHostKey,
+  resolveCollabTarget,
+  type CollabHostContext,
+} from '../../../lib/collab-view.ts'
+import type {
+  AcpSessionDetail,
+  AcpSessionSummary,
+  CollabAction,
+  RemotePeerSummary,
+} from '../../../types.ts'
+
+export type WorkflowNodeStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error' | 'offline'
+
+export interface WorkflowNode {
+  /** Stable unique node key (`${hostId}:${sessionId}` or `pending:${collabId}`) */
+  key: string
+  kind: 'orchestrator' | 'worker' | 'join'
+  scope: 'local' | 'device'
+  hostId: string
+  hostName: string
+  platform?: string
+  headless?: boolean
+  transportLabel?: string
+  sessionId: string | null
+  agentId: string
+  agentLabel: string
+  modelId?: string
+  title: string
+  role?: string | null
+  status: WorkflowNodeStatus
+  startedAt?: string
+  durationMs?: number
+  turnCount?: number
+  online: boolean
+  canFollowUp: boolean
+  readOnlyReason?: string
+}
+
+export interface WorkflowJoinNode {
+  label: string
+  summary: string
+  status: WorkflowNodeStatus
+}
+
+export interface WorkflowGraphSnapshot {
+  root: WorkflowNode
+  workers: WorkflowNode[]
+  join: WorkflowJoinNode | null
+  runningCount: number
+  waitingCount: number
+  errorCount: number
+  doneCount: number
+  offlineCount: number
+  hasMultiDevice: boolean
+  hasMultiAgent: boolean
+}
+
+const WORKFLOW_SESSION_ACTIONS: ReadonlySet<CollabAction> = new Set([
+  'start_session',
+  'send_message',
+  'get_session',
+  'stop_session',
+])
+
+function formatTransportLabel(
+  hostId: string,
+  peer: RemotePeerSummary | undefined,
+  isEn: boolean,
+): string {
+  if (hostId === 'local') return isEn ? 'Local' : '本机'
+  if (!peer) return isEn ? 'Remote' : '远端'
+  if (!peer.online) return isEn ? 'Offline' : '离线'
+  const base =
+    peer.transport === 'lan'
+      ? 'LAN'
+      : peer.transport === 'relay'
+        ? 'Relay'
+        : peer.routeLabel || (isEn ? 'Peer' : '远端')
+  if (typeof peer.latencyMs === 'number' && Number.isFinite(peer.latencyMs) && peer.latencyMs > 0) {
+    return `${base} ${Math.round(peer.latencyMs)}ms`
+  }
+  return base
+}
+
+function resolveHostMeta(
+  hostId: string,
+  ctx: CollabHostContext,
+  isEn: boolean,
+  fallback?: { hostName?: string; platform?: string; headless?: boolean },
+): {
+  hostName: string
+  platform?: string
+  headless?: boolean
+  transportLabel: string
+  online: boolean
+  grant: 'readonly' | 'confirm_writes' | 'full'
+} {
+  if (hostId === 'local') {
+    return {
+      hostName: ctx.localHost?.name || fallback?.hostName || (isEn ? 'This device' : '本机'),
+      platform: ctx.localHost?.platform || fallback?.platform,
+      headless: ctx.localHost?.headless ?? fallback?.headless,
+      transportLabel: isEn ? 'Local' : '本机',
+      online: true,
+      grant: 'full',
+    }
+  }
+  const peer = ctx.remotePeers?.find((p) => !p.revoked && (p.hostId === hostId || p.deviceId === hostId))
+  return {
+    hostName: peer?.name || fallback?.hostName || hostId,
+    platform: peer?.platform || fallback?.platform,
+    headless: peer?.headless ?? fallback?.headless,
+    transportLabel: formatTransportLabel(hostId, peer, isEn),
+    online: Boolean(peer?.online),
+    grant: peer?.grant ?? 'readonly',
+  }
+}
+
+function resolveFollowUpCapability(
+  sessionId: string | null,
+  hostMeta: { online: boolean; grant: 'readonly' | 'confirm_writes' | 'full' },
+  isEn: boolean,
+): { canFollowUp: boolean; readOnlyReason?: string } {
+  if (!sessionId) {
+    return {
+      canFollowUp: false,
+      readOnlyReason: isEn ? 'Session is still initializing…' : '子会话正在建立中…',
+    }
+  }
+  if (!hostMeta.online) {
+    return {
+      canFollowUp: false,
+      readOnlyReason: isEn ? 'Device is offline; reconnect to follow up.' : '该设备当前离线，重连后即可直接追问。',
+    }
+  }
+  if (hostMeta.grant === 'readonly') {
+    return {
+      canFollowUp: false,
+      readOnlyReason: isEn ? 'Device grant is read-only; follow-up is disabled.' : '该设备授权为只读模式，暂不可直接追问。',
+    }
+  }
+  return { canFollowUp: true }
+}
+
+function summarizeNodeStatus(opts: {
+  running: boolean
+  waiting: boolean
+  failed: boolean
+  online?: boolean
+}): WorkflowNodeStatus {
+  if (opts.online === false) return 'offline'
+  if (opts.waiting) return 'waiting'
+  if (opts.running) return 'running'
+  if (opts.failed) return 'error'
+  return 'done'
+}
+
+/**
+ * Builds a unified, reusable Workflow DAG snapshot from a session's local sub-agent children
+ * and cross-device / multi-agent collaboration timeline. Deduplicates same-target sessions
+ * across start_session / get_session / send_message and preserves dispatch order cleanly.
+ */
+export function buildSessionWorkflowGraph(
+  session: AcpSessionDetail,
+  childSessions: readonly AcpSessionSummary[],
+  hostCtx: CollabHostContext,
+  parentRunning: boolean,
+  isEn: boolean,
+): WorkflowGraphSnapshot {
+  const rootHostMeta = resolveHostMeta(hostCtx.executionHostId, hostCtx, isEn)
+  const workerMap = new Map<string, WorkflowNode>()
+  const workerStatusStampMs = new Map<string, number>()
+  const workerFresherIdle = new Set<string>()
+  const workerOrder: string[] = []
+  const selfKey = `${hostCtx.executionHostId}:${session.id}`
+  const ancestorKeys = collectAncestorSessionKeys(session, hostCtx)
+
+  const upsertWorker = (node: WorkflowNode, authoritative = false) => {
+    const existing = workerMap.get(node.key)
+    if (!existing) {
+      workerMap.set(node.key, node)
+      workerOrder.push(node.key)
+      return
+    }
+    // Preserve dispatch order while merging richer metadata & freshest live status.
+    // Authoritative session summaries (local children / remoteOrigin children) override stale collab flags.
+    const statusPriority = (s: WorkflowNodeStatus) =>
+      s === 'waiting' ? 4 : s === 'running' ? 3 : s === 'error' ? 2 : s === 'done' ? 1 : 0
+    const nextStatus = authoritative
+      ? node.status
+      : statusPriority(node.status) >= statusPriority(existing.status)
+        ? node.status
+        : existing.status
+    workerMap.set(node.key, {
+      ...existing,
+      ...node,
+      role: node.role || existing.role,
+      title: node.title || existing.title,
+      modelId: node.modelId || existing.modelId,
+      startedAt: existing.startedAt || node.startedAt,
+      durationMs: node.durationMs ?? existing.durationMs,
+      turnCount: Math.max(existing.turnCount ?? 0, node.turnCount ?? 0) || undefined,
+      status: nextStatus,
+    })
+  }
+
+  // 1) Extract merged session-scoped collabs genuinely dispatched by or owned by this session.
+  // Standalone read-only get_session / stop_session calls against foreign or ancestor sessions are ignored.
+  const rawCollabs = (session.collabs ?? []).filter(
+    (c) => isRichCollabAction(c) && WORKFLOW_SESSION_ACTIONS.has(c.action),
+  )
+  const merged = mergeCollabTimeline(rawCollabs, hostCtx)
+
+  for (const item of merged) {
+    const c = item.collab
+    const resolved = resolveCollabTarget(c, hostCtx)
+    const isDevice = c.scope === 'device'
+    const targetHostId = isDevice
+      ? resolveClientHostKey(c.targetHost?.hostId, hostCtx) || c.targetHost?.hostId || hostCtx.executionHostId
+      : hostCtx.executionHostId
+
+    const key = resolved.sessionId ? `${targetHostId}:${resolved.sessionId}` : `pending:${item.key}`
+
+    // Skip self-referential and ancestor entries (a child checking its parent must never invert the DAG).
+    if (key === selfKey || ancestorKeys.has(key)) {
+      continue
+    }
+
+    const hostSessions =
+      targetHostId === 'local'
+        ? (hostCtx.localSessions ?? [])
+        : (hostCtx.peerSessionsByHost?.[targetHostId] ?? [])
+    const summary = resolved.sessionId ? hostSessions.find((s) => s.id === resolved.sessionId) : undefined
+    const acceptedDispatches = item.events.filter(isAcceptedDispatchEvent)
+    const ownedChild = isOwnedChildSession(session, targetHostId, resolved.sessionId, summary, hostCtx)
+
+    if (acceptedDispatches.length === 0 && !ownedChild) {
+      continue
+    }
+    const turnCount = acceptedDispatches.length
+
+    const hostMeta = resolveHostMeta(targetHostId, hostCtx, isEn, {
+      hostName: c.targetHost?.hostName,
+      platform: c.targetHost?.platform,
+      headless: c.targetHost?.headless,
+    })
+    const followUp = resolveFollowUpCapability(resolved.sessionId, hostMeta, isEn)
+    const agentId = resolved.agentId || summary?.agentId || 'codex'
+    const effectiveRunning = hostMeta.online && resolved.liveRunning
+    const effectiveWaiting = hostMeta.online && resolved.waiting
+    const nodeStartedAt =
+      acceptedDispatches.length > 0 || c.status === 'running'
+        ? item.startedAt
+        : (summary?.createdAt || item.startedAt)
+
+    const collabStatusStamp = Date.parse(c.finishedAt || c.startedAt || '')
+    if (Number.isFinite(collabStatusStamp)) {
+      workerStatusStampMs.set(key, Math.max(workerStatusStampMs.get(key) ?? -Infinity, collabStatusStamp))
+    }
+    if (c.status !== 'running' && c.targetStatus === 'idle') {
+      workerFresherIdle.add(key)
+    } else if (effectiveRunning) {
+      workerFresherIdle.delete(key)
+    }
+
+    upsertWorker({
+      key,
+      kind: 'worker',
+      scope: targetHostId !== hostCtx.executionHostId ? 'device' : 'local',
+      hostId: targetHostId,
+      hostName: hostMeta.hostName,
+      platform: hostMeta.platform,
+      headless: hostMeta.headless,
+      transportLabel: hostMeta.transportLabel,
+      sessionId: resolved.sessionId,
+      agentId,
+      agentLabel: formatAgentShortName(agentId),
+      modelId: summary?.modelId,
+      title: resolved.title || summary?.title || c.role || formatAgentShortName(agentId),
+      role: c.role || summary?.delegateRole || null,
+      status: summarizeNodeStatus({
+        running: effectiveRunning,
+        waiting: effectiveWaiting,
+        failed: Boolean(c.status === 'error' || summary?.failed),
+        online: hostMeta.online,
+      }),
+      startedAt: nodeStartedAt,
+      durationMs: item.totalDurationMs ?? c.durationMs ?? undefined,
+      turnCount: turnCount > 0 ? turnCount : undefined,
+      online: hostMeta.online,
+      canFollowUp: followUp.canFollowUp,
+      readOnlyReason: followUp.readOnlyReason,
+    })
+  }
+
+  // 2) Include cross-device owned children discovered via remoteOrigin even if collab history rotated.
+  const remoteBuckets: Array<[string, readonly AcpSessionSummary[]]> = []
+  if (hostCtx.executionHostId !== 'local' && hostCtx.localSessions?.length) {
+    remoteBuckets.push(['local', hostCtx.localSessions])
+  }
+  for (const [peerHostId, list] of Object.entries(hostCtx.peerSessionsByHost ?? {})) {
+    if (peerHostId !== hostCtx.executionHostId && list?.length) {
+      remoteBuckets.push([peerHostId, list])
+    }
+  }
+  for (const [remoteHostId, summaries] of remoteBuckets) {
+    const hostMeta = resolveHostMeta(remoteHostId, hostCtx, isEn)
+    const remoteRunningSet =
+      remoteHostId === 'local'
+        ? hostCtx.localRunningIds
+        : hostMeta.online
+          ? new Set(hostCtx.peerRunningIdsByHost?.[remoteHostId] ?? [])
+          : undefined
+    const ownedRemote = summaries
+      .filter((s) => isOwnedChildSession(session, remoteHostId, s.id, s, hostCtx))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    for (const child of ownedRemote) {
+      const key = `${remoteHostId}:${child.id}`
+      if (key === selfKey || ancestorKeys.has(key) || workerMap.has(key)) continue
+      const isRun = Boolean(hostMeta.online && remoteRunningSet?.has(child.id))
+      const isWait = Boolean(hostMeta.online && ((child.pendingCount ?? 0) > 0 || (child.questionCount ?? 0) > 0))
+      const followUp = resolveFollowUpCapability(child.id, hostMeta, isEn)
+      upsertWorker({
+        key,
+        kind: 'worker',
+        scope: 'device',
+        hostId: remoteHostId,
+        hostName: hostMeta.hostName,
+        platform: hostMeta.platform,
+        headless: hostMeta.headless,
+        transportLabel: hostMeta.transportLabel,
+        sessionId: child.id,
+        agentId: child.agentId,
+        agentLabel: formatAgentShortName(child.agentId),
+        modelId: child.modelId,
+        title: child.title,
+        role: child.delegateRole || null,
+        status: summarizeNodeStatus({
+          running: isRun,
+          waiting: isWait,
+          failed: Boolean(child.failed),
+          online: hostMeta.online,
+        }),
+        startedAt: child.createdAt,
+        online: hostMeta.online,
+        canFollowUp: followUp.canFollowUp,
+        readOnlyReason: followUp.readOnlyReason,
+      })
+    }
+  }
+
+  // 3) Include local child sessions (e.g. manually delegated via Delegate modal or spawned earlier)
+  const localRunningSet =
+    hostCtx.executionHostId === 'local'
+      ? hostCtx.localRunningIds
+      : rootHostMeta.online
+        ? new Set(hostCtx.peerRunningIdsByHost?.[hostCtx.executionHostId] ?? [])
+        : undefined
+
+  const orderedChildren = [...childSessions].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  for (const child of orderedChildren) {
+    const key = `${hostCtx.executionHostId}:${child.id}`
+    if (key === selfKey || ancestorKeys.has(key)) continue
+    const isRun = Boolean(rootHostMeta.online && localRunningSet?.has(child.id))
+    const isWait = Boolean(rootHostMeta.online && ((child.pendingCount ?? 0) > 0 || (child.questionCount ?? 0) > 0))
+    const followUp = resolveFollowUpCapability(child.id, rootHostMeta, isEn)
+    const existing = workerMap.get(key)
+    const childUpdatedMs = Date.parse(child.updatedAt || '')
+    const existingStampMs = workerStatusStampMs.get(key) ?? Date.parse(existing?.startedAt || '')
+    const existingFresher =
+      Number.isFinite(existingStampMs) &&
+      (!Number.isFinite(childUpdatedMs) || existingStampMs >= childUpdatedMs)
+    const existingFresherRunning = Boolean(
+      existing?.status === 'running' && (!existing.sessionId || existingFresher),
+    )
+    const existingFresherIdle = Boolean(workerFresherIdle.has(key) && existingFresher)
+    upsertWorker(
+      {
+        key,
+        kind: 'worker',
+        scope: 'local',
+        hostId: hostCtx.executionHostId,
+        hostName: rootHostMeta.hostName,
+        platform: rootHostMeta.platform,
+        headless: rootHostMeta.headless,
+        transportLabel: rootHostMeta.transportLabel,
+        sessionId: child.id,
+        agentId: child.agentId,
+        agentLabel: formatAgentShortName(child.agentId),
+        modelId: child.modelId,
+        title: child.title,
+        role: child.delegateRole || null,
+        status: summarizeNodeStatus({
+          running: existingFresherIdle ? false : (isRun || existingFresherRunning),
+          waiting: isWait,
+          failed: Boolean(child.failed),
+          online: rootHostMeta.online,
+        }),
+        startedAt: child.createdAt,
+        online: rootHostMeta.online,
+        canFollowUp: followUp.canFollowUp,
+        readOnlyReason: followUp.readOnlyReason,
+      },
+      true,
+    )
+  }
+
+  const workers = workerOrder.map((k) => workerMap.get(k)!)
+  const runningCount = workers.filter((w) => w.status === 'running').length
+  const waitingCount = workers.filter((w) => w.status === 'waiting').length
+  const errorCount = workers.filter((w) => w.status === 'error').length
+  const offlineCount = workers.filter((w) => w.status === 'offline' || !w.online).length
+  const doneCount = workers.filter((w) => w.status === 'done' && w.online).length
+  const hasMultiDevice = workers.some((w) => w.scope === 'device')
+  const distinctAgents = new Set([session.agentId, ...workers.map((w) => w.agentId)])
+  const hasMultiAgent = distinctAgents.size > 1 || workers.length > 0
+
+  const root: WorkflowNode = {
+    key: `${hostCtx.executionHostId}:${session.id}`,
+    kind: 'orchestrator',
+    scope: 'local',
+    hostId: hostCtx.executionHostId,
+    hostName: rootHostMeta.hostName,
+    platform: rootHostMeta.platform,
+    headless: rootHostMeta.headless,
+    transportLabel: rootHostMeta.transportLabel,
+    sessionId: session.id,
+    agentId: session.agentId,
+    agentLabel: formatAgentShortName(session.agentId),
+    modelId: session.modelId,
+    title: session.title,
+    role: isEn ? 'Orchestrator' : '主控编排',
+    status: parentRunning ? 'running' : 'done',
+    startedAt: session.createdAt,
+    online: rootHostMeta.online,
+    canFollowUp: false,
+  }
+
+  const join: WorkflowJoinNode | null =
+    workers.length > 0
+      ? {
+          label: isEn ? 'Synthesize & Deliver' : '汇总收敛 & 交付输出',
+          summary:
+            runningCount > 0
+              ? isEn
+                ? `Waiting on ${runningCount} active node${runningCount > 1 ? 's' : ''}`
+                : `等待 ${runningCount} 个运行中节点收敛`
+              : waitingCount > 0
+                ? isEn
+                  ? `${waitingCount} node${waitingCount > 1 ? 's' : ''} awaiting your input`
+                  : `${waitingCount} 个节点等待你确认`
+                : offlineCount > 0 && doneCount === 0 && errorCount === 0
+                  ? isEn
+                    ? `${offlineCount} node${offlineCount > 1 ? 's' : ''} offline — status pending sync`
+                    : `${offlineCount} 个节点当前离线，状态待同步`
+                  : offlineCount > 0
+                    ? isEn
+                      ? `${doneCount} completed · ${offlineCount} offline`
+                      : `已完成 ${doneCount} 路 · ${offlineCount} 路离线待同步`
+                    : isEn
+                      ? `Aggregated ${workers.length} node${workers.length > 1 ? 's' : ''} into main thread`
+                      : `已聚合 ${workers.length} 路节点结论到主会话`,
+          status:
+            runningCount > 0 || parentRunning
+              ? 'running'
+              : waitingCount > 0
+                ? 'waiting'
+                : errorCount > 0 && doneCount === 0
+                  ? 'error'
+                  : offlineCount > 0
+                    ? 'offline'
+                    : 'done',
+        }
+      : null
+
+  return {
+    root,
+    workers,
+    join,
+    runningCount,
+    waitingCount,
+    errorCount,
+    doneCount,
+    offlineCount,
+    hasMultiDevice,
+    hasMultiAgent,
+  }
+}
+
+/**
+ * Picks the highest-priority worker node to inspect by default when the workflow split opens:
+ * waiting > running > error > most recently added worker.
+ */
+export function pickDefaultWorkflowNodeKey(
+  workers: readonly WorkflowNode[],
+  currentKey: string | null,
+): string | null {
+  if (workers.length === 0) return null
+  if (currentKey && workers.some((w) => w.key === currentKey)) return currentKey
+  const waiting = workers.find((w) => w.status === 'waiting')
+  if (waiting) return waiting.key
+  const running = workers.find((w) => w.status === 'running')
+  if (running) return running.key
+  const latestWithSession = [...workers].reverse().find((w) => Boolean(w.sessionId))
+  return (latestWithSession ?? workers[workers.length - 1]).key
+}
+
+export type WorkflowVisualStatus = 'waiting' | 'running' | 'error' | 'queued' | 'done' | 'offline'
+export type WorkflowStatusFilter = 'all' | WorkflowVisualStatus
+export type WorkflowScopeFilter = 'all' | 'local' | 'device'
+
+const VISUAL_STATUS_RANK: Record<WorkflowVisualStatus, number> = {
+  waiting: 0,
+  running: 1,
+  error: 2,
+  queued: 3,
+  done: 4,
+  offline: 5,
+}
+
+/**
+ * Maps a WorkflowNode to its 6-state visual flow semantics while keeping
+ * WorkflowNode.status backward-compatible.
+ */
+export function resolveWorkflowVisualStatus(node: WorkflowNode): WorkflowVisualStatus {
+  if (!node.online || node.status === 'offline') return 'offline'
+  if (node.status === 'waiting') return 'waiting'
+  if (node.status === 'error') return 'error'
+  if (node.status === 'idle') return 'queued'
+  if (node.status === 'running') {
+    return node.sessionId ? 'running' : 'queued'
+  }
+  return 'done'
+}
+
+export interface WorkflowWorkerPartition {
+  counts: Record<'all' | WorkflowVisualStatus, number>
+  localCount: number
+  deviceCount: number
+  filtered: WorkflowNode[]
+  visible: WorkflowNode[]
+  foldedDone: WorkflowNode[]
+}
+
+/**
+ * Filters, ranks by attention priority, and optionally folds quiet completed workers
+ * when multi-node fan-out exceeds 4 nodes (always preserving waiting/running/error/queued
+ * and the currently selected node in view).
+ */
+export function partitionWorkflowWorkers(
+  workers: readonly WorkflowNode[],
+  opts: {
+    statusFilter?: WorkflowStatusFilter
+    scopeFilter?: WorkflowScopeFilter
+    query?: string
+    collapseDone?: boolean
+    selectedKey?: string | null
+  } = {},
+): WorkflowWorkerPartition {
+  const counts: Record<'all' | WorkflowVisualStatus, number> = {
+    all: workers.length,
+    waiting: 0,
+    running: 0,
+    error: 0,
+    queued: 0,
+    done: 0,
+    offline: 0,
+  }
+  let localCount = 0
+  let deviceCount = 0
+  for (const w of workers) {
+    counts[resolveWorkflowVisualStatus(w)]++
+    if (w.scope === 'device') deviceCount++
+    else localCount++
+  }
+
+  const statusFilter = opts.statusFilter ?? 'all'
+  const scopeFilter = opts.scopeFilter ?? 'all'
+  const q = (opts.query ?? '').trim().toLowerCase()
+
+  const filtered = workers.filter((w) => {
+    const vs = resolveWorkflowVisualStatus(w)
+    if (statusFilter !== 'all' && vs !== statusFilter) return false
+    if (scopeFilter !== 'all' && w.scope !== scopeFilter) return false
+    if (!q) return true
+    return (
+      w.hostName.toLowerCase().includes(q) ||
+      w.agentLabel.toLowerCase().includes(q) ||
+      w.title.toLowerCase().includes(q) ||
+      (w.role?.toLowerCase().includes(q) ?? false) ||
+      (w.modelId?.toLowerCase().includes(q) ?? false)
+    )
+  })
+
+  // Keep dispatch order for small graphs (<=4); rank by urgency for larger fan-outs
+  const ordered =
+    workers.length <= 4
+      ? filtered
+      : [...filtered].sort((a, b) => {
+          const diff =
+            VISUAL_STATUS_RANK[resolveWorkflowVisualStatus(a)] -
+            VISUAL_STATUS_RANK[resolveWorkflowVisualStatus(b)]
+          return diff !== 0 ? diff : 0
+        })
+
+  const shouldFold =
+    Boolean(opts.collapseDone) &&
+    workers.length > 4 &&
+    statusFilter !== 'done' &&
+    !q
+
+  if (!shouldFold) {
+    return { counts, localCount, deviceCount, filtered: ordered, visible: ordered, foldedDone: [] }
+  }
+
+  const activeOrPriority: WorkflowNode[] = []
+  const quietDone: WorkflowNode[] = []
+  for (const w of ordered) {
+    const vs = resolveWorkflowVisualStatus(w)
+    if (vs === 'done' && w.key !== opts.selectedKey) {
+      quietDone.push(w)
+    } else {
+      activeOrPriority.push(w)
+    }
+  }
+
+  // Always show at least 2 cards if every worker is already done
+  while (activeOrPriority.length < 2 && quietDone.length > 0) {
+    activeOrPriority.push(quietDone.shift()!)
+  }
+
+  return {
+    counts,
+    localCount,
+    deviceCount,
+    filtered: ordered,
+    visible: activeOrPriority,
+    foldedDone: quietDone,
+  }
+}

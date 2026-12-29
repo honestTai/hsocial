@@ -1,0 +1,873 @@
+import {
+  AlertCircle,
+  ArrowUpRight,
+  ChevronRight,
+  Loader2,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Square,
+} from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AgentMark } from '../../../components/AgentMark'
+import { AgentQuestionCard } from '../../../components/AgentQuestionCard'
+import { CollabProbePill, CollabRelayGroup } from '../../../components/CollabRelayCard'
+import { OsGlyph } from '../../../components/OsGlyph'
+import { SmoothCollapse } from '../../../components/SmoothCollapse'
+import { PulseDots } from '../../../components/ToolRuntimeBadge'
+import { ThinkingBars, ThoughtText, ToolGroup } from '../../../components/TurnSteps'
+import { rpc, subscribeEventChannels } from '../../../lib/api'
+import {
+  DESKTOP_SUBSCRIPTION_CLIENT_ID,
+  isRichCollabAction,
+  type CollabHostContext,
+  type CollabJumpTarget,
+} from '../../../lib/collab-view'
+import { useDesktopI18n } from '../../../lib/i18n'
+import { groupSteps, summarizeTools } from '../../../lib/step-format'
+import type { AcpEntry, AcpSessionDetail, CollabMeta } from '../../../types'
+import { HsocialMarkdownProse } from '../markdown/MarkdownDocument'
+import type { WorkflowNode } from './workflow-model'
+
+type InspectorThoughtEntry = {
+  id: string
+  kind: 'thought'
+  text: string
+  at: string
+  streaming?: boolean
+  startedAt?: number
+  durationMs?: number
+}
+type InspectorToolEntry = Extract<AcpEntry, { kind: 'tool' }>
+type InspectorStepEntry = InspectorThoughtEntry | InspectorToolEntry
+type InspectorPlainEntry =
+  | {
+      id: string
+      kind: 'user' | 'assistant' | 'error'
+      text: string
+      at: string
+      streaming?: boolean
+    }
+  | Extract<AcpEntry, { kind: 'permission' }>
+  | Extract<AcpEntry, { kind: 'question' }>
+
+type InspectorBlock =
+  | { kind: 'steps'; id: string; entries: InspectorStepEntry[]; turnFinished: boolean }
+  | { kind: 'entry'; entry: InspectorPlainEntry }
+
+function buildInspectorBlocks(entries: readonly AcpEntry[], running: boolean): InspectorBlock[] {
+  const blocks: InspectorBlock[] = []
+  let pendingSteps: InspectorStepEntry[] = []
+
+  const flushSteps = (turnFinished: boolean) => {
+    if (pendingSteps.length === 0) return
+    blocks.push({
+      kind: 'steps',
+      id: pendingSteps[0].id,
+      entries: pendingSteps,
+      turnFinished,
+    })
+    pendingSteps = []
+  }
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]
+    if (entry.kind === 'compaction') continue
+    if (entry.kind === 'thought') {
+      pendingSteps.push({
+        id: entry.id,
+        kind: 'thought',
+        text: entry.text,
+        at: entry.at,
+        streaming: entry.streaming,
+        startedAt: entry.startedAt,
+        durationMs: entry.durationMs,
+      })
+      continue
+    }
+    if (entry.kind === 'tool') {
+      pendingSteps.push(entry)
+      continue
+    }
+    flushSteps(true)
+    blocks.push({ kind: 'entry', entry: entry as InspectorPlainEntry })
+  }
+
+  flushSteps(!running)
+  return blocks
+}
+
+const InspectorStepsBlock = memo(function InspectorStepsBlock({
+  entries,
+  turnFinished,
+  hostCtx,
+  onSelectChildNode,
+  onJumpCollabTarget,
+  onOpenHostSession,
+}: {
+  entries: InspectorStepEntry[]
+  turnFinished: boolean
+  hostCtx: CollabHostContext
+  onSelectChildNode?: (hostId: string, sessionId: string) => void
+  onJumpCollabTarget?: (target: CollabJumpTarget, collab: CollabMeta) => void
+  onOpenHostSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
+}) {
+  const { isEn, t } = useDesktopI18n()
+  const steps = useMemo(() => groupSteps(entries), [entries])
+  const toolSteps = useMemo(() => steps.flatMap((s) => (s.kind === 'tools' ? s.tools : [])), [steps])
+  const hasRunning = toolSteps.some((s) => s.status === 'running') || entries.some((e) => e.kind === 'thought' && e.streaming)
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null)
+  // Keep steps expanded by default in the node inspector so detailed agent process is immediately readable!
+  const isOpen = manualOpen ?? true
+
+  const summary = useMemo(() => {
+    const parts: string[] = []
+    if (entries.some((e) => e.kind === 'thought')) {
+      parts.push(isEn ? 'Reasoning' : '思考过程')
+    }
+    if (toolSteps.length > 0) {
+      parts.push(summarizeTools(toolSteps, isEn))
+    }
+    return parts.join(' · ') || (isEn ? 'Execution steps' : '执行步骤')
+  }, [entries, isEn, toolSteps])
+
+  if (steps.length === 0) return null
+
+  const handleNestedJump = (target: CollabJumpTarget, collab: CollabMeta) => {
+    if (target.kind === 'session' && onSelectChildNode) {
+      onSelectChildNode(target.hostId, target.sessionId)
+      return
+    }
+    onJumpCollabTarget?.(target, collab)
+  }
+
+  return (
+    <div className="my-1.5">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setManualOpen(!isOpen)}
+        className="inline-flex max-w-full items-center gap-1.5 rounded-[7px] px-1.5 py-1 text-left text-[12px] transition hover:bg-[var(--bg-hover)]"
+        style={{ color: 'var(--thread-muted)' }}
+      >
+        <span className="flex w-3.5 shrink-0 items-center justify-center">
+          {hasRunning && !turnFinished ? (
+            <ThinkingBars />
+          ) : (
+            <ChevronRight
+              size={13}
+              className={`transition-transform duration-200 ease-out ${isOpen ? 'rotate-90' : ''}`}
+            />
+          )}
+        </span>
+        <span className="truncate font-medium">{summary}</span>
+      </button>
+
+      <SmoothCollapse open={isOpen} unmountOnExit>
+        <div className="ks-step-rail mt-1 space-y-2">
+          {steps.map((step) => {
+            if (step.kind === 'tools') {
+              return <ToolGroup key={step.id} tools={step.tools} />
+            }
+            if (step.kind === 'collab') {
+              if (!isRichCollabAction(step.collab)) {
+                return <CollabProbePill key={step.id} collab={step.collab} />
+              }
+              return (
+                <CollabRelayGroup
+                  key={step.id}
+                  collabs={[step.collab]}
+                  hostCtx={hostCtx}
+                  compact
+                  onJump={handleNestedJump}
+                  onOpenSession={onOpenHostSession}
+                />
+              )
+            }
+            const e = step.entry
+            if (e.kind === 'thought') {
+              return (
+                <ThoughtText key={e.id} streaming={Boolean(e.streaming)} length={e.text.length}>
+                  {e.text.trim()}
+                </ThoughtText>
+              )
+            }
+            return null
+          })}
+        </div>
+      </SmoothCollapse>
+    </div>
+  )
+})
+
+export interface WorkflowNodeInspectorProps {
+  node: WorkflowNode
+  activeSessionHostId: string
+  hostCtx: CollabHostContext
+  onOpenFullSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
+  onSelectChildNode?: (hostId: string, sessionId: string) => void
+  onJumpCollabTarget?: (target: CollabJumpTarget, collab: CollabMeta) => void
+  onPreviewFile?: (target: string) => void
+  onCopyText?: (text: string, label: string) => void
+  onRunCommand?: (command: string) => Promise<boolean>
+}
+
+let nextInspectorSubscribeEpoch = 0
+
+/**
+ * Reusable Live Agent Process Inspector & Direct Follow-Up Panel.
+ * Streams full thoughts, tool steps, permissions, questions, and Markdown replies for any
+ * local sub-agent or paired remote device session, and sends follow-up prompts directly
+ * without switching devices or leaving the parent conversation.
+ */
+export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
+  node,
+  hostCtx,
+  onOpenFullSession,
+  onSelectChildNode,
+  onJumpCollabTarget,
+  onPreviewFile,
+  onCopyText,
+  onRunCommand,
+}: WorkflowNodeInspectorProps) {
+  const { t } = useDesktopI18n()
+  const [detail, setDetail] = useState<AcpSessionDetail | null>(null)
+  const [liveRunning, setLiveRunning] = useState(node.status === 'running')
+  const [loading, setLoading] = useState(Boolean(node.sessionId))
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [followUpText, setFollowUpText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [refreshNonce, setRefreshNonce] = useState(0)
+
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const stickBottomRef = useRef(true)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const activeNodeKeyRef = useRef<string>(node.key)
+  activeNodeKeyRef.current = node.key
+  const mountedRef = useRef(true)
+  const eventVersionRef = useRef(0)
+  const latestDetailStampRef = useRef<{ updatedAt: string; entryCount: number } | null>(null)
+  const [subscribeFailed, setSubscribeFailed] = useState(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // Atomically apply { session, running } snapshots so a slow HTTP fetch can never roll back
+  // either the detail body or the running status after a newer live push event has landed.
+  const applySnapshot = useCallback(
+    (
+      incoming: AcpSessionDetail | null | undefined,
+      incomingRunning: boolean | undefined,
+      opts: { isLivePush?: boolean; reqEventVersion?: number } = {},
+    ) => {
+      if (opts.isLivePush) {
+        eventVersionRef.current++
+        if (incoming) {
+          latestDetailStampRef.current = {
+            updatedAt: incoming.updatedAt || '',
+            entryCount: incoming.entries?.length ?? 0,
+          }
+          setDetail(incoming)
+        }
+        if (typeof incomingRunning === 'boolean') {
+          setLiveRunning(incomingRunning)
+        }
+        return
+      }
+      if (opts.reqEventVersion !== undefined && eventVersionRef.current !== opts.reqEventVersion) {
+        return
+      }
+      if (incoming) {
+        const prev = latestDetailStampRef.current
+        const nextStamp = { updatedAt: incoming.updatedAt || '', entryCount: incoming.entries?.length ?? 0 }
+        if (
+          prev &&
+          prev.updatedAt &&
+          nextStamp.updatedAt &&
+          nextStamp.updatedAt < prev.updatedAt
+        ) {
+          return
+        }
+        latestDetailStampRef.current = nextStamp
+        setDetail(incoming)
+      }
+      if (typeof incomingRunning === 'boolean') {
+        setLiveRunning(incomingRunning)
+      }
+    },
+    [],
+  )
+
+  const isRemote = node.hostId !== 'local'
+  const sessionId = node.sessionId
+  // Dedicated 'workflow-inspector' owner + monotonic epoch + expectedSessionId isolates live
+  // streaming from App.tsx and prevents out-of-order A -> B -> A unsubscribe races.
+  const canSubscribeRemote = isRemote && node.online
+
+  // Manage remote subscription lifecycle independently from manual refreshNonce so clicking
+  // Refresh never tears down and re-creates the subscription.
+  useEffect(() => {
+    setSubscribeFailed(false)
+    if (!canSubscribeRemote || !sessionId) return
+    let active = true
+    const subEpoch = ++nextInspectorSubscribeEpoch
+    void rpc<{ applied?: boolean; stale?: boolean }>('peers.subscribe', {
+      hostId: node.hostId,
+      sessionId,
+      owner: 'workflow-inspector',
+      epoch: subEpoch,
+      clientId: DESKTOP_SUBSCRIPTION_CLIENT_ID,
+    })
+      .then((res) => {
+        if (active && res && res.applied === false && res.stale) {
+          setSubscribeFailed(true)
+        }
+      })
+      .catch(() => {
+        if (active) setSubscribeFailed(true)
+      })
+    return () => {
+      active = false
+      const unsubEpoch = ++nextInspectorSubscribeEpoch
+      void rpc('peers.subscribe', {
+        hostId: node.hostId,
+        sessionId: null,
+        expectedSessionId: sessionId,
+        owner: 'workflow-inspector',
+        epoch: unsubEpoch,
+        clientId: DESKTOP_SUBSCRIPTION_CLIENT_ID,
+      }).catch(() => {})
+    }
+  }, [canSubscribeRemote, node.hostId, sessionId])
+
+  // Subscribe to live push stream for the inspected node
+  useEffect(() => {
+    eventVersionRef.current = 0
+    latestDetailStampRef.current = null
+    setDetail(null)
+    setLoadError(null)
+    setSendError(null)
+    setLiveRunning(node.online && node.status === 'running')
+    stickBottomRef.current = true
+    if (!sessionId) {
+      setLoading(false)
+      return
+    }
+
+    let cancelled = false
+    const unsub = subscribeEventChannels(['acp:session', 'acp:session:deleted', 'peer:event'], (ev) => {
+      if (cancelled) return
+      if (!isRemote && ev.channel === 'acp:session' && ev.sessionId === sessionId) {
+        applySnapshot(ev.session, Boolean(ev.running), { isLivePush: true })
+        setLoading(false)
+      } else if (!isRemote && ev.channel === 'acp:session:deleted' && ev.sessionId === sessionId) {
+        applySnapshot(null, false, { isLivePush: true })
+      } else if (isRemote && ev.channel === 'peer:event' && ev.hostId === node.hostId) {
+        const inner = ev.event
+        if (inner && typeof inner === 'object' && inner.channel === 'acp:session' && inner.sessionId === sessionId) {
+          applySnapshot((inner.session as AcpSessionDetail | undefined) ?? null, Boolean(inner.running), { isLivePush: true })
+          setLoading(false)
+        }
+      }
+    })
+    return () => {
+      cancelled = true
+      unsub()
+    }
+  }, [applySnapshot, isRemote, node.hostId, node.online, sessionId])
+
+  // Initial fetch, manual refresh, and non-overlapping fallback poll if subscribe failed
+  useEffect(() => {
+    if (!sessionId) {
+      setLoading(false)
+      return
+    }
+
+    let cancelled = false
+    const controller = new AbortController()
+    let pollTimer: number | null = null
+
+    const fetchDetail = async (silent = false) => {
+      if (!silent) setLoading(true)
+      const reqEventVersion = eventVersionRef.current
+      try {
+        const res = await rpc<{ session: AcpSessionDetail | null; running?: boolean }>(
+          isRemote ? 'peers.sessionDetail' : 'acp.getSession',
+          isRemote ? { hostId: node.hostId, sessionId } : { sessionId },
+          controller.signal,
+        )
+        if (cancelled) return
+        if (res?.session) {
+          applySnapshot(res.session, res.running, { reqEventVersion })
+          setLoadError(null)
+        } else {
+          if (typeof res?.running === 'boolean') {
+            applySnapshot(null, res.running, { reqEventVersion })
+          }
+          if (!silent) {
+            setLoadError(t('未找到该子会话记录，可能已被删除。', 'Session detail not found.'))
+          }
+        }
+      } catch (err) {
+        if (cancelled || controller.signal.aborted) return
+        if (!silent) {
+          setLoadError(err instanceof Error ? err.message : String(err))
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+          if (subscribeFailed && canSubscribeRemote) {
+            pollTimer = window.setTimeout(() => {
+              void fetchDetail(true)
+            }, 3000)
+          }
+        }
+      }
+    }
+
+    void fetchDetail(refreshNonce > 0)
+
+    return () => {
+      cancelled = true
+      controller.abort()
+      if (pollTimer !== null) window.clearTimeout(pollTimer)
+    }
+  }, [applySnapshot, canSubscribeRemote, isRemote, node.hostId, refreshNonce, sessionId, subscribeFailed, t])
+
+  // Sync live status transitions both ways (running -> done/error/offline must clear liveRunning)
+  useEffect(() => {
+    if (!node.online) {
+      setLiveRunning(false)
+    } else if (node.status === 'running') {
+      setLiveRunning(true)
+    } else if (node.status === 'done' || node.status === 'error') {
+      setLiveRunning(false)
+    }
+  }, [node.online, node.status])
+
+  const effectiveRunning = node.online && (liveRunning || node.status === 'running')
+  const blocks = useMemo(
+    () => buildInspectorBlocks(detail?.entries ?? [], effectiveRunning),
+    [detail?.entries, effectiveRunning],
+  )
+
+  // Auto-stick to bottom during streaming unless user scrolled up
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !stickBottomRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [blocks.length, detail?.updatedAt, effectiveRunning])
+
+  const handleCopyCode = useCallback(
+    (code: string) => {
+      void navigator.clipboard?.writeText(code).catch(() => {})
+      onCopyText?.(code, t('代码', 'Code'))
+    },
+    [onCopyText, t],
+  )
+
+  const handleSendFollowUp = useCallback(async () => {
+    const text = followUpText.trim()
+    if (!text || !sessionId || sending || !node.canFollowUp) return
+    const targetNodeKey = node.key
+    const preSendEventVersion = eventVersionRef.current
+    setSending(true)
+    setSendError(null)
+    stickBottomRef.current = true
+    try {
+      await rpc(isRemote ? 'peers.prompt' : 'acp.prompt', {
+        ...(isRemote && { hostId: node.hostId }),
+        sessionId,
+        text,
+        clientRequestId: crypto.randomUUID(),
+      })
+      if (!mountedRef.current || activeNodeKeyRef.current !== targetNodeKey) return
+      setFollowUpText((cur) => (cur.trim() === text ? '' : cur))
+      if (eventVersionRef.current === preSendEventVersion) {
+        setLiveRunning(true)
+      }
+      if (textareaRef.current && textareaRef.current.value.trim() === text) {
+        textareaRef.current.style.height = 'auto'
+      }
+      const reqEventVersion = eventVersionRef.current
+      const refreshed = await rpc<{ session: AcpSessionDetail | null; running?: boolean }>(
+        isRemote ? 'peers.sessionDetail' : 'acp.getSession',
+        isRemote ? { hostId: node.hostId, sessionId } : { sessionId },
+      ).catch(() => null)
+      if (!mountedRef.current || activeNodeKeyRef.current !== targetNodeKey) return
+      if (refreshed) {
+        applySnapshot(refreshed.session, refreshed.running, { reqEventVersion })
+      }
+    } catch (err) {
+      if (!mountedRef.current || activeNodeKeyRef.current !== targetNodeKey) return
+      setSendError(err instanceof Error ? err.message : String(err))
+    } finally {
+      if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) setSending(false)
+    }
+  }, [applySnapshot, followUpText, isRemote, node.canFollowUp, node.hostId, node.key, sending, sessionId])
+
+  const handleCancelNode = useCallback(() => {
+    if (!sessionId) return
+    void rpc(isRemote ? 'peers.cancel' : 'acp.cancel', isRemote ? { hostId: node.hostId, sessionId } : { sessionId })
+      .then(() => setLiveRunning(false))
+      .catch(() => {})
+  }, [isRemote, node.hostId, sessionId])
+
+  const handlePermission = useCallback(
+    (permissionId: string, decision: 'allow_once' | 'allow_always' | 'reject') => {
+      if (!sessionId) return
+      void rpc(isRemote ? 'peers.permission' : 'acp.permission', {
+        ...(isRemote && { hostId: node.hostId }),
+        sessionId,
+        permissionId,
+        decision,
+      })
+        .then(() => setRefreshNonce((n) => n + 1))
+        .catch(() => {})
+    },
+    [isRemote, node.hostId, sessionId],
+  )
+
+  const handleAnswerQuestion = useCallback(
+    (questionId: string, action: 'accept' | 'decline' | 'cancel', answers?: Record<string, unknown>) => {
+      if (!sessionId) return
+      void rpc(isRemote ? 'peers.answerQuestion' : 'acp.answerQuestion', {
+        ...(isRemote && { hostId: node.hostId }),
+        sessionId,
+        questionId,
+        action,
+        answers: answers || {},
+      })
+        .then(() => setRefreshNonce((n) => n + 1))
+        .catch(() => {})
+    },
+    [isRemote, node.hostId, sessionId],
+  )
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" style={{ background: 'var(--bg-app)' }}>
+      {/* Selected Node Metadata Strip */}
+      <div
+        data-select-none
+        className="flex shrink-0 items-center justify-between gap-2 border-y px-4 py-2"
+        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <OsGlyph platform={node.platform} headless={node.headless} size={13.5} style={{ color: 'var(--text-secondary)' }} />
+          <span className="truncate text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {node.hostName}
+          </span>
+          <span style={{ color: 'var(--text-disabled)' }}>·</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-medium" style={{ background: 'var(--bg-subtle)', color: 'var(--text-primary)' }}>
+            <AgentMark agentId={node.agentId} size={12} />
+            <span>{node.agentLabel}</span>
+          </span>
+          {node.transportLabel && (
+            <span className="font-mono-code hidden shrink-0 rounded px-1.5 py-0.5 text-[10.5px] sm:inline" style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}>
+              {node.transportLabel}
+            </span>
+          )}
+          {effectiveRunning && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px]" style={{ color: 'var(--accent)' }}>
+              <PulseDots tone={isRemote ? 'cool' : 'warm'} />
+              <span>{t('运行中', 'Live')}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {sessionId && (
+            <button
+              type="button"
+              onClick={() => setRefreshNonce((n) => n + 1)}
+              title={t('刷新该节点详情', 'Refresh node session')}
+              aria-label={t('刷新该节点详情', 'Refresh node session')}
+              className="hs-icon-btn !h-6.5 !w-6.5"
+            >
+              <RefreshCw size={12.5} className={loading ? 'animate-spin' : ''} />
+            </button>
+          )}
+          {sessionId && onOpenFullSession && (
+            <button
+              type="button"
+              onClick={() => onOpenFullSession(node.hostId, sessionId, { hostName: node.hostName, platform: node.platform })}
+              title={t('全屏打开此会话', 'Open full session')}
+              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>{t('全屏', 'Full')}</span>
+              <ArrowUpRight size={11.5} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Detailed Agent Process Stream */}
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 36
+        }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5"
+      >
+        {!sessionId ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
+            <Loader2 size={16} className="mb-2 animate-spin" style={{ color: 'var(--accent)' }} />
+            <div>{t('节点会话正在建立中，稍后自动展示详细过程…', 'Node session is starting…')}</div>
+          </div>
+        ) : loading && !detail ? (
+          <div className="space-y-3 py-6 opacity-70" aria-busy="true">
+            <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
+              <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent)' }} />
+              <span>{t(`正在读取「${node.hostName}」详细执行过程…`, `Loading process from ${node.hostName}…`)}</span>
+            </div>
+            <div className="h-7 w-[68%] animate-pulse rounded-[9px]" style={{ background: 'var(--bg-subtle)' }} />
+            <div className="h-10 w-full animate-pulse rounded-[9px]" style={{ background: 'var(--bg-subtle)' }} />
+            <div className="h-16 w-[88%] animate-pulse rounded-[9px]" style={{ background: 'var(--bg-subtle)' }} />
+          </div>
+        ) : loadError && !detail ? (
+          <div
+            className="rounded-[10px] border p-3.5 text-[12.5px]"
+            style={{ background: 'var(--danger-tint)', borderColor: 'var(--danger-border)', color: 'var(--danger)' }}
+          >
+            <div className="flex items-center gap-1.5 font-medium">
+              <AlertCircle size={14} />
+              <span>{t('暂时无法读取该节点详情', 'Unable to load node detail')}</span>
+            </div>
+            <div className="mt-1 text-[12px] opacity-90">{loadError}</div>
+            <button
+              type="button"
+              onClick={() => setRefreshNonce((n) => n + 1)}
+              className="mt-2 inline-flex h-7 items-center gap-1 rounded-[7px] border px-2.5 text-[11.5px] font-medium"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
+            >
+              <RefreshCw size={11.5} />
+              <span>{t('重试', 'Retry')}</span>
+            </button>
+          </div>
+        ) : blocks.length === 0 ? (
+          <div className="py-10 text-center text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
+            {effectiveRunning
+              ? t('Agent 正在思考并准备执行第一步…', 'Agent is thinking and preparing the first step…')
+              : t('该节点暂无消息记录，可在下方直接追问。', 'No entries yet. Send a follow-up below.')}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {blocks.map((block) => {
+              if (block.kind === 'steps') {
+                return (
+                  <InspectorStepsBlock
+                    key={block.id}
+                    entries={block.entries}
+                    turnFinished={block.turnFinished}
+                    hostCtx={hostCtx}
+                    onSelectChildNode={onSelectChildNode}
+                    onJumpCollabTarget={onJumpCollabTarget}
+                    onOpenHostSession={onOpenFullSession}
+                  />
+                )
+              }
+
+              const entry = block.entry
+              if (entry.kind === 'user') {
+                return (
+                  <div key={entry.id} className="flex justify-end">
+                    <div
+                      className="max-w-[88%] rounded-[13px] rounded-br-[4px] border px-3 py-2 text-[12.5px] leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere]"
+                      style={{
+                        background: 'var(--message-user-bg)',
+                        borderColor: 'var(--message-user-border)',
+                        color: 'var(--message-user-fg)',
+                      }}
+                    >
+                      {entry.text}
+                    </div>
+                  </div>
+                )
+              }
+
+              if (entry.kind === 'assistant') {
+                return (
+                  <div key={entry.id} data-select-text className="text-[13px] leading-[1.65]" style={{ color: 'var(--thread-ink)' }}>
+                    <HsocialMarkdownProse
+                      text={entry.text}
+                      streaming={Boolean(entry.streaming)}
+                      onCopy={handleCopyCode}
+                      onPreviewFile={onPreviewFile}
+                      onRunCommand={isRemote ? undefined : onRunCommand}
+                    />
+                  </div>
+                )
+              }
+
+              if (entry.kind === 'error') {
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-[9px] border px-3 py-2 text-[12px]"
+                    style={{ background: 'var(--danger-tint)', borderColor: 'var(--danger-border)', color: 'var(--danger)' }}
+                  >
+                    {entry.text}
+                  </div>
+                )
+              }
+
+              if (entry.kind === 'permission') {
+                const pending = entry.status === 'pending'
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-[10px] border p-3 text-[12px]"
+                    style={{
+                      background: 'var(--bg-card)',
+                      borderColor: pending ? 'var(--fox-border)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold" style={{ color: pending ? 'var(--fox-ink)' : 'var(--text-secondary)' }}>
+                      <ShieldAlert size={13.5} />
+                      <span>{pending ? t('等待权限确认', 'Permission required') : t('权限请求已处理', 'Permission resolved')}</span>
+                    </div>
+                    {entry.command && (
+                      <code className="font-mono-code mt-1.5 block rounded-[6px] px-2 py-1 text-[11px] break-all" style={{ background: 'var(--bg-code-block)', color: 'var(--text-secondary)' }}>
+                        {entry.command}
+                      </code>
+                    )}
+                    {pending && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handlePermission(entry.id, 'allow_once')}
+                          className="hs-btn-primary h-7 px-2.5 text-[11.5px]"
+                        >
+                          {t('允许一次', 'Allow once')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePermission(entry.id, 'allow_always')}
+                          className="hs-btn-surface h-7 px-2.5 text-[11.5px]"
+                        >
+                          {t('始终允许', 'Allow always')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePermission(entry.id, 'reject')}
+                          className="hs-btn-ghost h-7 px-2.5 text-[11.5px]"
+                        >
+                          {t('拒绝', 'Reject')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              }
+
+              if (entry.kind === 'question') {
+                return (
+                  <AgentQuestionCard
+                    key={entry.id}
+                    entry={entry}
+                    disabled={!node.canFollowUp}
+                    onSubmit={handleAnswerQuestion}
+                  />
+                )
+              }
+
+              return null
+            })}
+
+            {effectiveRunning && (
+              <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
+                <ThinkingBars />
+                <span>{t(`${node.agentLabel} 正在执行…`, `${node.agentLabel} is working…`)}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Direct Follow-Up Composer (no device switching required!) */}
+      <div
+        data-select-none
+        className="shrink-0 border-t px-3.5 py-2.5"
+        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card)' }}
+      >
+        {sendError && (
+          <div className="mb-2 flex items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[11.5px]" style={{ background: 'var(--danger-tint)', color: 'var(--danger)' }}>
+            <AlertCircle size={12.5} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{sendError}</span>
+          </div>
+        )}
+
+        {node.canFollowUp ? (
+          <div
+            className="flex items-end gap-2 rounded-[11px] border px-3 py-2 transition focus-within:border-[var(--border-strong)]"
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-default)' }}
+          >
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={followUpText}
+              onChange={(e) => {
+                setFollowUpText(e.target.value)
+                const el = e.currentTarget
+                el.style.height = 'auto'
+                el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void handleSendFollowUp()
+                }
+              }}
+              placeholder={t(
+                `直接向「${node.hostName} · ${node.agentLabel}」追问…`,
+                `Follow up directly with ${node.hostName} · ${node.agentLabel}…`,
+              )}
+              aria-label={t('向当前节点追问', 'Follow up with selected node')}
+              className="max-h-[120px] min-h-[22px] min-w-0 flex-1 resize-none bg-transparent text-[12.5px] leading-[1.5] outline-none placeholder:text-[var(--text-placeholder)]"
+              style={{ color: 'var(--text-primary)' }}
+            />
+
+            {effectiveRunning && (
+              <button
+                type="button"
+                onClick={handleCancelNode}
+                title={t('停止当前节点执行', 'Stop node execution')}
+                aria-label={t('停止当前节点执行', 'Stop node execution')}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] transition hover:brightness-95"
+                style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+              >
+                <Square size={11} fill="currentColor" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={sending || !followUpText.trim()}
+              onClick={() => void handleSendFollowUp()}
+              title={t('发送追问 (Enter)', 'Send follow-up (Enter)')}
+              aria-label={t('发送追问', 'Send follow-up')}
+              className="hs-btn-primary flex h-7 shrink-0 items-center gap-1 px-2.5 text-[11.5px] disabled:opacity-40"
+            >
+              {sending ? <Loader2 size={12} className="animate-spin" /> : <Send size={11.5} />}
+              <span>{t('追问', 'Send')}</span>
+            </button>
+          </div>
+        ) : (
+          <div
+            className="rounded-[9px] px-3 py-2 text-[11.5px]"
+            style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+          >
+            {node.readOnlyReason || t('当前节点暂不可直接追问', 'Follow-up unavailable for this node')}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+})

@@ -1,0 +1,274 @@
+[
+  {
+    "version": "0.8.0",
+    "date": "2026-12-29",
+    "title": "多智能体工作流拓扑与底部派发台 · MCP 控制中心 v2 · 协作与工具流 UI 重设计 · 跨设备文件收件箱",
+    "enTitle": "Split Workflow Topology & Delegation Composer · MCP Control Center v2 · Collab & Tool Stream Redesign · File Transfer Inbox",
+    "summary": "推出分屏多智能体工作流拓扑画布与底部子智能体派发台，将 MCP 管理拆分为独立模块化的 MCP 控制中心 v2，以极简中性细线风格重设计协作父子树、运行时图标与 Markdown 表格，升级跨设备文件传输收件箱，并用 O_NOFOLLOW 加固原子写盘。",
+    "enSummary": "Introduces a split multi-device workflow topology canvas with bottom sub-agent delegation composer, decouples MCP management into a modular MCP Control Center v2, redesigns collaboration trees, runtime badges, and Markdown tables in a restrained monochrome hairline style, upgrades cross-device file transfer inboxes, and hardens atomic file writes with O_NOFOLLOW.",
+    "items": [
+      "多智能体工作流拓扑分屏与底部派发台：新增跨设备/多代理 DAG 拓扑画布、节点详情面板、平滑折叠组件与底部子智能体协作派发台，顶部协作栏保持纯聚合只读视图，并移除工作流卡片装饰竖条与彩底铺色",
+      "MCP 控制中心 v2 独立化重构：从插件市场解耦为独立 McpCenterView，配套桥接层服务发现、注册表、策略存储、运行规划、文件监听、健康探测、配置迁移与远端 RPC 能力",
+      "协作与工具流 UI 全面重设计：桥接层新增跨设备协作协议投影，合并同目标生命周期事件并在对话流与侧栏呈现 Parent -> Child 父子树与连接线；新增语义化运行时品牌图标、运行态轨道加载动效以及 Markdown 表格排版升级（共享 1 秒时钟、<br> 换行与中文列宽保护）",
+      "跨设备文件传输收件箱与原子写盘加固：移动端握手新增待处理收件箱摘要，桌面端顶栏与传输面板展示待接收提醒并补齐打开阶段授权竞态防护；核心 writeFileAtomic 补充 O_NOFOLLOW 拒绝符号链接写入",
+      "插件市场图标与双端开源仓库联动：支持在市场卡片渲染远程插件与 Workspace-App 图标，双语 README 同步链接开源 iOS（hsocial-mobile）与 Android（hsocial-android）伴侣端仓库"
+    ],
+    "enItems": [
+      "Split workflow topology pane & sub-agent delegation composer: interactive multi-device / multi-agent DAG canvas (WorkflowCollabPane / WorkflowGraphCanvas / WorkflowNodeInspector) with flow-state visuals, smooth collapse, and a bottom delegation composer keeping the top collaboration bar read-only",
+      "MCP Control Center v2: decoupled from Marketplace into a dedicated McpCenterView backed by modular bridge discovery, registry, policy store, runtime planner, live file watcher, health probing, config migration, and remote RPC support",
+      "Collaboration & tool stream UI redesign: added cross-device collaboration protocol projection that merges same-target lifecycle events into explicit Parent -> Child trees and L-branch connectors, semantic runtime brand icons with GPU-composited orbital loading, and Markdown table upgrades (shared 1s clock, <br> breaks, CJK column protection)",
+      "Cross-device file transfer inbox & O_NOFOLLOW write hardening: added incoming inbox summaries in mobile welcome handshakes, pending inbox indicators in TopBar/TransferModal/TransferPanel with opening-stage grant guards, and hardened writeFileAtomic with O_NOFOLLOW",
+      "Marketplace remote icons & companion links: renders remote plugin and workspace-app icons in Marketplace cards, removes decorative left stripes and tinted washes from workflow cards, and links the open-source iOS (hsocial-mobile) and Android (hsocial-android) repos"
+    ]
+  },
+  {
+    "version": "0.7.8",
+    "date": "2026-12-28",
+    "title": "官方免费零知识中继与实时延迟 · AI Tab 续写提示 · Workspace-App 移动端桥接 · MCP 工具注解与双语零 JS 官网",
+    "enTitle": "Official Free Zero-Knowledge Relays & Live RTT · AI Tab Suggestions · Workspace-App Mobile Bridge · MCP Annotations & Zero-JS SSR",
+    "summary": "上线官方免费零知识中继体系（Ed25519 短期票据鉴权、带宽配额与远程桌面策略保护），修复中继延迟改用 WebSocket 实测 RTT 并全面隐藏官方中继域名；新增输入框 AI Tab 续写建议、confirmToken 审批加固与 Workspace-App 移动端桥接，并补齐 26 个核心 MCP 工具注解与官网中英双语零 JS SSR。",
+    "enSummary": "Introduces hardened official free zero-knowledge managed relays (Ed25519 HSRT1 tickets, per-host quotas, remote-desktop guard) with accurate live WebSocket RTT probing and full official relay domain privacy; adds AI Tab prompt suggestions, confirmToken approval hardening, Workspace-App mobile bridge RPCs, all 4 MCP boolean tool annotations across 26 core tools, and dual-language Zero-JS SSR on hsocial.app.",
+    "items": [
+      "官方免费零知识中继体系与策略保护：支持 Ed25519 HSRT1 短期票据鉴权、单机带宽与设备连接数配额，以及官方免费通道远程桌面策略拦截（局域网直连与自建私有中继无限制）",
+      "中继实时测速与域名脱敏：桌面端与移动端统一改用已连接 WebSocket 心跳 RTT（未连接节点预热后测 /v1/ping），消除冷 HTTPS 握手导致的延迟虚高，并全面隐藏官方免费中继域名/地址",
+      "AI Tab 智能续写建议与 confirmToken 审批加固：对话输入框新增上下文感知的 AI Tab 灰字续写与快捷键采纳，跨端高风险审批链路引入作用域 confirmToken 校验",
+      "Workspace-App 移动端桥接：打通桌面端沙箱工作区插件到 iOS / Android 客户端的 RPC 与静态资源代理，移动端可直接原生承载工作区应用插件",
+      "26 个开源核心 MCP 工具补齐全部 4 项标准布尔注解（readOnlyHint / destructiveHint / idempotentHint / openWorldHint），官网升级中英双语零 JS SSR 与 SEO 结构化数据修复"
+    ],
+    "enItems": [
+      "Official free zero-knowledge managed relays & policy guard: Ed25519 HSRT1 short-lived tickets, per-host bandwidth/device quotas, and remote-desktop policy guard on free relays while keeping LAN direct and private relays unrestricted",
+      "Accurate live relay latency & official domain privacy: switched connected relay probes to live WebSocket ping/pong RTT (with warmed /v1/ping fallback) and removed official free relay URLs/domains from desktop & mobile UI, settings, diagnostics, and pairing defaults",
+      "AI Tab ghost prompt suggestions & confirmToken approval hardening: context-aware inline prompt completions in HsocialComposer plus scoped confirmToken verification on approval flows",
+      "Workspace-App mobile bridge: extended WorkspaceAppManager and WorkspaceAppServer with mobile RPC/asset proxying so workspace-app plugins run natively in paired iOS and Android clients",
+      "Added all 4 standard boolean MCP annotations across all 26 core MCP tools with contract tests, and shipped dual-language Zero-JS SSR (/ and /en/*) with JSON-LD & hreflang fixes on hsocial.app"
+    ]
+  },
+  {
+    "version": "0.7.7",
+    "date": "2026-12-27",
+    "title": "Workspace-App 插件宿主 v1 · 29 款引擎目录 · 会话工作区标签与断点续传 · Chrome MCP 根目录协商修复",
+    "enTitle": "Workspace-App Plugin Host v1 · 29-Agent Directory · Session Tabs & Resumable Transport · Chrome MCP Roots Fix",
+    "summary": "推出 Workspace-App 沙箱插件宿主 v1 与侧栏工作区插槽，将内置 ACP 引擎目录扩展至 29 款并升级会话多标签、子代理状态条与事件流断点续传，彻底修复新版 chrome-devtools-mcp 无法访问当前项目工作区的根源 Bug，并接入 macOS Developer ID 公证、Homebrew Cask 与微软商店 MSIX 打包管线。",
+    "enSummary": "Introduces Workspace-App Plugin Host v1 with sandboxed sidebar slots, expands the ACP agent directory to 29 engines with session workspace tabs, live subagent bars, and resumable event transport, fixes chrome-devtools-mcp workspace roots access across all agents, and adds Apple Notarization, Homebrew Cask, and Microsoft Store MSIX packaging.",
+    "items": [
+      "全新 Workspace-App 插件宿主 v1（PluginAppHost / WorkspaceAppManager）：支持侧栏插件插槽、独立回环沙箱服务、Manifest v1 Schema、市场一键安装以及中英双语插件开发文档",
+      "29 款 AI 引擎目录与会话工作区体验升级：补齐 29 款 ACP 引擎与品牌标识，新增会话工作区多标签（SessionWorkspaceTabBar / SessionArtifactPane）、子代理实时状态条、转向队列（steer queue）与可恢复事件缓冲传输",
+      "根源修复 hsocial-chrome 无法访问项目工作区文件（Access denied / workspace roots）：在 McpHub 与新增的本地 chrome-stdio 适配器统一实现标准 MCP roots/list 协商，全面覆盖 Antigravity / Codex / Claude Code 且严格最小权限隔离（拒绝根目录、主目录、~/.hsocial 凭证与符号链接）",
+      "分发与签名体系升级：支持 macOS Developer ID 深度签名与 Apple 公证（Gatekeeper 零拦截）、官方 Homebrew Cask（brew install --cask honestTai/tap/hsocial）以及 Windows Microsoft Store MSIX（runFullTrust）打包流水线",
+      "修复 Intel macOS（x86_64）WorkspaceControl.swift 表达式编译超时，官网全 9 页升级严格单语隔离与移动端抽屉导航"
+    ],
+    "enItems": [
+      "Workspace-App Plugin Host v1 (PluginAppHost / WorkspaceAppManager): sandboxed sidebar app slots, isolated loopback serving, manifest v1 JSON schema, Marketplace integration, and bilingual developer docs",
+      "29-Agent ACP directory & session workspace upgrades: expanded harness directory with vector brand marks, multi-tab session & artifact panes, live subagent status bar, steer queue, and resumable session event buffering",
+      "Root-cause fix for hsocial-chrome workspace roots access (chrome-devtools-mcp@1.17+): implemented standard MCP roots/list negotiation across McpHub and a new chrome-stdio adapter for Antigravity, Codex, and Claude Code under strict least-privilege path/symlink checks",
+      "Signed & notarized macOS distribution (Developer ID + Apple Notarization), official Homebrew Cask (brew install --cask honestTai/tap/hsocial), and Windows Microsoft Store MSIX (runFullTrust) packaging pipeline",
+      "Fixed Intel macOS (x86_64) Swift type-check timeout in WorkspaceControl.swift and shipped strict single-language isolation & mobile navigation across all 9 pages on hsocial.app"
+    ]
+  },
+  {
+    "version": "0.7.6",
+    "date": "2026-12-27",
+    "title": "定时会话独立隔离 · 本机视频流式预览 · 长对话与 Bridge 性能优化 · 启动崩溃修复",
+    "enTitle": "Isolated Scheduled Sessions · Local Range Media Streaming · UI & Bridge Performance Overhaul · Startup Fix",
+    "summary": "将定时任务会话从常规对话中独立分组管理，新增本机回环 HTTP Byte-Range 音视频流式预览，对桌面端长对话渲染与 Bridge/RPC 架构进行深度模块化与性能优化，并修复了桌面启动 React #310 报错及原生窗口生命周期边界问题。",
+    "enSummary": "Isolates scheduled-job runs into a dedicated sidebar tab grouped by job, introduces loopback HTTP Byte-Range streaming for instant local video/audio previews, overhauls desktop UI rendering and Bridge/RPC modularity for faster long-session performance, and fixes the React #310 startup crash (#14).",
+    "items": [
+      "定时任务会话独立隔离：侧边栏新增独立「定时」标签页并按任务分组，支持定向清理/归档、顶栏快捷跳转胶囊，新建会话页与移动端视图自动隔离，会话索引升级至 v3 元数据持久化",
+      "本机回环 HTTP Byte-Range 音视频流式预览（MediaStreamServer）：MP4 / MOV / WebM / 音频大文件支持 206 分段秒开与流畅拖拽，彻底规避 WKWebView blob 播放失败与高内存占用，并带令牌鉴权与文件变更自动失效",
+      "桌面端长对话性能与 Bridge/RPC 模块化重构：引入对话窗口化渲染、Markdown AST 缓存、单飞刷新、LRU 会话详情缓存、批量文件探测与共享 BridgeEventHub，并将 Bridge 会话仓库、摘要调度、RPC 注册与出站帧队列拆分解耦",
+      "修复桌面端启动 React #310 报错（#14）：将 App.tsx 中的 Hook 统一前移至启动早退分支之前，并新增覆盖全量 desktop/src 的 TypeScript AST Rules of Hooks 静态回归测试",
+      "原生窗口生命周期加固：macOS 关闭主窗自动隐藏并支持 Dock 重新唤起（不误激活灵动岛辅助窗），补充主窗防御性重建以及 Windows/Linux 辅助窗口下的干净退出",
+      "修复 Windows 附件传输与媒体预览在 8.3 短路径下的规范化不一致问题（FileTransfers 改用 realpathSync.native 对齐原生路径解析）"
+    ],
+    "enItems": [
+      "Scheduled task session isolation: dedicated Scheduled sidebar tab grouped by job with scoped tidy/archive, TopBar quick-jump pill, NewSessionView & MobileView isolation, and session index v3 metadata persistence",
+      "Authenticated loopback HTTP/1.1 Byte-Range streaming server (MediaStreamServer) for local MP4/MOV/WebM/audio previews: instant playback, smooth seeking, low RAM usage, and TOCTOU invalidation without WKWebView blob failures",
+      "Desktop UI & Bridge/RPC performance overhaul: thread windowing, cached Markdown AST parser, single-flight refreshers, LRU detail cache, batched file probes, shared BridgeEventHub, and modular Bridge session repository, digest scheduler, RPC registry, and outbound frame queue",
+      "Fixed React error #310 crash on desktop startup (#14) by moving App.tsx hooks before early boot returns, backed by a static TypeScript AST Rules of Hooks regression test across desktop/src",
+      "Hardened native window lifecycle across macOS, Windows, and Linux: unified close-to-hide and Dock reopen without focusing the Dynamic Island HUD, defensive main-window recreation, and clean shutdown when auxiliary windows are open",
+      "Fixed Windows attachment transfer and media preview failures under 8.3 short paths by using realpathSync.native in FileTransfers to match fs/promises.realpath"
+    ]
+  },
+  {
+    "version": "0.7.5",
+    "date": "2026-12-26",
+    "title": "统一跨设备定时任务 · hsocial:// 一键导入供应商 · 实时内存监控 · 全屏预览",
+    "enTitle": "Unified Cross-Device Scheduler · hsocial:// Provider Deep-Link · Live Memory Monitor · Full-Screen Previews",
+    "summary": "新增本机与 7×24 Linux 节点统一「定时任务」调度引擎、安全脱敏的 hsocial:// 一键导入供应商、顶栏实时内存与进程监控弹窗、Artifact 全屏与聊天内联图片预览，以及与官网同步的双语应用内更新日志。",
+    "enSummary": "Introduces a unified cross-device Scheduler across desktop and 24/7 Linux nodes, secret-free hsocial:// provider deep-link import, live system memory & process telemetry, full-screen Artifact & inline chat image previews, and a bilingual in-app changelog synced with hsocial.app.",
+    "items": [
+      "全新「定时任务」调度引擎（桌面端 + 7×24 Linux 节点）：支持 Cron、间隔（可配活跃时段窗口）与单次定时，覆盖 AI 会话、个人助理与零 Token Shell 巡检（支持异常时自动升级给 AI），联动灵动岛并支持对话内让智能体直接创建",
+      "支持 hsocial://（兼容 ccswitch://）一键导入模型供应商：三端注册协议并接入单实例接管，原始链接仅经 Rust→Bridge 私有管道脱敏预览，绝不广播到 WebView，支持测速选模型并推送到本机或远端已配对设备",
+      "顶部栏新增「内存与性能」实时监控胶囊与弹窗：跨 macOS / Windows / Linux 展示物理内存分布、Swap、实时趋势与 hsocial 自身进程拆解（Tauri、Bridge V8 堆、AI 智能体、终端、浏览器与 MCP），支持一键复制 Markdown 排查快照",
+      "会话体验升级：Artifact 卡片支持实时进度与点击全屏查看（按 Esc 返回对话）；图片附件与回复中引用的本地图片直接内联展示，大图自动缩略图",
+      "内置浏览器与外链路由修复：macOS 原生 AppKit 与 Windows ShellExecuteW 精准把点击外链交回日常主浏览器（不再误开进自动化/无头 Chrome）；自动清理孤儿无头浏览器进程并完善无桌面 Linux 自动无头与 XDG_CONFIG_HOME 兼容",
+      "软件更新面板与官网共用双语更新日志源，中文界面展示中文、英文界面展示英文；优化崩溃反馈弹窗输入流畅度与长中文 GitHub Issue 链接安全截断"
+    ],
+    "enItems": [
+      "Unified cross-device Scheduler across macOS, Windows, and 24/7 headless Linux nodes supporting Cron, interval (with active windows), and one-shot triggers for AI sessions, personal assistants, and zero-token shell checks (with conditional AI escalation) plus Dynamic Island integration and agent-driven creation",
+      "Secret-free hsocial:// (and ccswitch://) provider deep-link import with OS scheme registration and single-instance takeover: raw links stay on private Rust→Bridge IPC and render redacted in ProviderDeepLinkModal for local or paired remote hosts",
+      "Live System Memory & Performance popover in the top bar and Settings across macOS, Windows, and Linux showing RAM breakdown, swap, live trends, and hsocial process footprint (Tauri, Bridge V8 heap, agents, terminals, browser, MCP) with one-click Markdown snapshot export",
+      "Full-screen Artifact viewer with live generation cards (Esc to return to chat) and inline rendering for attached & reply-referenced local images with streaming thumbnails",
+      "Native macOS AppKit and Windows ShellExecuteW external-link handoff avoids hijacking or opening links in running automation/headless Chrome windows; improved workspace browser mode picker, Linux headless/XDG_CONFIG_HOME handling, and orphan browser cleanup",
+      "In-app Updater & Changelog now shares curated bilingual release notes with hsocial.app and follows the active UI language (ZH/EN), alongside faster cached crash previews and safe Unicode truncation for GitHub Issue links"
+    ]
+  },
+  {
+    "version": "0.7.4",
+    "date": "2026-12-25",
+    "title": "市场插件自动更新 · 对话外链直达 · macOS 灵动岛视觉精修",
+    "enTitle": "Automatic Marketplace Plugin Updates · Clickable External Links · macOS Dynamic Island Polish",
+    "summary": "官方市场插件现已支持后台静默检测、自动更新与失败自动回滚，并修复了 macOS 灵动岛浮窗白边问题与会话内链接可点击体验。",
+    "enSummary": "Official marketplace plugins now auto-update in the background with safe rollback, alongside clickable inline links and a borderless macOS Dynamic Island fix.",
+    "items": [
+      "MarketplaceManager 自动检测官方市场插件新版本与同版本 SHA-256 热修，启动及每 6 小时静默更新已启用插件，失败自动回滚并保留旧版本（支持关闭开关与市场页一键「全部更新」）",
+      "会话气泡、助理消息与移动端 Markdown 支持自动识别 HTTP(S) 裸链、www. 链接与代码包裹链接，点击安全在系统浏览器中打开",
+      "彻底修复 macOS 灵动岛 HUD 浮窗白边与圆角溢色：从首帧清空背景、对齐整数像素尺寸并在 Rust 原生窗体锁定纯透明无边框样式",
+      "修复 MarketplaceManager 异步落盘竞态，重启后稳定保留自定义市场源与插件自动更新偏好"
+    ],
+    "enItems": [
+      "Background auto-updates for official marketplace plugins on startup and every 6 hours (with SHA-256 hotfix detection, automatic rollback on failure, opt-out switch, and one-click Update All)",
+      "Clickable external links in inline Markdown across Desktop, Assistants, and Mobile for bare HTTP(S), autolinks, www., and standalone code-wrapped URLs",
+      "Eliminated macOS Dynamic Island HUD white border & corner bleed from frame 0 with transparent native WebView and integer-point geometry",
+      "Fixed async persistence race in MarketplaceManager so custom registry URLs and auto-update preferences reliably survive restarts"
+    ]
+  },
+  {
+    "version": "0.7.3",
+    "date": "2026-12-25",
+    "title": "一键安装更新 Antigravity CLI · 官方账号状态识别 · Windows 路径加固",
+    "enTitle": "One-Click Antigravity CLI Install · Signed-In Account Display · Windows Path Hardening",
+    "summary": "支持在应用内一键安装与更新 Google Antigravity CLI（严格校验 SHA-512），清晰展示官方已登录账号名并修复 Windows GUI PATH 发现问题。",
+    "enSummary": "Install and update Google Antigravity CLI directly inside hsocial with SHA-512 verification, clear signed-in account labels, and hardened Windows binary discovery.",
+    "items": [
+      "AgentManager 支持从官方清单一键安装/更新 Google Antigravity CLI（严格限制 storage.googleapis.com、SHA-512 校验与原子替换，不干扰系统自带 agy）",
+      "官方账号区清晰显示 Antigravity、Claude Code、Codex 的本地非敏账号标识与「切换账号」入口",
+      "修复 Windows 打包端在最小 GUI PATH 下检测 agy.exe 失败的问题，更新托管二进制前自动释放空闲进程"
+    ],
+    "enItems": [
+      "One-click install and update for Google Antigravity CLI directly from official manifests with storage.googleapis.com allowlisting and SHA-512 verification",
+      "Displays local non-secret account labels and Switch Account actions for Antigravity, Claude Code, and Codex",
+      "Fixed Windows agy.exe discovery under minimal GUI PATH and safe idle-process shutdown before replacing managed binaries"
+    ]
+  },
+  {
+    "version": "0.7.2",
+    "date": "2026-12-25",
+    "title": "内置独立 Node.js · 应用内崩溃诊断 · 用量会话账本 · 供应商升级",
+    "enTitle": "Bundled Node.js · In-App Crash Diagnostics · Usage Session Ledger · Provider Upgrades",
+    "summary": "桌面端开箱内置独立 Node.js + npm/npx（同时优先尊重外部已安装的 Node.js），新增本地脱敏崩溃诊断与一键 GitHub Issue 反馈、全新用量分析与分页会话账本、供应商行内额度条与 Codex 快速模式。",
+    "enSummary": "Bundles standalone Node.js + npm/npx (preserving externally installed Node precedence), adds redacted in-app crash diagnostics & GitHub Issue feedback, redesigned Usage Analytics with session ledger, inline provider quota bars, and Codex Fast Mode.",
+    "items": [
+      "macOS / Windows 安装包内置独立 Node.js v24 + npm/npx，新机开箱免装 Node；外部 nvm / fnm / Volta / Homebrew 等已有 Node 环境保持优先",
+      "新增应用内崩溃诊断与一键反馈（BugFeedbackModal）：统一捕获 UI、Bridge 与 Rust 原生崩溃日志（0600 权限 + O_NOFOLLOW + 256 KiB 轮转），严格本地脱敏后支持预览、导出 .md 或经确认提交 Issue",
+      "全新用量分析页与分页会话账本（usage.sessions）：支持搜索筛选、30 天与按小时消耗趋势、缓存读写 Token 构成及跨设备远端用量对等展示",
+      "模型供应商页升级：官方账号与当前路由汇总条、行内 OAuth 实时额度进度条、本地 CC Switch 只读预览与按需勾选导入",
+      "支持按会话开关 Codex 快速模式（serviceTier），修复 Finder 最小 PATH 下找不到 agy 与 gh CLI 的问题"
+    ],
+    "enItems": [
+      "macOS & Windows installers bundle standalone Node.js v24 + npm/npx while keeping externally installed nvm/fnm/Volta/Homebrew Node preferred",
+      "In-app crash diagnostics capturing UI, Bridge, and Rust native panics locally (0600, symlink-safe) with strict local secret/path redaction and one-click GitHub Issue feedback",
+      "Redesigned Usage Analytics & paginated Session Ledger with 30-day & hourly breakdowns, cache token composition, and remote device parity",
+      "Model Provider Switcher upgrades with unified official-account summary bar, inline OAuth quota bars, and selective read-only CC Switch import",
+      "Per-session Codex Fast Mode (serviceTier) toggle plus Finder/Dock minimal-PATH fixes for agy quota and gh CLI"
+    ]
+  },
+  {
+    "version": "0.7.1",
+    "date": "2026-12-24",
+    "title": "修复桌面端自动更新重启与安装清理",
+    "enTitle": "Fix Desktop Auto-Update Restart on macOS & Windows",
+    "summary": "修复自动更新点击「重启更新」后桌面主进程未退出的问题，并加固 Rust 主进程退出保护与 macOS 临时目录清理。",
+    "enSummary": "Fixes desktop host exit during auto-update restart on macOS and Windows with Rust host exit guards and staging cleanup.",
+    "items": [
+      "修复 bridge/server.mjs 在退出前丢弃最后一条 updater:status (restarting) 事件的问题",
+      "Rust 宿主在收到 restarting 事件或 updater.install 响应时立即锁定 closing 并退出",
+      "macOS 更新交换脚本在中断或超时后自动清理临时 .hsocial-update-* 暂存目录"
+    ],
+    "enItems": [
+      "Fixed emitEvent() dropping the final updater:status (restarting) event during desktop auto-update",
+      "Rust BridgeClient locks closing and exits on both restarting events and updater.install replies",
+      "macOS updater swapScript cleans up temporary .hsocial-update-* staging directories on abort or timeout"
+    ]
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-12-24",
+    "title": "Windows 原生硬件远程桌面 · 云端助理 · 全设备 Mesh · 双语安装包",
+    "enTitle": "Windows Native Remote Desktop · Cloud Assistants · Device Mesh · Bilingual Installers",
+    "summary": "新增 Windows 原生 Rust 4K/60fps 硬件远程桌面被控端、7×24 云端个人助理、一键 VPS 部署、Google 官方 Workspace MCP、全设备 Mesh 组网、手机投屏与实时硬件监控。",
+    "enSummary": "Adds native Rust Windows 4K/60fps Remote Desktop host, 24/7 server personal assistants, one-step VPS deploy, Google Workspace MCP, device mesh, iPhone screen mirroring, and live hardware telemetry.",
+    "items": [
+      "新增 Windows 原生 Rust 远程桌面被控端（DXGI + GPU NV12 + Media Foundation H.264，免装额外运行库），支持 Mac / Windows / iPhone 互控与 iPhone 投屏到电脑",
+      "新增 7×24 云端个人助理与一键部署 Linux 服务器（自动安装同版本节点、内置中继、HTTPS 与自动配对），支持 Google 官方 Workspace MCP 与定时任务",
+      "一次配对自动互相引荐连成全设备 Mesh，优先局域网/Tailscale 直连并在最多 4 个自建中继间自动故障切换；服务器永不可反控个人电脑",
+      "侧边栏实时展示每台设备的 CPU / 内存 / 磁盘占用；支持设置页官方登录、跨智能体共享记忆与同机共享 MCP 自动去重",
+      "全新设计双语 macOS Retina .dmg 与 Windows NSIS / WiX 品牌安装包"
+    ],
+    "enItems": [
+      "Native Rust Windows 4K/60fps Remote Desktop host (DXGI + GPU NV12 + Media Foundation H.264) plus iPhone-to-Desktop screen mirroring",
+      "24/7 server personal assistants and one-step VPS deployment (matching node, built-in relay, HTTPS, auto-pair) with Google official Workspace MCP support",
+      "Pair-once multi-device Mesh with LAN/Tailscale direct-first routing and failover across up to 4 self-hosted relays; servers never control your personal computers",
+      "Live CPU, memory, and disk telemetry in the sidebar; in-app official sign-in, cross-agent local memory, and machine-wide shared MCP servers",
+      "Redesigned bilingual Retina macOS .dmg and branded Windows NSIS / WiX installers"
+    ]
+  },
+  {
+    "version": "0.6.0",
+    "date": "2026-12-23",
+    "title": "AGPL-3.0 开源首发 · 4K 远程桌面 · 本地语音 · 插件市场",
+    "enTitle": "AGPL-3.0 Open-Source Release · 4K Remote Desktop · Local Voice · Plugin SDK",
+    "summary": "纯开源核心全面解耦，内置 4K/60fps 硬件远程桌面、本地隐私语音输入、后台静默电脑操控与 30+ 模型供应商一键切换。",
+    "enSummary": "Pure platform-agnostic open-source core with 4K/60fps hardware Remote Desktop, local Voice Input, silent macOS Computer Control, and 30+ Model Provider Switcher.",
+    "items": [
+      "开源核心与平台插件彻底解耦（~/.hsocial/plugins/ 热加载 + 26 工具 stdio MCP）",
+      "macOS 原生 ScreenCaptureKit + VideoToolbox 4K/60fps 硬件 H.264 远程桌面与 RTT 自适应码率",
+      "本地隐私语音输入（macOS AVAudioEngine + SFSpeechRecognizer，Win/Linux Web Speech 回落）",
+      "macOS 后台静默电脑操控（Accessibility + Vision，不抢鼠标焦点，硬编码拦截密码库与系统授权）",
+      "彻底移除云账号体系、卡密授权与托管中继，全面转向局域网 / Tailscale 直连与自建零知识中继"
+    ],
+    "enItems": [
+      "Decoupled pure open-source core with hot-loadable plugins (~/.hsocial/plugins/) & 26-tool stdio MCP",
+      "Native macOS 4K/60fps hardware H.264 Remote Desktop (ScreenCaptureKit + VideoToolbox) with adaptive RTT rate control",
+      "Privacy-first local Voice Input (AVAudioEngine + SFSpeechRecognizer; Web Speech fallback on Windows & Linux)",
+      "Silent macOS background Computer Control (Accessibility + Vision) with hardcoded vault blocklist",
+      "Zero cloud accounts, zero license keys, zero hosted relays — LAN/Tailscale first + optional self-hosted relay"
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-12-21",
+    "title": "多设备互联、Linux 无头节点与跨机协作",
+    "enTitle": "Multi-Device Mesh, Headless Linux Node & Cross-Host Delegation",
+    "summary": "上线 Noise IK 端到端加密设备互联、7×24 Linux 无头执行节点、常驻个人助理与跨设备加密文件互传。",
+    "enSummary": "Noise IK end-to-end encrypted device pairing, 24/7 headless Linux execution node, persistent assistants, and chunked file transfer.",
+    "items": [
+      "多电脑、Linux 服务器与 iPhone 采用 Noise IK / IKpsk1 端到端加密配对",
+      "新增 deploy/linux-node Docker Compose 与 systemd 无头守护进程",
+      "新增内置项目终端、内置浏览器与 64 MiB 分块加密文件互传"
+    ],
+    "enItems": [
+      "Noise IK / IKpsk1 end-to-end encrypted pairing across desktops, Linux servers, and mobile",
+      "Headless Linux execution node via Docker Compose and systemd",
+      "Integrated project PTY terminal, embedded browser, and 64 MiB chunked SHA-256 file transfers"
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-16",
+    "title": "Artifact 实时预览与 Chrome CDP 采集",
+    "enTitle": "Live Artifact Preview & Chrome CDP Capture",
+    "summary": "对话旁实时预览 HTML、Word、Excel、PDF 与 PPTX 产物，支持 Chrome 144+ autoConnect 隔离采集。",
+    "enSummary": "Side-by-side preview for HTML, DOCX, XLSX, PDF, and PPTX Artifacts plus isolated Chrome CDP capture.",
+    "items": [
+      "右侧栏原生预览 HTML 看板、Word、Excel、PDF、PPTX 与 Markdown",
+      "支持 Chrome 144+ autoConnect 后台隔离采集与会话防互踢标记",
+      "新增跨 Agent 会话上下文无缝接力与 Ed25519 签名更新验证"
+    ],
+    "enItems": [
+      "Side-by-side live preview for HTML dashboards, DOCX, XLSX, PDF, PPTX, and Markdown",
+      "Chrome 144+ autoConnect isolated capture with session isolation tags",
+      "Cross-agent session handoff and Ed25519 signed update verification"
+    ]
+  }
+]

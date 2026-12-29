@@ -1,0 +1,53 @@
+references/
+node_modules/
+# 开发时可能用 symlink 把 node_modules 链到主检出（symlink 不匹配上面的目录规则）
+node_modules
+dist/
+coverage/
+*.tgz
+.golden/
+.e2e/
+.build/
+__pycache__/
+*.pyc
+.DS_Store
+
+# 编辑器 / IDE 的本地配置
+.idea/
+.vscode/
+
+# 本机 Agent 配置与本地技能目录（业务技能随对应插件包分发，不进开源底座仓库）
+.claude/
+.agents/
+
+# 内部文档（真机验证记录、路线图），只在本地
+docs/trouble.md
+docs/roadmap.md
+docs/ops-migration.md
+
+# 本机交付物、安装包与浏览器截图
+/exports/
+/release-v*/
+.playwright-mcp/
+
+# docker compose 的下载目录
+downloads/
+
+# gen:assets 下载的字体
+.cache/
+
+# vitest 的缓存
+.vitest/
+
+# 桌面端与 Linux 无头节点打包生成的自包含运行时目录
+desktop/src-tauri/runtime/
+desktop/dist-linux/
+dist-plugins/
+
+# 官方构建内置的 Google 登录客户端，由发布者放入，不进仓库
+desktop/google-client.json
+
+# 官网构建产物与本地签名发布清单
+website/dist/
+website/.frames/
+release-manifest*.json

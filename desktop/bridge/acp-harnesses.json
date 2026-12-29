@@ -1,0 +1,95 @@
+[
+  {
+    "id": "dsh", "name": "dsh Harness", "vendor": "DeepSeek", "badge": "DS", "accent": "#0F766E",
+    "binaryNames": ["dsh"], "acpArgs": ["acp"], "homepage": "https://github.com/deepseek-ai/deepseek-harness"
+  },
+  {
+    "id": "copilot", "name": "GitHub Copilot CLI", "vendor": "GitHub", "badge": "GH", "accent": "#7354c9",
+    "binaryNames": ["copilot"], "acpArgs": ["--acp"], "npmPackage": "@github/copilot",
+    "homepage": "https://github.com/github/copilot-cli"
+  },
+  {
+    "id": "cursor", "name": "Cursor Agent", "vendor": "Cursor", "badge": "CU", "accent": "#536477",
+    "binaryNames": ["cursor-agent"], "acpArgs": ["acp"], "homepage": "https://cursor.com/docs/cli/acp"
+  },
+  {
+    "id": "pi", "name": "Pi", "vendor": "Earendil · pi-acp", "badge": "π", "accent": "#bb5735",
+    "binaryNames": ["pi-acp"], "acpArgs": [], "requiresBinary": "pi", "fullOnly": true, "noSessionMcp": true,
+    "env": { "PI_SKIP_VERSION_CHECK": "1" }, "homepage": "https://github.com/svkozak/pi-acp"
+  },
+  {
+    "id": "cline", "name": "Cline", "vendor": "Cline", "badge": "CL", "accent": "#257a8e",
+    "binaryNames": ["cline"], "acpArgs": ["--acp"], "npmPackage": "cline", "homepage": "https://cline.bot/cli"
+  },
+  {
+    "id": "kilo", "name": "Kilo Code", "vendor": "Kilo", "badge": "KL", "accent": "#977411",
+    "binaryNames": ["kilo", "kilocode"], "acpArgs": ["acp"], "npmPackage": "@kilocode/cli", "homepage": "https://kilo.ai/"
+  },
+  {
+    "id": "kiro", "name": "Kiro CLI", "vendor": "AWS", "badge": "KR", "accent": "#8653cc",
+    "binaryNames": ["kiro-cli"], "acpArgs": ["acp"], "homepage": "https://kiro.dev/docs/cli/acp/"
+  },
+  {
+    "id": "goose", "name": "Goose", "vendor": "Block", "badge": "GO", "accent": "#287080",
+    "binaryNames": ["goose"], "acpArgs": ["acp"], "homepage": "https://github.com/block/goose"
+  },
+  {
+    "id": "droid", "name": "Factory Droid", "vendor": "Factory", "badge": "FD", "accent": "#c45124",
+    "binaryNames": ["droid"], "acpArgs": ["exec", "--output-format", "acp-daemon"], "npmPackage": "droid",
+    "env": { "DROID_DISABLE_AUTO_UPDATE": "true", "FACTORY_DROID_AUTO_UPDATE_ENABLED": "false" }, "homepage": "https://factory.ai/product/cli"
+  },
+  {
+    "id": "auggie", "name": "Auggie CLI", "vendor": "Augment Code", "badge": "AU", "accent": "#167568",
+    "binaryNames": ["auggie"], "acpArgs": ["--acp"], "npmPackage": "@augmentcode/auggie",
+    "env": { "AUGMENT_DISABLE_AUTO_UPDATE": "1" }, "homepage": "https://github.com/augmentcode/auggie"
+  },
+  {
+    "id": "vibe", "name": "Mistral Vibe", "vendor": "Mistral AI", "badge": "MV", "accent": "#c14f16",
+    "binaryNames": ["vibe-acp"], "acpArgs": [], "homepage": "https://github.com/mistralai/mistral-vibe"
+  },
+  {
+    "id": "grok", "name": "Grok Build", "vendor": "xAI", "badge": "GK", "accent": "#526171",
+    "binaryNames": ["grok"], "acpArgs": ["agent", "stdio"], "npmPackage": "@xai-official/grok", "homepage": "https://x.ai/cli"
+  },
+  {
+    "id": "codebuddy", "name": "CodeBuddy Code", "vendor": "Tencent", "badge": "CB", "accent": "#176ace",
+    "binaryNames": ["codebuddy", "codebuddy-code"], "acpArgs": ["--acp"], "npmPackage": "@tencent-ai/codebuddy-code", "homepage": "https://www.codebuddy.cn/cli/"
+  },
+  {
+    "id": "qoder", "name": "Qoder CLI", "vendor": "Qoder", "badge": "QD", "accent": "#218856",
+    "binaryNames": ["qodercli", "qoder"], "acpArgs": ["--acp"], "npmPackage": "@qoder-ai/qodercli", "homepage": "https://qoder.com/cli"
+  },
+  {
+    "id": "minimax", "name": "MiniMax Code", "vendor": "MiniMax", "badge": "MM", "accent": "#b33c77",
+    "binaryNames": ["code-acp"], "acpArgs": ["acp"], "npmPackage": "@minimax-ai/code-acp", "homepage": "https://code.minimax.io"
+  },
+  {
+    "id": "devin", "name": "Devin CLI", "vendor": "Cognition", "badge": "DV", "accent": "#19779a",
+    "binaryNames": ["devin"], "acpArgs": ["acp"], "homepage": "https://docs.devin.ai/cli"
+  },
+  {
+    "id": "junie", "name": "Junie", "vendor": "JetBrains", "badge": "JB", "accent": "#9762be",
+    "binaryNames": ["junie"], "acpArgs": ["--acp=true"], "homepage": "https://junie.jetbrains.com"
+  },
+  {
+    "id": "gitlab-duo", "name": "GitLab Duo", "vendor": "GitLab", "badge": "GL", "accent": "#b35425",
+    "binaryNames": ["duo"], "acpArgs": ["acp"], "homepage": "https://docs.gitlab.com/user/gitlab_duo_cli/"
+  },
+  {
+    "id": "bob", "name": "IBM Bob", "vendor": "IBM", "badge": "IB", "accent": "#3365b5",
+    "binaryNames": ["bob"], "acpArgs": ["acp"], "npmPackage": "@ibm/bob", "homepage": "https://bob.ibm.com/"
+  },
+  {
+    "id": "amp", "name": "Amp", "vendor": "Amp · amp-acp", "badge": "AM", "accent": "#be542a",
+    "binaryNames": ["amp-acp"], "acpArgs": [], "requiresBinary": "amp", "homepage": "https://github.com/tao12345666333/amp-acp"
+  },
+  {
+    "id": "hermes", "name": "Hermes Agent", "vendor": "Nous Research", "badge": "HE", "accent": "#9b653a",
+    "binaryNames": ["hermes"], "acpArgs": ["acp"], "fullOnly": true, "homepage": "https://github.com/NousResearch/hermes-agent"
+  },
+  {
+    "id": "openclaw", "name": "OpenClaw", "vendor": "OpenClaw Gateway", "badge": "OC", "accent": "#c13845",
+    "binaryNames": ["openclaw"], "acpArgs": ["acp"], "fullOnly": true, "noSessionMcp": true, "gateway": true,
+    "homepage": "https://docs.openclaw.ai/cli/acp"
+  }
+]

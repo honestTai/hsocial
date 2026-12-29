@@ -1,0 +1,343 @@
+name: desktop-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build installers for (e.g. v0.8.0)'
+        required: true
+        default: 'v0.8.0'
+      signpath_policy:
+        description: 'Optional Windows SignPath signing policy (requires approved SignPath secrets)'
+        required: false
+        default: 'skip'
+        type: choice
+        options:
+          - skip
+          - test-signing
+          - release-signing
+      build_msix:
+        description: 'Build unsigned Microsoft Store MSIX (runFullTrust) package on Windows'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build-desktop:
+    name: build (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows_x64
+            os: windows-latest
+            bundles: nsis,msi
+          - label: macos_arm64
+            os: macos-latest
+            bundles: app,dmg
+          - label: macos_x64
+            os: macos-15-intel
+            bundles: app,dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'desktop/src-tauri -> target'
+
+      - name: Detect Windows SignPath configuration
+        id: signpath_cfg
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_POLICY: ${{ inputs.signpath_policy || 'skip' }}
+        run: |
+          $policy = if ($env:SIGNPATH_POLICY) { $env:SIGNPATH_POLICY } else { 'skip' }
+          $project = if ($env:SIGNPATH_PROJECT_SLUG) { $env:SIGNPATH_PROJECT_SLUG } else { 'hsocial' }
+          $enabled = ($policy -ne 'skip') -and (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) -and (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID))
+          $enabledText = if ($enabled) { 'true' } else { 'false' }
+          "enabled=$enabledText" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "policy=$policy" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "project=$project" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Windows SignPath signing enabled: $enabledText (policy=$policy, project=$project)"
+
+      - name: Build open-source core CLI
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Tauri desktop installers (default / unsigned Windows or macOS)
+        if: runner.os != 'Windows' || steps.signpath_cfg.outputs.enabled != 'true'
+        shell: bash
+        run: |
+          cd desktop
+          npm ci
+          npx tauri build --bundles "${{ matrix.bundles }}"
+
+      # --- Windows two-stage SignPath signing (inner binaries -> bundle -> outer installers) ---
+      - name: Build Windows binaries before bundling (SignPath stage 1)
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          cd desktop
+          npm ci
+          npx tauri build --no-bundle
+
+      - name: Stage unsigned Windows inner binaries for SignPath
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'signpath-unsigned-binaries'
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'runtime') | Out-Null
+
+          $mainExe = 'desktop/src-tauri/target/release/hsocial-desktop.exe'
+          $helperExe = 'desktop/src-tauri/runtime/remote-desktop.exe'
+          if (-not (Test-Path $mainExe)) { throw "Missing main executable: $mainExe" }
+          if (-not (Test-Path $helperExe)) { throw "Missing Windows remote desktop helper: $helperExe" }
+
+          Copy-Item -Path $mainExe -Destination (Join-Path $stage 'hsocial-desktop.exe') -Force
+          Copy-Item -Path $helperExe -Destination (Join-Path $stage 'runtime/remote-desktop.exe') -Force
+
+      - name: Upload unsigned Windows inner binaries for SignPath
+        id: upload_unsigned_binaries
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-windows-binaries-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/signpath-unsigned-binaries
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign Windows inner binaries via SignPath
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ steps.signpath_cfg.outputs.project }}
+          signing-policy-slug: ${{ steps.signpath_cfg.outputs.policy }}
+          artifact-configuration-slug: windows-binaries
+          github-artifact-id: ${{ steps.upload_unsigned_binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/signpath-signed-binaries
+
+      - name: Apply and verify signed Windows inner binaries
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          SIGNPATH_POLICY: ${{ steps.signpath_cfg.outputs.policy }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rawDir = Join-Path $env:RUNNER_TEMP 'signpath-signed-binaries'
+          $workDir = Join-Path $env:RUNNER_TEMP 'signpath-signed-binaries-extracted'
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $workDir
+          New-Item -ItemType Directory -Force -Path $workDir | Out-Null
+
+          $zips = Get-ChildItem -Path $rawDir -Filter '*.zip' -File -ErrorAction SilentlyContinue
+          if ($zips.Count -gt 0) {
+            Expand-Archive -Path $zips[0].FullName -DestinationPath $workDir -Force
+          } else {
+            Copy-Item -Path (Join-Path $rawDir '*') -Destination $workDir -Recurse -Force
+          }
+
+          $signedMain = Get-ChildItem -Path $workDir -Recurse -Filter 'hsocial-desktop.exe' -File | Select-Object -First 1
+          $signedHelper = Get-ChildItem -Path $workDir -Recurse -Filter 'remote-desktop.exe' -File | Select-Object -First 1
+          if (-not $signedMain) { throw 'Signed hsocial-desktop.exe not found in SignPath output' }
+          if (-not $signedHelper) { throw 'Signed remote-desktop.exe not found in SignPath output' }
+
+          Copy-Item -Path $signedMain.FullName -Destination 'desktop/src-tauri/target/release/hsocial-desktop.exe' -Force
+          Copy-Item -Path $signedHelper.FullName -Destination 'desktop/src-tauri/runtime/remote-desktop.exe' -Force
+
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          foreach ($target in @('desktop/src-tauri/target/release/hsocial-desktop.exe', 'desktop/src-tauri/runtime/remote-desktop.exe')) {
+            if ($env:SIGNPATH_POLICY -eq 'release-signing') {
+              if (-not $signtool) { throw 'signtool.exe not found in Windows SDK' }
+              & $signtool.FullName verify /pa /v $target
+              if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $target" }
+            } else {
+              $sig = Get-AuthenticodeSignature -FilePath $target
+              if (-not $sig.SignerCertificate -or $sig.Status -in @('NotSigned', 'HashMismatch')) {
+                throw "Invalid test signature on ${target}: $($sig.Status)"
+              }
+              Write-Host "Test-signed ${target}: Status=$($sig.Status), Subject=$($sig.SignerCertificate.Subject)"
+            }
+          }
+
+      - name: Bundle Windows installers preserving signed binaries (SignPath stage 2)
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          cd desktop
+          npx tauri bundle --bundles "${{ matrix.bundles }}" --no-sign --no-binary-patching
+
+      - name: Stage unsigned Windows installers for SignPath
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'signpath-unsigned-installers'
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          $nsis = Get-ChildItem -Path 'desktop/src-tauri/target/release/bundle/nsis' -Filter '*-setup.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          $msi = Get-ChildItem -Path 'desktop/src-tauri/target/release/bundle/msi' -Filter '*.msi' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $nsis) { throw 'Missing NSIS setup installer' }
+          if (-not $msi) { throw 'Missing MSI installer' }
+
+          Copy-Item -Path $nsis.FullName -Destination (Join-Path $stage $nsis.Name) -Force
+          Copy-Item -Path $msi.FullName -Destination (Join-Path $stage $msi.Name) -Force
+
+      - name: Upload unsigned Windows installers for SignPath
+        id: upload_unsigned_installers
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-windows-installers-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/signpath-unsigned-installers
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign Windows installers via SignPath
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ steps.signpath_cfg.outputs.project }}
+          signing-policy-slug: ${{ steps.signpath_cfg.outputs.policy }}
+          artifact-configuration-slug: windows-installers
+          github-artifact-id: ${{ steps.upload_unsigned_installers.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/signpath-signed-installers
+
+      - name: Apply and verify signed Windows installers
+        if: runner.os == 'Windows' && steps.signpath_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          SIGNPATH_POLICY: ${{ steps.signpath_cfg.outputs.policy }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rawDir = Join-Path $env:RUNNER_TEMP 'signpath-signed-installers'
+          $workDir = Join-Path $env:RUNNER_TEMP 'signpath-signed-installers-extracted'
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $workDir
+          New-Item -ItemType Directory -Force -Path $workDir | Out-Null
+
+          $zips = Get-ChildItem -Path $rawDir -Filter '*.zip' -File -ErrorAction SilentlyContinue
+          if ($zips.Count -gt 0) {
+            Expand-Archive -Path $zips[0].FullName -DestinationPath $workDir -Force
+          } else {
+            Copy-Item -Path (Join-Path $rawDir '*') -Destination $workDir -Recurse -Force
+          }
+
+          $signedNsis = Get-ChildItem -Path $workDir -Recurse -Filter '*-setup.exe' -File | Select-Object -First 1
+          $signedMsi = Get-ChildItem -Path $workDir -Recurse -Filter '*.msi' -File | Select-Object -First 1
+          if (-not $signedNsis) { throw 'Signed NSIS installer not found in SignPath output' }
+          if (-not $signedMsi) { throw 'Signed MSI installer not found in SignPath output' }
+
+          $nsisOut = Join-Path 'desktop/src-tauri/target/release/bundle/nsis' $signedNsis.Name
+          $msiOut = Join-Path 'desktop/src-tauri/target/release/bundle/msi' $signedMsi.Name
+          Copy-Item -Path $signedNsis.FullName -Destination $nsisOut -Force
+          Copy-Item -Path $signedMsi.FullName -Destination $msiOut -Force
+
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          foreach ($target in @($nsisOut, $msiOut)) {
+            if ($env:SIGNPATH_POLICY -eq 'release-signing') {
+              if (-not $signtool) { throw 'signtool.exe not found in Windows SDK' }
+              & $signtool.FullName verify /pa /v $target
+              if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $target" }
+            } else {
+              $sig = Get-AuthenticodeSignature -FilePath $target
+              if (-not $sig.SignerCertificate -or $sig.Status -in @('NotSigned', 'HashMismatch')) {
+                throw "Invalid test signature on ${target}: $($sig.Status)"
+              }
+              Write-Host "Test-signed ${target}: Status=$($sig.Status), Subject=$($sig.SignerCertificate.Subject)"
+            }
+          }
+
+      - name: Sign & Notarize macOS bundle (when Apple secrets are configured)
+        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != '' && env.APPLE_API_KEY_P8 != ''
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12_B64: ${{ secrets.APPLE_CERTIFICATE_P12_B64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          CERT_P12="$RUNNER_TEMP/dev-id.p12"
+          API_KEY="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$CERT_P12" "$API_KEY"; security delete-keychain "$KEYCHAIN" || true' EXIT
+          echo "$APPLE_CERTIFICATE_P12_B64" | base64 --decode > "$CERT_P12"
+          echo "$APPLE_API_KEY_P8" > "$API_KEY"
+          chmod 600 "$CERT_P12" "$API_KEY"
+          security create-keychain -p "$APPLE_CERTIFICATE_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$APPLE_CERTIFICATE_PASSWORD" "$KEYCHAIN"
+          security import "$CERT_P12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          APP_PATH="$(find desktop/src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          DMG_PATH="$(find desktop/src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          APPLE_API_KEY_PATH="$API_KEY" node desktop/scripts/notarize-macos.mjs \
+            --app "$APP_PATH" \
+            --dmg "$DMG_PATH" \
+            --zip-out "${APP_PATH}.zip"
+
+      - name: Build Microsoft Store MSIX package (runFullTrust)
+        if: runner.os == 'Windows' && inputs.build_msix != false
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:MSIX_IDENTITY_NAME) -or [string]::IsNullOrWhiteSpace($env:MSIX_PUBLISHER)) {
+            Write-Host '::notice::MSIX_IDENTITY_NAME / MSIX_PUBLISHER variables not set yet; building MSIX with placeholder Store identity for validation. Set both repository variables from Partner Center before uploading to Microsoft Store.'
+          }
+          node desktop/scripts/pack-msix.mjs
+
+      - name: Upload Windows release installers
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hsocial-release-${{ matrix.label }}
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/msix/*.msix
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload macOS release installers
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hsocial-release-${{ matrix.label }}
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/macos/*.app.zip
+          if-no-files-found: error
+          retention-days: 14

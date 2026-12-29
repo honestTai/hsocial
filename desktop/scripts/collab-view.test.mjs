@@ -1,0 +1,1320 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import {
+  extractRemoteLinkedSessions,
+  formatCollabActionText,
+  isRichCollabAction,
+  mergeCollabTimeline,
+  resolveClientHostKey,
+  resolveCollabTarget,
+  resolveRemoteOriginJump,
+} from '../src/lib/collab-view.ts'
+import { groupSteps } from '../src/lib/step-format.ts'
+import { describeToolRuntime, detectRuntimeFromText } from '../src/lib/tool-runtime.ts'
+import {
+  buildSessionWorkflowGraph,
+  partitionWorkflowWorkers,
+  pickDefaultWorkflowNodeKey,
+  resolveWorkflowVisualStatus,
+} from '../src/features/sessions/workflow/workflow-model.ts'
+
+function makePeer(hostId, name, deviceId) {
+  return {
+    hostId,
+    deviceId,
+    name,
+    platform: 'linux',
+    arch: 'x64',
+    version: '0.7.8',
+    headless: true,
+    grant: 'full',
+    addresses: [],
+    relays: [],
+    pairedAt: '2026-12-28T00:00:00.000Z',
+    lastConnectedAt: '2026-12-28T00:00:00.000Z',
+    state: 'connected',
+    online: true,
+    transport: 'relay',
+    routeLabel: 'Relay',
+    latencyMs: 32,
+    error: null,
+    agents: [],
+    activeSessionCount: 1,
+    routineCount: 0,
+  }
+}
+
+function makeSummary(overrides) {
+  return {
+    title: 'Session',
+    agentId: 'codex',
+    modelId: 'gpt-6.3-astra',
+    effort: 'high',
+    permissionMode: 'full',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:01:00.000Z',
+    entryCount: 2,
+    ...overrides,
+  }
+}
+
+function makeCollab(overrides = {}) {
+  return {
+    id: 'clb_1234',
+    scope: 'device',
+    action: 'start_session',
+    direction: 'outbound',
+    status: 'running',
+    sourceHost: { hostId: 'host_mac', hostName: 'MacBook Pro', platform: 'darwin' },
+    targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux', headless: true },
+    sourceAgentId: 'antigravity',
+    targetAgentId: 'codex',
+    role: '后端审查',
+    startedAt: '2026-12-28T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
+const ctx = {
+  executionHostId: 'local',
+  localHost: { hostId: 'host_mac', name: 'MacBook Pro', platform: 'darwin', headless: false },
+  remotePeers: [makePeer('host_linux', 'Linux Server', 'dev_linux_1')],
+  localSessions: [makeSummary({ id: 'local_child_1', title: 'Local Child' })],
+  localRunningIds: new Set(['local_child_1']),
+  peerSessionsByHost: {
+    host_linux: [
+      makeSummary({
+        id: 'remote_sess_99',
+        title: '后端审查 · Codex',
+        remoteOrigin: {
+          hostId: 'host_mac',
+          hostName: 'MacBook Pro',
+          platform: 'darwin',
+          sessionId: 'parent_1',
+          collabId: 'clb_1234',
+        },
+      }),
+    ],
+  },
+  peerRunningIdsByHost: {
+    host_linux: ['remote_sess_99'],
+  },
+}
+
+test('collab-view resolves local hostId, peer hostId, and peer deviceId cleanly', () => {
+  assert.equal(resolveClientHostKey('local', ctx), 'local')
+  assert.equal(resolveClientHostKey('host_mac', ctx), 'local')
+  assert.equal(resolveClientHostKey('host_linux', ctx), 'host_linux')
+  assert.equal(resolveClientHostKey('dev_linux_1', ctx), 'host_linux')
+  assert.equal(resolveClientHostKey('unknown_host', ctx), null)
+})
+
+test('collab-view live-resolves a running remote start_session via remoteOrigin.collabId before RPC returns', () => {
+  const collab = makeCollab({ targetSessionId: null })
+  const resolved = resolveCollabTarget(collab, ctx)
+  assert.equal(resolved.sessionId, 'remote_sess_99')
+  assert.equal(resolved.liveRunning, true)
+  assert.deepEqual(resolved.jump, {
+    kind: 'session',
+    hostId: 'host_linux',
+    hostName: 'Linux Server',
+    platform: 'linux',
+    sessionId: 'remote_sess_99',
+    title: '后端审查 · Codex',
+    liveRunning: true,
+  })
+})
+
+test('collab-view extracts deduplicated remote linked sessions and resolves remoteOrigin return jump', () => {
+  const session = {
+    id: 'parent_1',
+    title: 'Main',
+    agentId: 'antigravity',
+    modelId: 'gemini-4',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:01:00.000Z',
+    entries: [],
+    collabs: [
+      makeCollab({ id: 'clb_1234', targetSessionId: null, status: 'running' }),
+      makeCollab({
+        id: 'clb_5678',
+        action: 'send_message',
+        targetSessionId: 'remote_sess_99',
+        status: 'done',
+        finishedAt: '2026-12-28T10:02:00.000Z',
+      }),
+    ],
+  }
+
+  const linked = extractRemoteLinkedSessions(session, ctx)
+  assert.equal(linked.length, 1)
+  assert.equal(linked[0].hostId, 'host_linux')
+  assert.equal(linked[0].sessionId, 'remote_sess_99')
+  assert.equal(linked[0].running, true)
+
+  assert.deepEqual(
+    resolveRemoteOriginJump(
+      { hostId: 'host_mac', hostName: 'MacBook Pro', sessionId: 'parent_1' },
+      ctx,
+    ),
+    { hostId: 'local', sessionId: 'parent_1' },
+  )
+})
+
+test('collab-view distinguishes rich handoffs from lightweight probes and groupSteps promotes collab entries', () => {
+  assert.equal(isRichCollabAction(makeCollab({ action: 'start_session' })), true)
+  assert.equal(isRichCollabAction(makeCollab({ action: 'send_attachment' })), true)
+  assert.equal(isRichCollabAction(makeCollab({ action: 'list_targets' })), false)
+  assert.match(formatCollabActionText(makeCollab({ status: 'running' }), false), /Linux Server/)
+  assert.match(formatCollabActionText(makeCollab({ scope: 'agent', status: 'running' }), true), /sub-agent/i)
+
+  const collab = makeCollab({ scope: 'agent', targetHost: null, targetSessionId: 'local_child_1' })
+  const entries = [
+    { id: 't1', kind: 'tool', toolCallId: 'c1', title: 'read a.ts', command: 'read a.ts', status: 'done', at: '2026-12-28T10:00:00.000Z' },
+    { id: 't2', kind: 'tool', toolCallId: 'c2', title: '启动子智能体会话', command: 'workbench_agents__start_session', status: 'running', collab, at: '2026-12-28T10:00:01.000Z' },
+    { id: 't3', kind: 'tool', toolCallId: 'c3', title: 'read b.ts', command: 'read b.ts', status: 'done', at: '2026-12-28T10:00:02.000Z' },
+  ]
+  const groups = groupSteps(entries)
+  assert.deepEqual(groups.map((g) => g.kind), ['tools', 'collab', 'tools'])
+  assert.equal(groups[1].collab.id, 'clb_1234')
+})
+
+test('mergeCollabTimeline collapses start_session + get_session for the same target into one row while preserving parallel targets', () => {
+  const start = makeCollab({
+    id: 'clb_a1',
+    scope: 'agent',
+    targetHost: null,
+    targetSessionId: 'local_child_1',
+    targetTitle: 'Bridge: exclude chat attachments from inbox pending reminders',
+    role: 'Bridge Transfer Protocol',
+    status: 'done',
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:03.000Z',
+    durationMs: 3000,
+  })
+  const collect = makeCollab({
+    id: 'clb_a2',
+    scope: 'agent',
+    action: 'get_session',
+    targetHost: null,
+    targetSessionId: 'local_child_1',
+    targetTitle: 'Bridge: exclude chat attachments from inbox pending reminders',
+    role: null,
+    status: 'done',
+    startedAt: '2026-12-28T10:00:03.200Z',
+    finishedAt: '2026-12-28T10:00:04.200Z',
+    durationMs: 1000,
+  })
+  const parallel = makeCollab({
+    id: 'clb_b1',
+    scope: 'agent',
+    targetHost: null,
+    targetAgentId: 'claude-code',
+    targetSessionId: 'local_child_2',
+    targetTitle: 'UI Review',
+    role: '界面样式核验',
+    status: 'running',
+    startedAt: '2026-12-28T10:00:01.000Z',
+  })
+
+  const merged = mergeCollabTimeline([start, collect, parallel], ctx)
+  assert.equal(merged.length, 2)
+  assert.equal(merged[0].events.length, 2)
+  assert.equal(merged[0].collab.action, 'get_session')
+  assert.equal(merged[0].collab.role, 'Bridge Transfer Protocol', 'inherits role from earlier start_session')
+  assert.equal(merged[0].totalDurationMs, 4200, 'spans full wall-clock duration across merged lifecycle')
+  assert.equal(merged[1].collab.targetSessionId, 'local_child_2')
+  assert.equal(merged[1].collab.status, 'running')
+})
+
+test('tool-runtime detects Python, TypeScript, Node, Rust, Git, Docker, MCP, and Browser cleanly', () => {
+  assert.equal(detectRuntimeFromText('shell', 'python3 scripts/analyze.py --days 14', 'shell'), 'python')
+  assert.equal(detectRuntimeFromText('shell', 'pytest tests/test_core.py', 'shell'), 'python')
+  assert.equal(detectRuntimeFromText('shell', 'tsc --noEmit && vite build', 'shell'), 'ts')
+  assert.equal(detectRuntimeFromText('shell', 'npm --prefix desktop test', 'shell'), 'node')
+  assert.equal(detectRuntimeFromText('shell', 'cargo check --workspace', 'shell'), 'rust')
+  assert.equal(detectRuntimeFromText('shell', 'git diff --stat HEAD~1', 'shell'), 'git')
+  assert.equal(detectRuntimeFromText('shell', 'docker compose ps', 'shell'), 'docker')
+  assert.equal(detectRuntimeFromText('mcp__plugin_device-doctor__device_startup_audit', '', 'tool', 'mcp'), 'mcp')
+  assert.equal(detectRuntimeFromText('browser_navigate', 'https://hsocial.app', 'web'), 'browser')
+
+  const pyMeta = describeToolRuntime(
+    { id: 't_py', kind: 'tool', toolCallId: 'c_py', title: 'python3 scripts/analyze.py', command: 'python3 scripts/analyze.py', status: 'running', at: '' },
+    false,
+  )
+  assert.equal(pyMeta.runtime, 'python')
+  assert.equal(pyMeta.verb, '运行 Python')
+  assert.equal(pyMeta.tone, 'py')
+})
+
+test('workflow-model builds deduplicated multi-device & multi-agent DAG snapshot with follow-up gating', () => {
+  const readonlyPeer = { ...makePeer('host_ro', 'ReadOnly Mac', 'dev_ro'), transport: 'lan', latencyMs: 5, grant: 'readonly' }
+  const offlinePeer = { ...makePeer('host_off', 'Offline Box', 'dev_off'), online: false, state: 'disconnected', transport: null, latencyMs: null }
+  const wfCtx = {
+    ...ctx,
+    remotePeers: [...ctx.remotePeers, readonlyPeer, offlinePeer],
+  }
+  const session = {
+    id: 'parent_1',
+    title: 'Multi-Device Audit',
+    agentId: 'antigravity',
+    modelId: 'gemini-4-neon',
+    effort: 'high',
+    permissionMode: 'full',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:02:00.000Z',
+    entries: [],
+    collabs: [
+      makeCollab({
+        id: 'c_local_1',
+        scope: 'agent',
+        targetHost: null,
+        targetAgentId: 'antigravity',
+        targetSessionId: 'local_child_1',
+        targetTitle: 'Local Child',
+        role: 'Windows 巡检',
+        status: 'running',
+      }),
+      makeCollab({
+        id: 'c_remote_start',
+        scope: 'device',
+        targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux', headless: true },
+        targetAgentId: 'codex',
+        targetSessionId: 'remote_sess_99',
+        role: 'VPS 核验',
+        status: 'done',
+      }),
+      makeCollab({
+        id: 'c_remote_send',
+        scope: 'device',
+        action: 'send_message',
+        targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux', headless: true },
+        targetAgentId: 'codex',
+        targetSessionId: 'remote_sess_99',
+        status: 'running',
+        dispatchAccepted: true,
+      }),
+      makeCollab({
+        id: 'c_ro',
+        scope: 'device',
+        targetHost: { hostId: 'host_ro', hostName: 'ReadOnly Mac', platform: 'darwin' },
+        targetAgentId: 'codex',
+        targetSessionId: 'ro_sess_1',
+        status: 'done',
+      }),
+      makeCollab({
+        id: 'c_off',
+        scope: 'device',
+        targetHost: { hostId: 'host_off', hostName: 'Offline Box', platform: 'linux' },
+        targetAgentId: 'codex',
+        targetSessionId: 'off_sess_1',
+        status: 'done',
+      }),
+    ],
+  }
+
+  const graph = buildSessionWorkflowGraph(session, ctx.localSessions, wfCtx, true, false)
+  assert.equal(graph.workers.length, 4, 'deduplicates start+send on remote_sess_99 and local child session')
+  assert.equal(graph.hasMultiDevice, true)
+  assert.equal(graph.hasMultiAgent, true)
+
+  const localNode = graph.workers.find((w) => w.sessionId === 'local_child_1')
+  const linuxNode = graph.workers.find((w) => w.sessionId === 'remote_sess_99')
+  const roNode = graph.workers.find((w) => w.sessionId === 'ro_sess_1')
+  const offNode = graph.workers.find((w) => w.sessionId === 'off_sess_1')
+
+  assert.equal(localNode?.canFollowUp, true)
+  assert.equal(linuxNode?.canFollowUp, true)
+  assert.equal(linuxNode?.transportLabel, 'Relay 32ms')
+  assert.equal(linuxNode?.turnCount, 2)
+  assert.equal(roNode?.canFollowUp, false, 'read-only grant blocks direct follow-up')
+  assert.equal(offNode?.canFollowUp, false, 'offline device blocks direct follow-up')
+  assert.equal(graph.join?.status, 'running')
+  assert.equal(pickDefaultWorkflowNodeKey(graph.workers, null), localNode?.key)
+  assert.equal(pickDefaultWorkflowNodeKey(graph.workers, roNode?.key ?? null), roNode?.key)
+})
+
+test('top collaboration bar stays read/view-only while sub-agent delegation lives in the bottom composer dock', () => {
+  const barSrc = readFileSync(new URL('../src/features/sessions/subagents/SessionSubagentBar.tsx', import.meta.url), 'utf8')
+  const viewSrc = readFileSync(new URL('../src/views/SessionView.tsx', import.meta.url), 'utf8')
+  const delegateSrc = readFileSync(new URL('../src/features/sessions/subagents/SubAgentDelegateComposer.tsx', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(barSrc, /\bonOpenDelegate\b|\bonReportToParent\b/, 'top bar must not host outbound authoring actions')
+  assert.match(barSrc, /\bonToggleWorkflowSplit\b/, 'top bar keeps workflow split view toggle')
+
+  const barIdx = viewSrc.indexOf('<SessionSubagentBar')
+  const splitIdx = viewSrc.indexOf('ref={splitContainerRef}')
+  const dockIdx = viewSrc.indexOf('ref={composerDockRef}')
+  const delegateIdx = viewSrc.indexOf('<SubAgentDelegateComposer')
+  assert.ok(barIdx > 0 && splitIdx > barIdx && dockIdx > splitIdx && delegateIdx > dockIdx, 'delegate composer must mount inside bottom composer dock, never under top bar')
+
+  assert.match(delegateSrc, /<AgentModelPicker\b/, 'delegate composer uses unified AgentModelPicker')
+  assert.doesNotMatch(delegateSrc, /<select\b/, 'delegate composer avoids legacy raw <select> controls')
+
+  const badgeSrc = readFileSync(new URL('../src/components/ToolRuntimeBadge.tsx', import.meta.url), 'utf8')
+  const cssSrc = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  const graphSrc = readFileSync(new URL('../src/features/sessions/workflow/WorkflowGraphCanvas.tsx', import.meta.url), 'utf8')
+  assert.match(badgeSrc, /ks-orbit-frame/, 'runtime tile loader traces the rounded-square perimeter')
+  assert.doesNotMatch(badgeSrc, /ks-orbit-ring/, 'runtime tile no longer overlays a circular SVG ring onto a rounded square')
+  assert.match(cssSrc, /\.ks-orbit-core\s*\{[\s\S]*border-radius:\s*5\.5px/, 'inner core uses concentric rounded-square radius')
+  assert.doesNotMatch(cssSrc, /\.ks-wf-card::before|\.ks-wf-scope-/, 'workflow cards must stay clean without decorative left color stripes')
+  assert.doesNotMatch(graphSrc, /ks-wf-scope-/, 'workflow graph cards stay clean pure-surface without side stripe classes')
+})
+
+test('workflow visual status & multi-node worker partitioning prioritize live/waiting nodes and fold quiet completed nodes', () => {
+  const mkNode = (id, overrides = {}) => ({
+    key: `host:${id}`,
+    kind: 'worker',
+    scope: 'device',
+    hostId: 'host',
+    hostName: 'MacBook Pro',
+    sessionId: id,
+    agentId: 'codex',
+    agentLabel: 'Codex',
+    title: `Task ${id}`,
+    role: `Role ${id}`,
+    status: 'done',
+    online: true,
+    canFollowUp: true,
+    ...overrides,
+  })
+
+  assert.equal(resolveWorkflowVisualStatus(mkNode('w', { status: 'waiting' })), 'waiting')
+  assert.equal(resolveWorkflowVisualStatus(mkNode('r', { status: 'running', sessionId: 's1' })), 'running')
+  assert.equal(resolveWorkflowVisualStatus(mkNode('q', { status: 'running', sessionId: null })), 'queued')
+  assert.equal(resolveWorkflowVisualStatus(mkNode('e', { status: 'error' })), 'error')
+  assert.equal(resolveWorkflowVisualStatus(mkNode('o', { status: 'done', online: false, scope: 'device' })), 'offline')
+  assert.equal(resolveWorkflowVisualStatus(mkNode('d', { status: 'done', online: true })), 'done')
+
+  const sixWorkers = [
+    mkNode('d1', { scope: 'local', hostId: 'local', hostName: 'HONESTTAI', status: 'done' }),
+    mkNode('d2', { status: 'done' }),
+    mkNode('d3', { status: 'done' }),
+    mkNode('r1', { scope: 'local', hostId: 'local', hostName: 'HONESTTAI', status: 'running' }),
+    mkNode('w1', { status: 'waiting' }),
+    mkNode('e1', { status: 'error' }),
+  ]
+
+  const part = partitionWorkflowWorkers(sixWorkers, { collapseDone: true, selectedKey: 'host:d2' })
+  assert.equal(part.counts.waiting, 1)
+  assert.equal(part.counts.running, 1)
+  assert.equal(part.counts.error, 1)
+  assert.equal(part.counts.done, 3)
+  assert.equal(part.localCount, 2)
+  assert.equal(part.deviceCount, 4)
+  // Priority order: waiting -> running -> error -> selected done (d2); d1 and d3 fold cleanly
+  assert.deepEqual(
+    part.visible.map((n) => n.sessionId),
+    ['w1', 'r1', 'e1', 'd2'],
+  )
+  assert.deepEqual(
+    part.foldedDone.map((n) => n.sessionId),
+    ['d1', 'd3'],
+  )
+
+  const localOnly = partitionWorkflowWorkers(sixWorkers, { scopeFilter: 'local', collapseDone: false })
+  assert.equal(localOnly.filtered.length, 2)
+  assert.ok(localOnly.filtered.every((n) => n.scope === 'local'))
+})
+
+test('standalone get_session / stop_session against foreign running sessions never create workflow nodes or linked bars', () => {
+  const foreignMac = makePeer('host_mac_remote', 'Zhou的MacBook Pro', 'dev_mac_remote')
+  foreignMac.transport = 'lan'
+  foreignMac.latencyMs = 14
+  const probeCtx = {
+    executionHostId: 'local',
+    localHost: { hostId: 'host_win', name: 'HONESTTAI', platform: 'win32', headless: false },
+    remotePeers: [foreignMac],
+    localSessions: [],
+    localRunningIds: new Set(),
+    peerSessionsByHost: {
+      host_mac_remote: [
+        makeSummary({
+          id: 'acp_d0c1fa71-4',
+          title: 'Mac 执行 v0.8.0 完整发包与发版',
+          delegateRole: 'macOS Release Manager',
+          remoteOrigin: {
+            hostId: 'host_win',
+            hostName: 'HONESTTAI',
+            platform: 'win32',
+            sessionId: 'acp_other_parent',
+            collabId: 'clb_origin',
+          },
+        }),
+      ],
+    },
+    peerRunningIdsByHost: {
+      host_mac_remote: ['acp_d0c1fa71-4'],
+    },
+  }
+
+  const poll1 = makeCollab({
+    id: 'clb_poll_1',
+    scope: 'device',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    sourceHost: { hostId: 'host_win', hostName: 'HONESTTAI', platform: 'win32' },
+    targetHost: { hostId: 'host_mac_remote', hostName: 'Zhou的MacBook Pro', platform: 'darwin' },
+    targetSessionId: 'acp_d0c1fa71-4',
+    targetTitle: 'Mac 执行 v0.8.0 完整发包与发版',
+    role: 'macOS Release Manager',
+    targetStatus: 'running',
+    hasReply: false,
+    startedAt: '2026-12-29T08:58:03.949Z',
+    finishedAt: '2026-12-29T08:58:03.971Z',
+    durationMs: 22,
+  })
+  const poll2 = makeCollab({
+    id: 'clb_poll_2',
+    scope: 'device',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    sourceHost: { hostId: 'host_win', hostName: 'HONESTTAI', platform: 'win32' },
+    targetHost: { hostId: 'host_mac_remote', hostName: 'Zhou的MacBook Pro', platform: 'darwin' },
+    targetSessionId: 'acp_d0c1fa71-4',
+    targetTitle: 'Mac 执行 v0.8.0 完整发包与发版',
+    role: 'macOS Release Manager',
+    targetStatus: 'running',
+    hasReply: false,
+    startedAt: '2026-12-29T08:59:06.968Z',
+    finishedAt: '2026-12-29T08:59:06.990Z',
+    durationMs: 22,
+  })
+  const stopOnly = makeCollab({
+    id: 'clb_stop_1',
+    scope: 'device',
+    action: 'stop_session',
+    direction: 'outbound',
+    status: 'done',
+    sourceHost: { hostId: 'host_win', hostName: 'HONESTTAI', platform: 'win32' },
+    targetHost: { hostId: 'host_mac_remote', hostName: 'Zhou的MacBook Pro', platform: 'darwin' },
+    targetSessionId: 'acp_d0c1fa71-4',
+    startedAt: '2026-12-29T08:59:10.000Z',
+    finishedAt: '2026-12-29T08:59:10.020Z',
+    durationMs: 20,
+  })
+
+  const currentSession = {
+    id: 'acp_80666159-0',
+    title: '推广模块下线隐藏并部署官网',
+    agentId: 'antigravity',
+    modelId: 'gemini-4-neon',
+    effort: 'xhigh',
+    permissionMode: 'full',
+    createdAt: '2026-12-29T08:40:00.000Z',
+    updatedAt: '2026-12-29T08:59:10.020Z',
+    entries: [],
+    collabs: [poll1, poll2, stopOnly],
+  }
+
+  const graph = buildSessionWorkflowGraph(currentSession, [], probeCtx, true, false)
+  assert.equal(graph.workers.length, 0, 'foreign get_session/stop_session must not spawn workflow worker')
+  assert.equal(graph.join, null)
+
+  const linked = extractRemoteLinkedSessions(currentSession, probeCtx)
+  assert.equal(linked.length, 0, 'foreign get_session/stop_session must not appear in top collaboration bar')
+
+  // Pure get_session polls merged across 63s idle gap must keep actual 22ms call duration, never 63s!
+  const mergedPolls = mergeCollabTimeline([poll1, poll2], probeCtx)
+  assert.equal(mergedPolls.length, 1)
+  assert.equal(mergedPolls[0].totalDurationMs, 22)
+  assert.equal(mergedPolls[0].collab.targetStatus, 'running')
+  assert.equal(mergedPolls[0].collab.hasReply, false)
+  assert.match(formatCollabActionText(mergedPolls[0].collab, false), /运行中/)
+  assert.match(
+    formatCollabActionText({ ...poll2, timedOut: true }, false),
+    /超时/,
+  )
+  assert.match(
+    formatCollabActionText({ ...poll2, targetStatus: 'idle', hasReply: false }, false),
+    /已查询.*状态/,
+  )
+})
+
+test('workflow graph prevents parent inversion, preserves owned remoteOrigin children after collab rotation, and handles offline/parallel pending nodes', () => {
+  // 1) Child reading its own local parent or remoteOrigin parent must NEVER draw parent as worker
+  const localChild = {
+    id: 'child_1',
+    parentSessionId: 'real_parent',
+    title: 'Child',
+    agentId: 'codex',
+    modelId: 'gpt-6.3-astra',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-29T09:00:00.000Z',
+    updatedAt: '2026-12-29T09:01:00.000Z',
+    entries: [],
+    collabs: [
+      makeCollab({
+        id: 'clb_read_parent',
+        scope: 'agent',
+        action: 'get_session',
+        direction: 'inbound',
+        targetHost: null,
+        targetSessionId: 'real_parent',
+        status: 'done',
+      }),
+    ],
+  }
+  const childGraph = buildSessionWorkflowGraph(localChild, [], ctx, false, false)
+  assert.equal(childGraph.workers.length, 0, 'child reading local parent must not invert DAG')
+
+  const remoteChild = {
+    id: 'remote_child',
+    remoteOrigin: { hostId: 'host_linux', hostName: 'Linux Server', sessionId: 'linux_parent' },
+    title: 'Remote Child',
+    agentId: 'codex',
+    modelId: 'gpt-6.3-astra',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-29T09:00:00.000Z',
+    updatedAt: '2026-12-29T09:01:00.000Z',
+    entries: [],
+    collabs: [
+      makeCollab({
+        id: 'clb_msg_parent',
+        scope: 'device',
+        action: 'send_message',
+        targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux' },
+        targetSessionId: 'linux_parent',
+        status: 'done',
+      }),
+    ],
+  }
+  assert.equal(buildSessionWorkflowGraph(remoteChild, [], ctx, false, false).workers.length, 0)
+  assert.equal(extractRemoteLinkedSessions(remoteChild, ctx).length, 0)
+
+  // 2) Owned remoteOrigin child still appears for its TRUE parent even when session.collabs was evicted
+  const realParentRotated = {
+    id: 'parent_1',
+    title: 'Main',
+    agentId: 'antigravity',
+    modelId: 'gemini-4-neon',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:05:00.000Z',
+    entries: [],
+    collabs: [],
+  }
+  const recoveredGraph = buildSessionWorkflowGraph(realParentRotated, [], ctx, false, false)
+  assert.equal(recoveredGraph.workers.length, 1)
+  assert.equal(recoveredGraph.workers[0].sessionId, 'remote_sess_99')
+  assert.equal(extractRemoteLinkedSessions(realParentRotated, ctx).length, 1)
+
+  // 3) Parallel pending dispatches with identical role do NOT collapse before sessionId arrives
+  const pending1 = makeCollab({ id: 'clb_p1', targetSessionId: null, role: '并行审查', status: 'running' })
+  const pending2 = makeCollab({ id: 'clb_p2', targetSessionId: null, role: '并行审查', status: 'running' })
+  const emptyPeersCtx = { ...ctx, peerSessionsByHost: { host_linux: [] } }
+  const mergedPending = mergeCollabTimeline([pending1, pending2], emptyPeersCtx)
+  assert.equal(mergedPending.length, 2, 'distinct pending dispatches with same role stay separate')
+
+  // 4) Offline remote peer with stale running IDs never renders as running
+  const offlinePeer = { ...makePeer('host_off', 'Offline Box', 'dev_off'), online: false, state: 'disconnected' }
+  const offCtx = {
+    ...ctx,
+    remotePeers: [...ctx.remotePeers, offlinePeer],
+    peerSessionsByHost: {
+      ...ctx.peerSessionsByHost,
+      host_off: [makeSummary({ id: 'stale_run', title: 'Stale Task' })],
+    },
+    peerRunningIdsByHost: {
+      ...ctx.peerRunningIdsByHost,
+      host_off: ['stale_run'],
+    },
+  }
+  const offCollab = makeCollab({
+    id: 'clb_off_1',
+    targetHost: { hostId: 'host_off', hostName: 'Offline Box', platform: 'linux' },
+    targetSessionId: 'stale_run',
+    status: 'done',
+  })
+  assert.equal(resolveCollabTarget(offCollab, offCtx).liveRunning, false)
+  const offGraph = buildSessionWorkflowGraph(
+    { ...realParentRotated, id: 'p_off', collabs: [offCollab] },
+    [],
+    offCtx,
+    false,
+    false,
+  )
+  assert.equal(offGraph.workers.length, 1)
+  assert.equal(resolveWorkflowVisualStatus(offGraph.workers[0]), 'offline')
+  assert.equal(
+    resolveWorkflowVisualStatus({ ...offGraph.workers[0], status: 'running', online: false }),
+    'offline',
+    'offline always takes precedence over stale running status for remote devices',
+  )
+})
+
+test('workflow UI enforces node-scoped inspector isolation, follow-up race guards, and isolated subscription owner', () => {
+  const paneSrc = readFileSync(new URL('../src/features/sessions/workflow/WorkflowCollabPane.tsx', import.meta.url), 'utf8')
+  const inspectorSrc = readFileSync(new URL('../src/features/sessions/workflow/WorkflowNodeInspector.tsx', import.meta.url), 'utf8')
+  const viewSrc = readFileSync(new URL('../src/views/SessionView.tsx', import.meta.url), 'utf8')
+  const cardSrc = readFileSync(new URL('../src/components/CollabRelayCard.tsx', import.meta.url), 'utf8')
+  const barSrc = readFileSync(new URL('../src/features/sessions/subagents/SessionSubagentBar.tsx', import.meta.url), 'utf8')
+
+  assert.match(paneSrc, /<WorkflowNodeInspector[\s\S]*?key=\{selectedNode\.key\}/, 'inspector remounts per selected node')
+  assert.match(paneSrc, /executionHostId:\s*selectedNode\.hostId/, 'inspector scopes nested hostCtx to selected node host')
+  assert.match(inspectorSrc, /owner:\s*'workflow-inspector'/, 'inspector uses isolated peer subscription owner')
+  assert.match(inspectorSrc, /activeNodeKeyRef\.current\s*!==\s*targetNodeKey/, 'follow-up response guards against node switches')
+  assert.match(viewSrc, /<WorkflowCollabPane[\s\S]*?key=\{sessionCompositeKey\}/, 'workflow pane resets cleanly per session')
+  assert.match(viewSrc, /<SessionSubagentBar[\s\S]*?executionHostId=\{executionHostId\}/, 'top bar receives real executionHostId')
+  assert.match(barSrc, /const childKey = `\$\{executionHostId\}:\$\{cs\.id\}`/, 'top bar keys local children by executionHostId')
+  assert.match(cardSrc, /else if \(liveRunning\)/, 'relay card uses unified liveRunning instead of raw collab.targetStatus')
+  assert.match(inspectorSrc, /expectedSessionId:\s*sessionId/, 'inspector unsubscribe passes expectedSessionId to prevent out-of-order cancellation')
+  assert.match(inspectorSrc, /epoch:\s*subEpoch/, 'inspector subscribe sends monotonic epoch')
+  assert.match(inspectorSrc, /applySnapshot\(/, 'inspector applies session + running atomically')
+  assert.match(inspectorSrc, /mountedRef\.current/, 'inspector guards async follow-up against unmount')
+  assert.match(inspectorSrc, /cur\.trim\(\) === text \? '' : cur/, 'follow-up completion preserves newer user draft')
+  assert.match(viewSrc, /if \(hostId === executionHostId\) onSelectSession\?\.\(sessionId\)/, 'nested jump routes foreign host via onOpenHostSession even when hostId is local')
+})
+
+test('review regressions: timeout clears on later success, wait=false stays running before sync, next-day polls do not inflate duration, multi-hop ancestors and failed send_message are rejected, offline/revoked nodes never count as done', () => {
+  // P1-01: Timeout on poll #1 must be cleared by successful poll #2 (even when timedOut is omitted on success)
+  const timedOutPoll = makeCollab({
+    id: 'clb_to_1',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    timedOut: true,
+    hasReply: false,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:01:00.000Z',
+    durationMs: 60_000,
+  })
+  const okPoll = makeCollab({
+    id: 'clb_to_2',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    hasReply: true,
+    startedAt: '2026-12-28T10:01:05.000Z',
+    finishedAt: '2026-12-28T10:01:06.000Z',
+    durationMs: 1_000,
+  })
+  const mergedRecovery = mergeCollabTimeline([timedOutPoll, okPoll], ctx)
+  assert.equal(mergedRecovery.length, 1)
+  assert.equal(mergedRecovery[0].collab.timedOut, undefined, 'later success clears historical timedOut flag')
+  assert.equal(mergedRecovery[0].collab.targetStatus, 'idle')
+  assert.equal(mergedRecovery[0].collab.hasReply, true)
+  assert.match(formatCollabActionText(mergedRecovery[0].collab, false), /已接收.*执行结果/)
+
+  // P2-01: Legacy get_session missing hasReply uses neutral status check label, never falsely claims collected result
+  const legacyGet = makeCollab({
+    id: 'clb_legacy_get',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+  })
+  assert.match(formatCollabActionText(legacyGet, false), /已查询.*状态/)
+
+  // P1-02: wait=false start_session with targetStatus:'running' stays running before peerRunningIdsByHost arrives,
+  // and transitions to idle once a newer summary supersedes it
+  const bgStart = makeCollab({
+    id: 'clb_bg_1',
+    action: 'start_session',
+    status: 'done',
+    targetSessionId: 'brand_new_bg',
+    targetStatus: 'running',
+    hasReply: false,
+    startedAt: '2026-12-28T10:05:00.000Z',
+    finishedAt: '2026-12-28T10:05:00.100Z',
+    durationMs: 100,
+  })
+  const preSyncCtx = {
+    ...ctx,
+    peerSessionsByHost: { host_linux: [] },
+    peerRunningIdsByHost: { host_linux: [] },
+  }
+  assert.equal(resolveCollabTarget(bgStart, preSyncCtx).liveRunning, true, 'wait=false targetStatus:running stays live before sync')
+  assert.match(formatCollabActionText(bgStart, false), /后台运行中/)
+  const postSyncIdleCtx = {
+    ...ctx,
+    peerSessionsByHost: {
+      host_linux: [makeSummary({ id: 'brand_new_bg', updatedAt: '2026-12-28T10:06:00.000Z' })],
+    },
+    peerRunningIdsByHost: { host_linux: [] },
+  }
+  assert.equal(resolveCollabTarget(bgStart, postSyncIdleCtx).liveRunning, false, 'fresher idle summary supersedes stale targetStatus:running')
+
+  // P1-03: Day-1 dispatch + Day-2 status check must NOT inflate duration to 24h
+  const day1Start = makeCollab({
+    id: 'clb_d1',
+    action: 'start_session',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    hasReply: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const day2Check = makeCollab({
+    id: 'clb_d2',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    hasReply: true,
+    startedAt: '2026-12-29T10:00:00.000Z',
+    finishedAt: '2026-12-29T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const crossDayMerged = mergeCollabTimeline([day1Start, day2Check], ctx)
+  assert.equal(crossDayMerged[0].totalDurationMs, 1_000, 'next-day poll does not inflate duration across 24h gap')
+
+  // Multi-turn: Day-1 start_session + Day-2 send_message scopes cycle startedAt/duration to Day-2
+  const day2FollowUp = makeCollab({
+    id: 'clb_d2_msg',
+    action: 'send_message',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    startedAt: '2026-12-29T11:00:00.000Z',
+    finishedAt: '2026-12-29T11:00:05.000Z',
+    durationMs: 5_000,
+  })
+  const multiTurnMerged = mergeCollabTimeline([day1Start, day2FollowUp], ctx)
+  assert.equal(multiTurnMerged[0].startedAt, '2026-12-29T11:00:00.000Z')
+  assert.equal(multiTurnMerged[0].totalDurationMs, 5_000)
+
+  // P1-04: Mixed multi-hop ancestor chain (Linux:G -> Linux:P -> Local:C -> Local:D) blocks D -> Linux:G inversion
+  const multiHopCtx = {
+    ...ctx,
+    localSessions: [
+      makeSummary({
+        id: 'local_C',
+        remoteOrigin: { hostId: 'host_linux', hostName: 'Linux Server', sessionId: 'linux_P' },
+      }),
+    ],
+    peerSessionsByHost: {
+      host_linux: [
+        makeSummary({ id: 'linux_G', title: 'Grandparent G' }),
+        makeSummary({ id: 'linux_P', parentSessionId: 'linux_G', title: 'Parent P' }),
+      ],
+    },
+  }
+  const grandChildD = {
+    id: 'local_D',
+    parentSessionId: 'local_C',
+    title: 'Grandchild D',
+    agentId: 'codex',
+    modelId: 'gpt-6.3-astra',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:01:00.000Z',
+    entries: [],
+    collabs: [
+      makeCollab({
+        id: 'clb_msg_grandparent',
+        action: 'send_message',
+        status: 'done',
+        targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux' },
+        targetSessionId: 'linux_G',
+      }),
+    ],
+  }
+  assert.equal(buildSessionWorkflowGraph(grandChildD, [], multiHopCtx, false, false).workers.length, 0)
+  assert.equal(extractRemoteLinkedSessions(grandChildD, multiHopCtx).length, 0)
+
+  // P1-05: Rejected send_message (status:'error') against foreign target never claims node
+  const failedSend = makeCollab({
+    id: 'clb_fail_send',
+    action: 'send_message',
+    status: 'error',
+    error: '权限不足',
+    targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux' },
+    targetSessionId: 'foreign_sess_x',
+  })
+  const failedSendSession = {
+    ...grandChildD,
+    id: 'caller_x',
+    parentSessionId: null,
+    collabs: [failedSend],
+  }
+  assert.equal(buildSessionWorkflowGraph(failedSendSession, [], ctx, false, false).workers.length, 0)
+  assert.equal(extractRemoteLinkedSessions(failedSendSession, ctx).length, 0)
+
+  // P2-04 / P2-05 / P2-06: Offline & revoked peers never count as done or running
+  const offlinePeer = { ...makePeer('host_off', 'Offline Box', 'dev_off'), online: false, state: 'disconnected' }
+  const offOnlyCtx = {
+    ...ctx,
+    remotePeers: [offlinePeer],
+    peerSessionsByHost: { host_off: [makeSummary({ id: 'off_child', title: 'Off Child' })] },
+    peerRunningIdsByHost: { host_off: ['off_child'], host_revoked: ['rev_run'] },
+  }
+  const offOnlySession = {
+    ...failedSendSession,
+    id: 'p_off_only',
+    collabs: [
+      makeCollab({
+        id: 'clb_off_dispatch',
+        action: 'start_session',
+        status: 'done',
+        targetHost: { hostId: 'host_off', hostName: 'Offline Box', platform: 'linux' },
+        targetSessionId: 'off_child',
+      }),
+    ],
+  }
+  const offOnlyGraph = buildSessionWorkflowGraph(offOnlySession, [], offOnlyCtx, false, false)
+  assert.equal(offOnlyGraph.offlineCount, 1)
+  assert.equal(offOnlyGraph.doneCount, 0)
+  assert.equal(offOnlyGraph.join?.status, 'offline')
+  assert.match(offOnlyGraph.join?.summary ?? '', /离线/)
+  // P2-05: Even a scope:'local' worker on an offline remote parent host renders as 'offline'
+  assert.equal(
+    resolveWorkflowVisualStatus({ ...offOnlyGraph.workers[0], scope: 'local', online: false, status: 'done' }),
+    'offline',
+  )
+  // P2-06: Revoked/missing peer is treated as offline (not liveRunning) when remotePeers is known
+  const revokedCollab = makeCollab({
+    id: 'clb_rev',
+    targetHost: { hostId: 'host_revoked', hostName: 'Revoked Box', platform: 'linux' },
+    targetSessionId: 'rev_run',
+    status: 'done',
+  })
+  assert.equal(resolveCollabTarget(revokedCollab, offOnlyCtx).liveRunning, false)
+})
+
+test('round-2 review regressions: out-of-order concurrent polls, day-1 wait=false + day-2 poll, local fresher running, dispatchAccepted errors, stop_session parity, and mixed done+offline join', () => {
+  // P1-01: Out-of-order concurrent polls — A finishes later (10:00:30, idle+reply) than B (10:00:10, running+timedOut)
+  const pollA = makeCollab({
+    id: 'clb_oo_a',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    hasReply: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:30.000Z',
+    durationMs: 30_000,
+  })
+  const pollB = makeCollab({
+    id: 'clb_oo_b',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    timedOut: true,
+    hasReply: false,
+    startedAt: '2026-12-28T10:00:05.000Z',
+    finishedAt: '2026-12-28T10:00:10.000Z',
+    durationMs: 5_000,
+  })
+  const mergedOO = mergeCollabTimeline([pollA, pollB], ctx)
+  assert.equal(mergedOO[0].collab.timedOut, undefined, 'later finishedAt response wins over earlier timed-out response')
+  assert.equal(mergedOO[0].collab.targetStatus, 'idle')
+  assert.equal(mergedOO[0].collab.hasReply, true)
+
+  // P1-02: Local child just dispatched (targetStatus:running newer than child summary) is NOT overwritten to done
+  const staleLocalChild = makeSummary({
+    id: 'local_fresh_child',
+    parentSessionId: 'parent_local_fresh',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:00:00.000Z',
+  })
+  const freshLocalCtx = {
+    ...ctx,
+    localSessions: [staleLocalChild],
+    localRunningIds: new Set(),
+  }
+  const freshLocalParent = {
+    id: 'parent_local_fresh',
+    title: 'Parent',
+    agentId: 'antigravity',
+    modelId: 'gemini-4-neon',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-28T09:59:00.000Z',
+    updatedAt: '2026-12-28T10:01:00.000Z',
+    entries: [],
+    collabs: [
+      makeCollab({
+        id: 'clb_loc_bg',
+        scope: 'agent',
+        action: 'start_session',
+        targetHost: null,
+        targetSessionId: 'local_fresh_child',
+        status: 'done',
+        targetStatus: 'running',
+        dispatchAccepted: true,
+        startedAt: '2026-12-28T10:00:05.000Z',
+        finishedAt: '2026-12-28T10:00:05.100Z',
+        durationMs: 100,
+      }),
+    ],
+  }
+  const freshLocalGraph = buildSessionWorkflowGraph(freshLocalParent, [staleLocalChild], freshLocalCtx, false, false)
+  assert.equal(freshLocalGraph.workers.length, 1)
+  assert.equal(freshLocalGraph.workers[0].status, 'running', 'fresher targetStatus:running survives local child summary merge')
+
+  // P1-03: Day-1 wait=false (targetStatus:'running') + Day-2 poll (+24h) does NOT inflate to 24 hours
+  const day1Async = makeCollab({
+    id: 'clb_async_d1',
+    action: 'start_session',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    dispatchAccepted: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const day2Idle = makeCollab({
+    id: 'clb_async_d2',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    hasReply: true,
+    startedAt: '2026-12-29T10:00:00.000Z',
+    finishedAt: '2026-12-29T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const mergedAsync24h = mergeCollabTimeline([day1Async, day2Idle], ctx)
+  assert.equal(mergedAsync24h[0].totalDurationMs, 1_000, 'async dispatch followed by next-day check stays bounded')
+
+  // P1-05: Accepted send_message that executed and failed IS kept as error worker; unaccepted error is dropped
+  const execFailedSend = makeCollab({
+    id: 'clb_exec_fail',
+    action: 'send_message',
+    status: 'error',
+    dispatchAccepted: true,
+    targetStatus: 'idle',
+    error: '模型执行失败',
+    targetSessionId: 'accepted_err_sess',
+  })
+  const rejectedSend = makeCollab({
+    id: 'clb_reject_send',
+    action: 'send_message',
+    status: 'error',
+    error: '权限不足',
+    targetSessionId: 'rejected_sess',
+  })
+  const mixedSendSession = {
+    ...freshLocalParent,
+    id: 'p_mixed_send',
+    collabs: [execFailedSend, rejectedSend],
+  }
+  const mixedSendGraph = buildSessionWorkflowGraph(mixedSendSession, [], ctx, false, false)
+  assert.deepEqual(mixedSendGraph.workers.map((w) => w.sessionId), ['accepted_err_sess'])
+  assert.equal(mixedSendGraph.workers[0].status, 'error')
+
+  // P1-09: stop_session after wait=false start_session updates BOTH workflow graph AND top remoteLinkedSessions
+  const bgDispatch = makeCollab({
+    id: 'clb_stop_bg',
+    action: 'start_session',
+    status: 'done',
+    targetSessionId: 'stopped_remote',
+    targetStatus: 'running',
+    dispatchAccepted: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:00.100Z',
+    durationMs: 100,
+  })
+  const stopEvent = makeCollab({
+    id: 'clb_stop_ev',
+    action: 'stop_session',
+    status: 'done',
+    targetSessionId: 'stopped_remote',
+    targetStatus: 'idle',
+    startedAt: '2026-12-28T10:00:05.000Z',
+    finishedAt: '2026-12-28T10:00:05.100Z',
+    durationMs: 100,
+  })
+  const preSyncNoRunCtx = {
+    ...ctx,
+    peerSessionsByHost: { host_linux: [] },
+    peerRunningIdsByHost: { host_linux: [] },
+  }
+  const stoppedSess = { ...freshLocalParent, id: 'p_stopped', collabs: [bgDispatch, stopEvent] }
+  const stoppedGraph = buildSessionWorkflowGraph(stoppedSess, [], preSyncNoRunCtx, false, false)
+  const stoppedLinked = extractRemoteLinkedSessions(stoppedSess, preSyncNoRunCtx)
+  assert.equal(stoppedGraph.workers.length, 1)
+  assert.equal(stoppedGraph.workers[0].status, 'done')
+  assert.equal(stoppedLinked.length, 1)
+  assert.equal(stoppedLinked[0].running, false, 'top bar and topology agree after stop_session')
+
+  // P2-01: Mixed 1 done + 1 offline worker does NOT mark join.status as 'done' (merged)
+  const offPeer = { ...makePeer('host_off2', 'Off2', 'dev_off2'), online: false, state: 'disconnected' }
+  const mixedOffCtx = {
+    ...ctx,
+    remotePeers: [...ctx.remotePeers, offPeer],
+    peerSessionsByHost: {
+      host_linux: [makeSummary({ id: 'done_remote', title: 'Done Remote' })],
+      host_off2: [makeSummary({ id: 'off_remote', title: 'Off Remote' })],
+    },
+    peerRunningIdsByHost: { host_linux: [], host_off2: [] },
+  }
+  const mixedOffSess = {
+    ...freshLocalParent,
+    id: 'p_mixed_off',
+    collabs: [
+      makeCollab({ id: 'c_done_r', targetSessionId: 'done_remote', status: 'done', targetStatus: 'idle' }),
+      makeCollab({
+        id: 'c_off_r',
+        targetHost: { hostId: 'host_off2', hostName: 'Off2', platform: 'linux' },
+        targetSessionId: 'off_remote',
+        status: 'done',
+      }),
+    ],
+  }
+  const mixedOffGraph = buildSessionWorkflowGraph(mixedOffSess, [], mixedOffCtx, false, false)
+  assert.equal(mixedOffGraph.doneCount, 1)
+  assert.equal(mixedOffGraph.offlineCount, 1)
+  assert.equal(mixedOffGraph.join?.status, 'offline', 'mixed done+offline join must not falsely report done/merged')
+})
+
+test('round-3 review regressions: unaccepted running send_message never flickers, mid-dispatch child summary preserves running, next-day live poll timer & overlapping intervals stay exact, stop_session idle beats stale running set, and historical timeout wording degrades cleanly', () => {
+  // P1-03: Unaccepted in-flight send_message (status:'running', no dispatchAccepted) must NOT claim foreign node
+  const pendingSendForeign = makeCollab({
+    id: 'clb_unacc_send',
+    action: 'send_message',
+    status: 'running',
+    targetHost: { hostId: 'host_linux', hostName: 'Linux Server', platform: 'linux' },
+    targetSessionId: 'foreign_unaccepted',
+  })
+  const baseSess = {
+    id: 'p_r3',
+    title: 'Main',
+    agentId: 'antigravity',
+    modelId: 'gemini-4-neon',
+    effort: null,
+    permissionMode: 'full',
+    createdAt: '2026-12-28T09:59:00.000Z',
+    updatedAt: '2026-12-28T10:01:00.000Z',
+    entries: [],
+    collabs: [pendingSendForeign],
+  }
+  assert.equal(buildSessionWorkflowGraph(baseSess, [], ctx, true, false).workers.length, 0)
+  assert.equal(extractRemoteLinkedSessions(baseSess, ctx).length, 0)
+  const acceptedSend = { ...pendingSendForeign, dispatchAccepted: true }
+  assert.equal(buildSessionWorkflowGraph({ ...baseSess, collabs: [acceptedSend] }, [], ctx, true, false).workers.length, 1)
+
+  // P1-04: Child summary created at 10:00:00.500 mid-dispatch (start 10:00:00.000 -> finish 10:00:01.000 running)
+  const midSummary = makeSummary({
+    id: 'local_mid_child',
+    parentSessionId: 'p_r3',
+    createdAt: '2026-12-28T10:00:00.500Z',
+    updatedAt: '2026-12-28T10:00:00.500Z',
+  })
+  const midDispatch = makeCollab({
+    id: 'clb_mid_start',
+    scope: 'agent',
+    action: 'start_session',
+    targetHost: null,
+    targetSessionId: 'local_mid_child',
+    status: 'done',
+    targetStatus: 'running',
+    dispatchAccepted: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const midCtx = { ...ctx, localSessions: [midSummary], localRunningIds: new Set() }
+  assert.equal(resolveCollabTarget(midDispatch, midCtx).liveRunning, true)
+  const midGraph = buildSessionWorkflowGraph({ ...baseSess, collabs: [midDispatch] }, [midSummary], midCtx, false, false)
+  assert.equal(midGraph.workers[0].status, 'running', 'response finishedAt freshness keeps local worker running')
+
+  // P1-05A: Day-1 async dispatch + Day-2 in-flight poll (1st AND 2nd consecutive) uses Day-2 live poll startedAt (never 24h)
+  const d1 = makeCollab({
+    id: 'clb_r3_d1',
+    action: 'start_session',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    dispatchAccepted: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const d2DonePoll = makeCollab({
+    id: 'clb_r3_d2_done',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    startedAt: '2026-12-29T10:00:00.000Z',
+    finishedAt: '2026-12-29T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const d2LivePoll = makeCollab({
+    id: 'clb_r3_d2',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'running',
+    targetSessionId: 'remote_sess_99',
+    startedAt: '2026-12-29T10:00:10.000Z',
+  })
+  const d2Merged = mergeCollabTimeline([d1, d2LivePoll], ctx)
+  assert.equal(d2Merged[0].startedAt, '2026-12-29T10:00:10.000Z')
+  const d2ConsecutiveMerged = mergeCollabTimeline([d1, d2DonePoll, d2LivePoll], ctx)
+  assert.equal(d2ConsecutiveMerged[0].startedAt, '2026-12-29T10:00:10.000Z', '2nd consecutive next-day live poll starts from its own startedAt')
+  const d2Graph = buildSessionWorkflowGraph({ ...baseSess, collabs: [d1, d2DonePoll, d2LivePoll] }, [], ctx, true, false)
+  assert.equal(d2Graph.workers[0].startedAt, '2026-12-29T10:00:10.000Z')
+
+  // P1-02 (Round 5): When dispatch history was rotated out and child is recovered via remoteOrigin,
+  // a live next-day get_session poll must time from poll.startedAt rather than child.createdAt (yesterday)
+  const rotatedOwnedCtx = {
+    ...ctx,
+    peerSessionsByHost: {
+      host_linux: [
+        makeSummary({
+          id: 'remote_sess_99',
+          createdAt: '2026-12-28T10:00:00.000Z',
+          updatedAt: '2026-12-28T10:01:00.000Z',
+          remoteOrigin: { hostId: 'host_mac', hostName: 'MacBook Pro', sessionId: 'p_r3', collabId: 'clb_old' },
+        }),
+      ],
+    },
+  }
+  const rotatedLiveMerged = mergeCollabTimeline([d2DonePoll, d2LivePoll], rotatedOwnedCtx)
+  assert.equal(rotatedLiveMerged[0].startedAt, '2026-12-29T10:00:10.000Z')
+  const rotatedLiveGraph = buildSessionWorkflowGraph(
+    { ...baseSess, collabs: [d2DonePoll, d2LivePoll] },
+    [],
+    rotatedOwnedCtx,
+    true,
+    false,
+  )
+  assert.equal(rotatedLiveGraph.workers.length, 1)
+  assert.equal(rotatedLiveGraph.workers[0].startedAt, '2026-12-29T10:00:10.000Z', 'rotated-history live poll does not fall back to child.createdAt')
+
+  // P2-01 (Round 4): Local child stopped with fresher targetStatus:'idle' beats stale localRunningIds
+  const staleLocalStopSummary = makeSummary({
+    id: 'local_stop_child',
+    parentSessionId: 'p_r3',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:01:00.000Z',
+  })
+  const localStopCtx = {
+    ...ctx,
+    localSessions: [staleLocalStopSummary],
+    localRunningIds: new Set(['local_stop_child']),
+  }
+  const localStartEv = makeCollab({
+    id: 'clb_ls_start',
+    scope: 'agent',
+    action: 'start_session',
+    targetHost: null,
+    targetSessionId: 'local_stop_child',
+    status: 'done',
+    targetStatus: 'running',
+    dispatchAccepted: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:00.100Z',
+  })
+  const localStopEv = makeCollab({
+    id: 'clb_ls_stop',
+    scope: 'agent',
+    action: 'stop_session',
+    targetHost: null,
+    targetSessionId: 'local_stop_child',
+    status: 'done',
+    targetStatus: 'idle',
+    startedAt: '2026-12-28T10:02:00.000Z',
+    finishedAt: '2026-12-28T10:02:00.100Z',
+  })
+  const localStopGraph = buildSessionWorkflowGraph(
+    { ...baseSess, collabs: [localStartEv, localStopEv] },
+    [staleLocalStopSummary],
+    localStopCtx,
+    false,
+    false,
+  )
+  assert.equal(localStopGraph.workers[0].status, 'done', 'fresher local stop_session idle beats stale localRunningIds')
+
+  // P1-05B: Overlapping concurrent polls (0..1s, 2..10s, 5..30s) span full 30s without early break
+  const overlapStart = makeCollab({
+    id: 'clb_ov_0',
+    action: 'start_session',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    dispatchAccepted: true,
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    durationMs: 1_000,
+  })
+  const overlapA = makeCollab({
+    id: 'clb_ov_a',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'running',
+    startedAt: '2026-12-28T10:00:02.000Z',
+    finishedAt: '2026-12-28T10:00:10.000Z',
+    durationMs: 8_000,
+  })
+  const overlapB = makeCollab({
+    id: 'clb_ov_b',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    hasReply: true,
+    startedAt: '2026-12-28T10:00:05.000Z',
+    finishedAt: '2026-12-28T10:00:30.000Z',
+    durationMs: 25_000,
+  })
+  const overlapMerged = mergeCollabTimeline([overlapStart, overlapA, overlapB], ctx)
+  assert.equal(overlapMerged[0].totalDurationMs, 30_000, 'overlapping poll B extends interval union to 30s')
+
+  // P2-03: Fresher stop_session returning targetStatus:'idle' overrides stale peerRunningIdsByHost
+  const fresherStop = makeCollab({
+    id: 'clb_stop_idle',
+    action: 'stop_session',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    startedAt: '2026-12-28T10:05:00.000Z',
+    finishedAt: '2026-12-28T10:05:00.100Z',
+    durationMs: 100,
+  })
+  // ctx.peerRunningIdsByHost still lists 'remote_sess_99' (stale), summary updatedAt is 10:01:00 < 10:05:00
+  const stoppedStaleGraph = buildSessionWorkflowGraph({ ...baseSess, collabs: [overlapStart, fresherStop] }, [], ctx, false, false)
+  const stoppedStaleLinked = extractRemoteLinkedSessions({ ...baseSess, collabs: [overlapStart, fresherStop] }, ctx)
+  assert.equal(stoppedStaleGraph.workers[0].status, 'done', 'fresher stop idle beats stale running set')
+  assert.equal(stoppedStaleLinked[0].running, false)
+
+  // P2-04: Historical timeout wording when target is no longer running does not claim still running
+  const histTimeout = makeCollab({
+    id: 'clb_hist_to',
+    action: 'get_session',
+    direction: 'inbound',
+    status: 'done',
+    targetSessionId: 'remote_sess_99',
+    targetStatus: 'idle',
+    timedOut: true,
+  })
+  assert.doesNotMatch(formatCollabActionText(histTimeout, false), /仍在运行/)
+  assert.match(formatCollabActionText(histTimeout, false), /当时等待结果超时/)
+
+  // Round 6 P2-01: Top bar derives directly from workflowWorkers and renders explicit offline status (never green check)
+  const subagentBarSrc = readFileSync(
+    new URL('../src/features/sessions/subagents/SessionSubagentBar.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(subagentBarSrc, /for \(const w of workflowWorkers\)/, 'top bar builds directly from workflowWorkers')
+  assert.match(subagentBarSrc, /const offline = !w\.online \|\| w\.status === 'offline'/, 'top bar tracks offline status explicitly')
+  assert.match(subagentBarSrc, /counts\.offline > 0/, 'top summary renders offline count instead of falling through to done check')
+  assert.match(subagentBarSrc, /item\.offline \?/, 'drawer rows render offline badge instead of green check')
+})
