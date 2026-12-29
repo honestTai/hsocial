@@ -2,6 +2,9 @@
   "version": "0.8.0",
   "siteUrl": "https://hsocial.app",
   "repo": "honestTai/hsocial",
+  "iosRepo": "honestTai/hsocial-mobile",
+  "androidRepo": "honestTai/hsocial-android",
+  "homebrewCmd": "brew install --cask honestTai/tap/hsocial",
   "iosTestFlightUrl": "https://testflight.apple.com/join/FnP6fz5z",
   "sponsorsEnabled": false,
   "sponsorEmail": "sponsor@hsocial.app",
@@ -31,48 +34,68 @@
   ],
   "defaultMarketplace": [
     {
-      "id": "x",
-      "kind": "plugin",
+      "id": "creator-studio",
+      "kind": "workspace-app",
       "origin": "hsocial",
-      "name": "X (Twitter)",
-      "enName": "X (Twitter)",
-      "version": "0.6.1",
+      "name": "自媒体工作台",
+      "enName": "Creator Studio",
+      "version": "1.0.0",
       "author": "hsocial 官方",
       "enAuthor": "hsocial Official",
-      "description": "推文检索、时间线追踪、热评采集、媒体下载、置顶推文与发文适配器（支持自动热更新）。",
-      "enDescription": "Tweet search, timelines, threads, media download, pinning, and publishing adapter with background auto-updates.",
+      "icon": "https://dl.hsocial.app/marketplace/icons/creator-studio.png",
+      "description": "多平台自媒体运营工作台：内置 X、YouTube、TikTok 适配器、数据看板、选题雷达、评论互动与定时复盘。",
+      "enDescription": "Multi-platform creator workbench bundling X, YouTube & TikTok adapters, analytics dashboards, trend radar, comments hub, and scheduled digests.",
       "featured": true,
       "tags": [
-        "social",
-        "plugin"
+        "workspace-app",
+        "creator"
       ]
     },
     {
-      "id": "youtube",
-      "kind": "plugin",
+      "id": "zz-geo",
+      "kind": "workspace-app",
       "origin": "hsocial",
-      "name": "YouTube",
-      "enName": "YouTube",
-      "version": "0.6.0",
+      "name": "GEO 证据工作台",
+      "enName": "ZZ Geo",
+      "version": "1.0.0",
       "author": "hsocial 官方",
       "enAuthor": "hsocial Official",
-      "description": "视频检索、多语字幕提取、评论采集、直播聊天与 Studio 发布适配器。",
-      "enDescription": "Video search, multilingual transcripts, comments, live chat, and Studio publishing adapter.",
+      "icon": "https://dl.hsocial.app/marketplace/icons/zz-geo.png",
+      "description": "零 API Key 开源 GEO 证据工作台：9 大 AI 网页平台采样租约、不可变证据账本、V2 指标与人工审批看板。",
+      "enDescription": "Zero-key GEO evidence workbench with 9 AI web platform capture leases, immutable evidence ledger, deterministic V2 metrics, and human approval.",
       "featured": true,
       "tags": [
-        "social",
-        "plugin"
+        "workspace-app",
+        "geo"
+      ]
+    },
+    {
+      "id": "device-doctor",
+      "kind": "workspace-app",
+      "origin": "hsocial",
+      "name": "设备管家",
+      "enName": "Device Doctor",
+      "version": "1.1.0",
+      "author": "hsocial 官方",
+      "enAuthor": "hsocial Official",
+      "icon": "https://dl.hsocial.app/marketplace/icons/device-doctor.png",
+      "description": "跨端设备 AI 体检、开发者级智能垃圾清理、软件全链路卸载与远程 Linux 节点巡检工作台。",
+      "enDescription": "Cross-platform AI system doctor, developer-grade smart cleaner, full app uninstaller, and remote Linux node health workbench.",
+      "featured": true,
+      "tags": [
+        "workspace-app",
+        "ops"
       ]
     }
   ],
   "zh": {
-    "metaTitle": "hsocial — 让你的所有电脑，成为你的 AI 团队",
-    "metaDesc": "hsocial 是开源的本地多设备 AI Agent 工作台。在 Mac、Windows 电脑和 Linux 服务器上运行 Codex、Claude Code、Antigravity 等智能体，用 iPhone 随时审批进度或 4K 接管桌面。全程 Noise IK 端到端加密。",
-    "keywords": "hsocial,AI Agent工作台,开源AI工作台,Claude Code客户端,Codex桌面端,Antigravity,Gemini CLI,MCP市场,4K远程桌面,本地语音输入,后台电脑操控,Noise IK加密,Linux无头节点,AGPL-3.0",
+    "metaTitle": "hsocial — 让你的 Agent 与设备，开始彼此社交",
+    "metaDesc": "hsocial 是开源的本地多设备 AI Agent 协同工作台。让 Mac、Windows、Linux 服务器上的 29 款引擎像团队一样实时分工与拓扑协作，共享记忆与 MCP；五端一次配对互相引荐，随时在 iOS / Android 审批或 4K 接管桌面。全程 Noise IK 端到端加密。",
+    "keywords": "hsocial,AI Agent社交,多设备多Agent拓扑,开源AI工作台,Claude Code客户端,Codex桌面端,Antigravity,MCP控制中心,工作台插件市场,4K远程桌面,本地语音输入,后台电脑操控,Noise IK加密,Linux无头节点,iOS,Android,AGPL-3.0",
     "nav": {
       "overview": "概览",
       "workbench": "工作台",
-      "remote": "远程互联",
+      "remote": "五端互联",
       "marketplace": "插件市场",
       "security": "隐私安全",
       "changelog": "更新日志",
@@ -86,28 +109,28 @@
     },
     "pages": {
       "home": {
-        "title": "hsocial — 让你的所有电脑，成为你的 AI 团队",
-        "desc": "开源本地多设备 AI Agent 工作台：统筹 7+ 智能体、双端 4K 硬件远程桌面、iPhone 伴侣、Noise IK 端到端加密与热加载插件市场。"
+        "title": "hsocial — 让你的 Agent 与设备，开始彼此社交",
+        "desc": "开源本地多设备 AI Agent 协同工作台：多设备多 Agent 实时 DAG 拓扑、29 款引擎与 MCP 控制中心、官方插件市场热加载、五端开源互联与 Noise IK 端到端加密。"
       },
       "workbench": {
-        "title": "工作台 — hsocial",
-        "desc": "统筹 Claude Code、Codex、Antigravity、Gemini、Kimi Code 等 7+ 引擎，原生内置终端、Git 工作树、Artifact 实时预览、本地语音与后台静默操控。"
+        "title": "工作台与多 Agent 拓扑 — hsocial",
+        "desc": "让 29 款 AI 引擎彼此分工协作：分屏工作流拓扑画布、独立 MCP 控制中心 v2、AI Tab 续写、Git 工作树、Artifact 实时预览、本地语音与后台静默操控。"
       },
       "remote": {
-        "title": "远程与互联 — hsocial",
-        "desc": "macOS 与 Windows 双端 4K/60fps 硬件 H.264 远程桌面、iPhone 伴侣与投屏、Noise IK 全设备 Mesh 与 7×24 Linux 云端个人助理。"
+        "title": "五端设备社交与 4K 控屏 — hsocial",
+        "desc": "macOS、Windows、Linux、iOS 与 Android 五端一次配对互相引荐：4K/60fps 硬件远程桌面、官方免费零知识中继与自建中继、64 MiB 文件收件箱与 7×24 云端节点。"
       },
       "marketplace": {
         "title": "官方插件市场 — hsocial",
-        "desc": "纯净开源核心，实时同步展示 hsocial 官方维护的热加载平台插件与扩展，支持 SHA-256 校验、后台自动更新与失败自动回滚。"
+        "desc": "纯净开源核心，实时同步展示 hsocial 官方维护的工作台应用插件（Workspace Apps）与扩展，支持 SHA-256 校验、后台自动更新与失败自动回滚。"
       },
       "security": {
-        "title": "隐私与安全架构 — hsocial",
-        "desc": "无云端账号、无托管中继、无密钥上传。Noise IK 端到端加密、三档设备权限矩阵、本地 0600 保险箱与 Ed25519 离线签名校验。"
+        "title": "隐私与零信任安全架构 — hsocial",
+        "desc": "亲密协作，也有清晰分寸。无云端账号，Noise IK 端到端加密、confirmToken 审批门、三档设备权限矩阵、0600+O_NOFOLLOW 保险箱与服务器单向不可反控铁律。"
       },
       "download": {
-        "title": "下载与部署 — hsocial",
-        "desc": "免费下载 hsocial macOS、Windows 原生桌面客户端（内置独立 Node.js v24）、加入 iPhone TestFlight 公测或一键部署 Linux 无头节点与私有中继。"
+        "title": "五端下载与部署 — hsocial",
+        "desc": "免费下载 hsocial macOS（Apple 公证 + Homebrew）、Windows 安装包（内置独立 Node.js v24），获取开源 iOS / Android 伴侣端或一键部署 Linux 节点。"
       },
       "changelog": {
         "title": "更新日志 — hsocial",
@@ -115,46 +138,145 @@
       },
       "privacy": {
         "title": "隐私政策 — hsocial",
-        "desc": "hsocial 隐私政策（含 iOS App、macOS / Windows 桌面端与 Linux 节点）：无云端账号、无广告追踪、不收集个人数据，Noise IK 端到端加密。"
+        "desc": "hsocial 隐私政策（含 iOS、Android、macOS、Windows 与 Linux 节点）：无云端账号、无广告追踪、不收集个人数据，Noise IK 端到端加密。"
       },
       "support": {
         "title": "技术支持与帮助 — hsocial",
-        "desc": "hsocial 官方技术支持、iOS 伴侣端快速配对指南、桌面端 GitHub 免费开源安装与常见问题排查。"
+        "desc": "hsocial 官方技术支持、五端快速配对指南、桌面端与开源移动端安装以及常见问题排查。"
       }
     },
     "home": {
       "ribbonPrefix": "现已发布",
-      "ribbonBody": "市场插件后台自动更新、内置独立 Node.js v24 与 macOS 灵动岛精修",
+      "ribbonBody": "多设备多 Agent 实时工作流拓扑、独立 MCP 控制中心 v2、工作台应用插件与五端开源互联",
       "ribbonLink": "查看更新日志",
-      "eyebrow": "AGPL-3.0 开源 · 本地优先 · 零云端托管",
-      "h1a": "让你的所有电脑，",
-      "h1b": "成为你的 AI 团队。",
-      "h1bNoDot": "成为你的 AI 团队",
-      "watchFilm": "观看 16 秒短片",
-      "filmBadge": "发布会短片 · 1080P 60FPS",
+      "eyebrow": "AGPL-3.0 开源 · 五端原生 · Noise IK 端到端加密",
+      "h1a": "让你的 Agent 与设备，",
+      "h1b": "开始彼此社交。",
+      "h1bNoDot": "开始彼此社交",
+      "sub": "在一座本地工作台里，让 Mac、Windows 和 Linux 上的 29 款 AI 引擎彼此分工对话、共享记忆与 MCP；让你的五台设备一次配对、互相引荐，出门用手机随时审批或 4K 接管桌面。",
+      "axis1Title": "Agent 与 Agent 社交",
+      "axis1Sub": "29 款引擎并发派发、Parent → Child 实时拓扑、本地共享记忆与同机 MCP 控制中心。",
+      "axis2Title": "设备与设备社交",
+      "axis2Sub": "Mac / Win / Linux / iOS / Android 一次配对互相引荐，加密互传、跨机唤醒与 4K 控屏。",
+      "watchFilm": "观看发布会短片",
+      "filmBadge": "发布会短片 · 4K 60FPS",
       "filmAriaSection": "hsocial 官方发布会短片",
-      "filmAriaVideo": "hsocial 16 秒官方宣传短片",
+      "filmAriaVideo": "hsocial 官方宣传短片",
       "filmAriaBeats": "宣传片章节",
-      "altDesktop": "hsocial macOS 多引擎桌面工作台主界面",
+      "altDesktop": "hsocial 多设备多智能体实时工作流拓扑",
       "altIphone": "hsocial iPhone 伴侣端界面",
-      "bentoEnginesTitle": "七款引擎，一处调度",
-      "bentoEnginesSub": "统一编排多款顶尖模型与智能体，按需分配额度，把复杂任务交给最合适的引擎。",
-      "bentoEnginesMore": "查看全部 7 款引擎与 30+ 供应商",
+      "topoTitle": "实时工作流拓扑",
+      "topoDemoHint": "点击节点查看实时详情或单次审批",
+      "topoLocalBadge": "橙流光 · 本机 Agent",
+      "topoRemoteBadge": "蓝流光 · 跨设备",
+      "topoRootTitle": "Windows PC · 主控编排",
+      "topoRootSub": "Antigravity · 派发 4 个节点",
+      "topoJoinTitle": "汇总收敛 & 交付输出",
+      "topoJoinWait": "等待 {r} 个运行中与 {w} 个待确认节点收敛",
+      "topoJoinRunning": "等待 {r} 个运行中节点收敛",
+      "topoJoinDone": "全部 {n} 个节点已收敛 · 交付就绪",
+      "topoApprove": "批准放行",
+      "topoReset": "重置演示",
+      "topoPromptLbl": "主会话指令",
+      "topoPromptText": "“同步巡检本机 Windows、MacBook Pro（Codex + Antigravity 双引擎）和 Linux Relay 节点，汇总状态与测试结果后交我审批。”",
+      "topoTyped": "等 4 个节点收敛完成后，把验收摘要同步给 ",
+      "topoGhost": "iPhone 收件箱并生成双语更新日志…",
+      "topoTarget": "派发目标 · 本机 + MacBook Pro + Linux Relay",
+      "topoTabAccept": "采纳 AI 续写",
+      "topoNodes": [
+        {
+          "id": "n1",
+          "scope": "local",
+          "os": "win",
+          "mark": "A",
+          "bg": "#eff6ff",
+          "fg": "#2563eb",
+          "agent": "Antigravity",
+          "host": "Windows PC",
+          "title": "Windows 只读巡检员",
+          "role": "本机子智能体 · 仓库与行数核验",
+          "transport": "本机",
+          "status": "running",
+          "dur": 3,
+          "log": "纯只读巡检任务，严禁修改任何文件。\n1. 核对当前 git 分支与最新 commit\n2. 校验内置 Node.js v24 运行时版本\n3. 统计工作流拓扑核心组件精确行数"
+        },
+        {
+          "id": "n2",
+          "scope": "remote",
+          "os": "mac",
+          "mark": "C",
+          "bg": "#eef2ff",
+          "fg": "#4f46e5",
+          "agent": "Codex",
+          "host": "MacBook Pro",
+          "title": "MacBook Pro",
+          "role": "Mac Codex 协议巡检员",
+          "transport": "LAN 8ms",
+          "status": "running",
+          "dur": 2,
+          "log": "[MacBook Pro · LAN 8ms · Codex] 正在核验跨设备文件收件箱与 O_NOFOLLOW 原子写盘回归测试…\n✓ 打开阶段授权竞态防护与 SHA-256 校验通过。"
+        },
+        {
+          "id": "n3",
+          "scope": "remote",
+          "os": "mac",
+          "mark": "A",
+          "bg": "#fff1eb",
+          "fg": "#e55210",
+          "agent": "Antigravity",
+          "host": "MacBook Pro",
+          "title": "MacBook Pro",
+          "role": "Mac Antigravity 界面巡检员",
+          "transport": "LAN 8ms",
+          "status": "running",
+          "dur": 2,
+          "log": "[MacBook Pro · LAN 8ms · Antigravity] 正在核验中性细线卡片、中文表格列宽保护与拓扑折叠动画…\n✓ 五端界面规范与响应布局校验通过。"
+        },
+        {
+          "id": "n4",
+          "scope": "remote",
+          "os": "linux",
+          "mark": "C",
+          "bg": "#eef2ff",
+          "fg": "#4f46e5",
+          "agent": "Codex",
+          "host": "relay-ops-bot",
+          "title": "relay-ops-bot",
+          "role": "Relay Linux 巡检与发版确认",
+          "transport": "Relay 24ms",
+          "status": "waiting",
+          "dur": 0,
+          "confirmCmd": "hsocial release verify --target all --confirm-token tok_8f2a",
+          "log": "[relay-ops-bot · Linux Cloud · Noise IK] 全量测试与 26 核心 MCP 注解契约全绿。\n⚠ 写入操作已暂停，等待本机或手机端单次 confirmToken 确认。"
+        }
+      ],
+      "pluginsEyebrow": "官方插件市场 · 后台实时同步",
+      "pluginsTitle": "纯净开源核心，按需热装官方插件",
+      "pluginsSub": "主仓保持 100% 平台无关；以下扩展实时同步自官方市场，桌面端一键热装即用，支持 SHA-256 校验与后台自动更新。",
+      "pluginsMore": "前往插件市场",
+      "bentoEnginesTitle": "29 款引擎 · 独立 MCP 控制中心",
+      "bentoEnginesSub": "同一台电脑接入一次 MCP，全部 29 款引擎自动共享；内置官方直登、30+ 供应商预设与跨智能体本地共享记忆。",
+      "bentoEnginesMore": "探索工作台与 MCP 控制中心",
+      "engineDetails": [
+        "官方直登 · 实时转向",
+        "Fast Mode · 共享 MCP",
+        "SHA-512 托管 · 拓扑编排",
+        "29 款引擎 · 30+ 供应商"
+      ],
       "bentoRdTitle": "双端 4K / 60fps 硬件控屏",
-      "bentoRdSub": "以超低延迟远程操控你的电脑，代码、设计、演示都如本地般顺滑。",
+      "bentoRdSub": "macOS 与 Windows 原生硬件编码，iOS / Android 随手触控审批，默认关闭、随时一键急停。",
       "rdStop": "一键急停",
       "rdResume": "恢复控屏",
       "bentoVoiceTitle": "本地语音 · 零上传",
-      "bentoVoiceSub": "在你的设备上完成语音识别与指令理解，对话内容始终留在本地。",
+      "bentoVoiceSub": "在你的设备上完成离线语音识别与指令理解，搭配后台静默操控与灵动岛状态，始终留在本地。",
       "voiceLive": "聆听中",
       "voicePaused": "已暂停",
-      "filmTitleNoDot": "十六秒，看懂多设备如何并肩作战",
-      "closingTitle": "你的设备与代码，始终只属于你。",
-      "closingCta": "探索安全架构",
+      "filmTitleNoDot": "十六秒，看懂 Agent 与设备如何彼此社交",
+      "closingTitle": "亲密协作，也有清晰边界。",
+      "closingCta": "探索零信任架构",
       "partnerLabel": "首席生态伙伴 · HRouter",
       "partnerDesc": "面向高并发 AI 编程与多 Agent 协作的直连模型路由 —— 支持 Claude、Codex、GPT、Gemini 按量直连，24h 官方指纹验真，已在 hsocial 内置 30 秒一键预设。",
-      "iosTitleNoDot": "离开工位，掌控依然在手",
-      "sub": "让 Codex 在 Mac 上写代码，让 Claude Code 在 Linux 服务器上查日志。出门后，用 iPhone 查看进度、审批请求，或直接 4K 接管桌面。",
+      "iosTitleNoDot": "离开工位，五端依然彼此在线",
       "ctaPrimaryMac": "下载 macOS 版",
       "ctaPrimaryWin": "下载 Windows 版",
       "ctaPrimaryLinux": "部署 Linux 节点",
@@ -162,213 +284,134 @@
       "metaChips": [
         "macOS 14+",
         "Windows x64",
-        "Linux 无头节点",
-        "iPhone 伴侣",
-        "Noise IK 端到端加密"
+        "Linux 节点",
+        "iOS 开源",
+        "Android 开源",
+        "Noise IK 加密"
       ],
       "filmEyebrow": "发布会短片",
       "filmTitle": "每一台设备，各司其职。",
       "filmSub": "16 秒速览多引擎协同、实时差异审查、4K 远程控屏与零信任审批门。",
-      "tiles": {
-        "remote": {
-          "eyebrow": "远程与全设备 Mesh",
-          "title": "4K / 60fps 硬件控屏。",
-          "sub": "macOS 与 Windows 双端原生编码，iPhone 随手遥控与投屏，一次配对织成私有算力网。",
-          "cta": "深入了解",
-          "cta2": "立即下载"
-        },
-        "workbench": {
-          "eyebrow": "多引擎工作台",
-          "title": "七款引擎，一处调度。",
-          "sub": "原生内置终端、Git 工作树、Artifact 实时预览与 30+ 模型供应商一键切换。",
-          "cta": "探索工作台",
-          "cta2": "插件市场"
-        },
-        "security": {
-          "eyebrow": "零信任边界",
-          "title": "零云端托管。",
-          "sub": "Noise IK 端到端加密、本地 0600 凭证保险箱与三档可审计权限模型。",
-          "cta": "查看安全架构",
-          "cta2": "安全白皮书"
-        },
-        "marketplace": {
-          "eyebrow": "热加载生态",
-          "title": "纯净核心，按需扩展。",
-          "sub": "官方 MCP 与平台插件一键热装至 ~/.hsocial/plugins/，支持后台静默更新与自动回滚。",
-          "cta": "浏览插件市场",
-          "cta2": "插件 SDK"
-        }
-      },
-      "iosEyebrow": "iPhone 伴侣端 · TestFlight 公测",
+      "iosEyebrow": "iOS & Android 开源伴侣端",
       "iosTitle": "离开工位，掌控依然在手。",
-      "iosSub": "通过局域网、Tailscale 或你的自建零知识中继直连桌面与服务器。无需云账号，在手机上随时审批高危命令、触控 4K 桌面或保存 exports/ 成品。",
+      "iosSub": "通过局域网、Tailscale、官方免费零知识中继或自建私有中继直连电脑与服务器。无需云账号，在手机上随时审批写入、触控 4K 桌面或接收 exports/ 文件。",
       "iosBullets": [
-        "扫码或 8 位短码端到端加密配对",
-        "高危写入命令自动停住，单手一键放行或拒绝",
-        "原生 Liquid Glass 界面，支持将 iPhone 投屏至电脑"
+        "iOS（hsocial-mobile）与 Android（hsocial-android，零 GMS）全面开源",
+        "高危写入自动停住等待 confirmToken 单次放行",
+        "支持工作台插件移动桥接与 iPhone 投屏至电脑"
       ],
-      "iosCta": "加入 TestFlight 公测",
-      "iosMore": "了解全设备互联",
-      "ossEyebrow": "AGPL-3.0 开源社区",
-      "ossTitle": "完全透明，由社区共同打磨。",
-      "ossSub": "核心 CLI、26 工具 MCP、桌面工作台与 Linux 执行节点全部公开可审计。零会员墙、零激活码、永远免费开源。",
-      "ossStar": "在 GitHub 上点 Star",
-      "ossDownload": "获取全平台客户端"
+      "iosCta": "加入 iOS TestFlight",
+      "iosMore": "了解五端互联"
     },
     "workbench": {
       "subTitle": "工作台",
-      "eyebrow": "多引擎 AI 指挥中心",
-      "eyebrowFull": "工作台 · 多引擎 AI 指挥中心",
-      "h1": "一座工作台，统筹你的全部 AI 引擎。",
-      "h1Short": "七款引擎，一处从容",
-      "altMain": "hsocial 真实会话与右侧 Git 工作树及文件面板",
+      "eyebrow": "AGENT 与 AGENT 社交指挥中心",
+      "eyebrowFull": "工作台 · 29 款引擎与实时协同拓扑",
+      "h1": "一座工作台，让 29 款引擎并肩社交。",
+      "h1Short": "29 款引擎，一处协同",
+      "altMain": "hsocial 多设备工作流拓扑与会话界面",
       "ariaModules": "工作台核心模块",
       "wf1Title": "研发工程",
-      "wf1Desc": "从需求到代码、生成、修改、评审一体化，高效推进工程迭代。",
-      "wf2Title": "自媒体运营",
-      "wf2Desc": "选题、生成、校对与发布流程自动化，发布前强制显式审批确认。",
-      "wf3Title": "办公交付",
-      "wf3Desc": "文档、报告、演示稿与导出产物一站式完成，手机随时直取原件。",
-      "approveTitle": "内容发布审批",
-      "approveSub": "发布推文",
+      "wf1Desc": "本机与远端多 Agent 并发写代码、跑回归与审 Diff，结论自动收敛回主会话。",
+      "wf2Title": "插件扩展协作",
+      "wf2Desc": "从市场按需热装官方工作台插件，自动带入专属 MCP、Skills 与只读定时巡检。",
+      "wf3Title": "办公与文件交付",
+      "wf3Desc": "HTML、PPTX、Excel、Word 与 PDF 实时侧栏预览，64 MiB 加密收件箱直发手机。",
+      "approveTitle": "confirmToken 写入审批",
+      "approveSub": "单次作用域确认",
       "controlTerm": ">_ 辅助功能 + Apple Vision",
-      "ap1": "✓ 内容生成",
-      "ap2": "✓ 事实校对",
-      "ap3": "✓ 合规审查",
+      "ap1": "✓ 子 Agent 回归测试",
+      "ap2": "✓ 差异与安全自检",
+      "ap3": "✓ 只读白名单放行",
       "apDone": "已完成",
       "apPass": "通过",
       "apReject": "打回修改",
-      "apConfirm": "确认发布",
-      "apSent": "✓ 已发布",
+      "apConfirm": "批准放行",
+      "apSent": "✓ 已放行",
       "exportsCount": "3 个产物",
-      "sub": "不再在多个终端和浏览器标签页间疲于切换。hsocial 把你常用的编程与办公智能体、代码差异、终端、浏览器和产物预览，统一进一座原生桌面工作台。",
+      "sub": "告别割裂的终端孤岛。hsocial 把 29 款编程与办公智能体、分屏工作流拓扑、独立 MCP 控制中心、Git 工作树、终端与产物预览融进同一座原生工作台。",
       "ctaPrimary": "免费下载工作台",
       "ctaSecondary": "查看全部更新",
-      "inspectLabel": "点击切换工作台模块，了解界面分工",
+      "inspectLabel": "点击切换工作台核心模块",
       "inspectors": [
         {
-          "id": "engines",
-          "tab": "多引擎与路由",
-          "title": "7 款主流引擎同台协作，官方登录与供应商秒切",
-          "desc": "原生调度 Claude Code、Codex、Antigravity、Gemini、Kimi Code、Qwen Code 与 OpenCode。设置页支持官方账号登录、按智能体设定默认模型与 Codex 实时引导，并内置 DeepSeek、OpenRouter、Ollama 等 30+ 供应商预设与 CC Switch 只读导入。"
+          "id": "topology",
+          "tab": "多设备工作流拓扑",
+          "title": "分屏 DAG 拓扑画布，一眼看清本机与跨设备子 Agent 状态",
+          "desc": "主会话并发派发本机子智能体（橙流光）与远端设备节点（蓝流光），右侧点阵画布实时呈现扇出/收敛进度与节点详情，底部直接派发续写，支持 AI Tab 灰字补全。"
         },
         {
-          "id": "git",
-          "tab": "Git 工作树与文件",
-          "title": "不上传源码，在独立分支里写完、测完再交给你审",
-          "desc": "直接打开本机或远端服务器目录；右侧工作面板实时展示更改计数、文件差异与工作树切换，告别盲审代码。"
+          "id": "mcp",
+          "tab": "MCP 控制中心 v2",
+          "title": "从插件市场独立解耦，粘贴一次同机共享给全引擎",
+          "desc": "粘贴命令、URL 或 JSON 自动识别并去重，同机仅运行单一实例并支持远端主机 RPC；内置 Google Workspace 官方连接器与严格工作区隔离的 hsocial-chrome。"
+        },
+        {
+          "id": "engines",
+          "tab": "29 款引擎与路由",
+          "title": "17 款应用内一键安装，30+ 供应商预设与跨智能体共享记忆",
+          "desc": "原生调度 Claude Code、Codex、Antigravity、Gemini、Kimi Code、Cursor、Copilot CLI 等 29 款 ACP 引擎。支持官方账号直登、hsocial:// 深链导入与 CC Switch 只读导入。"
         },
         {
           "id": "artifact",
-          "tab": "Artifact 实时预览",
-          "title": "HTML、PPTX、Excel、Word 与 PDF，对话旁原生渲染",
-          "desc": "所有交付物自动落盘至 exports/ 目录，右侧栏实时预览交互式网页、图表看板与办公文档，按项目开启导出共享后手机即可直取原件。"
-        },
-        {
-          "id": "terminal",
-          "tab": "终端与内置浏览器",
-          "title": "Ctrl+` 随时唤起项目终端，Shell 代码块一键执行",
-          "desc": "内置 PTY 终端与隔离/桌面 Chrome 浏览器舞台，自动追踪后台开发服务和构建日志，支持用户一键接管交互。"
+          "tab": "Git、终端与产物预览",
+          "title": "不上传源码，在工作树写完测完并侧栏原生预览交付物",
+          "desc": "内置 PTY 终端（Ctrl+`）、Git 更改审查、隔离/桌面 Chrome 浏览器舞台，以及 HTML / PDF / DOCX / XLSX / PPTX 与本机流式音视频预览。"
         }
       ],
-      "wfEyebrow": "三大实战工作流",
-      "wfTitle": "研发、自媒体与办公交付，并行不乱。",
-      "wfSub": "所有任务都在你的真实本机与服务器目录中运行，配合热加载插件与显式审批门。",
-      "workflows": [
-        {
-          "id": "code",
-          "tag": "研发工程",
-          "title": "修完 Bug、跑通全量测试，再递上清晰 Diff",
-          "prompt": "“把登录重试和缓存边界一起修完，跑完 224 项测试把差异整理给我。”",
-          "points": [
-            "本机仓库原地读写，代码不离设备",
-            "内置 PTY 实时运行单测与类型检查",
-            "跨智能体本地共享记忆，偏好一次记住全引擎通用"
-          ]
-        },
-        {
-          "id": "media",
-          "tag": "自媒体运营",
-          "title": "按需热装平台插件，复盘数据并起草发布",
-          "prompt": "“拉取本周频道数据，挑 3 个高转化选题起草文稿，发布前给我审批。”",
-          "points": [
-            "市场一键热加载 X / YouTube 等官方插件",
-            "只读采集全自动，发文/删改/置顶强制确认",
-            "多账号会话隔离标记，避免误踢主力浏览器"
-          ]
-        },
-        {
-          "id": "office",
-          "tag": "办公交付",
-          "title": "生成看板、表格与演示文稿，iPhone 随时带走",
-          "prompt": "“按会议纪要生成 Q4 复盘 HTML 看板和进度表，保存到 exports/。”",
-          "points": [
-            "对话旁原生渲染 HTML / PDF / DOCX / XLSX / PPTX",
-            "按项目开启导出共享，手机随时预览保存原件",
-            "7×24 云端个人助理支持定时简报与 Google Workspace MCP"
-          ]
-        }
-      ],
-      "nativeEyebrow": "原生系统级能力",
-      "nativeTitle": "动口下令，后台静默交付。",
-      "nativeSub": "充分利用 macOS 与 Windows 原生框架，把语音与桌面自动化打磨到顺手而不打扰。",
       "voiceBadge": "零云端录音上传",
       "voiceTitle": "本地隐私实时语音输入",
-      "voiceDesc": "macOS 原生 AVAudioEngine + SFSpeechRecognizer，实时声波反馈、暂停/继续与中英混排自动标点；Windows / Linux 自动回落 Web Speech，自然口述复杂需求。",
-      "voiceQuote": "“帮我在 prod-linux 跑全量测试，通过后把 Q4 复盘做成 HTML 看板放进 exports/。”",
+      "voiceDesc": "macOS 原生 AVAudioEngine + SFSpeechRecognizer，实时声波反馈、暂停/继续与中英混排自动标点；Windows / Linux 自动回落 Web Speech，自然口述复杂任务。",
       "controlBadge": "不抢鼠标和前台焦点",
       "controlTitle": "macOS 后台静默电脑操控",
-      "controlDesc": "基于 Accessibility + Apple Vision 直接向目标窗口投递点击与文字，窗口被遮挡也能稳定执行。底层硬编码封禁 1Password、钥匙串、系统授权与 hsocial 自身审批弹窗。",
-      "controlTags": [
-        "窗口级精准投递",
-        "视觉坐标 + 文字识别",
-        "硬编码屏蔽密码库",
-        "随时人工接管"
-      ],
-      "specsEyebrow": "精雕细琢的工程细节",
-      "specsTitle": "开箱即用，处处省心。",
+      "controlDesc": "基于 Accessibility + Apple Vision 直接向目标窗口投递点击与输入，窗口被遮挡也能稳定执行。底层硬编码永久屏蔽 1Password、钥匙串、系统授权与 hsocial 审批弹窗。",
       "specs": [
         {
           "k": "Node.js v24",
           "t": "开箱内置独立运行时",
-          "d": "macOS / Windows 安装包内置独立 Node + npm/npx，同时始终优先尊重你本机已装的 nvm / Homebrew Node。"
+          "d": "macOS / Windows 安装包内置独立 Node + npm/npx，同时优先尊重你本机已装的 nvm / Homebrew Node。"
         },
         {
-          "k": "会话账本",
-          "t": "全设备用量与剩余额度",
-          "d": "优先展示各设备与 OAuth 剩余额度，支持 30 天与按小时消耗趋势、缓存读写构成和分页会话检索。"
+          "k": "定时任务隔离",
+          "t": "零 Token 哨兵 & 独立标签",
+          "d": "定时巡检会话在侧栏独立分组；支持先跑纯 Shell 哨兵，仅在触发阈值时才升级唤起 AI。"
         },
         {
-          "k": "0600 脱敏",
-          "t": "应用内本地崩溃诊断",
-          "d": "统一捕获 UI、Bridge 与 Rust 崩溃日志，本地自动剔除密钥、Cookie 与路径，支持预览后一键提交 Issue。"
+          "k": "AI Tab + 记忆",
+          "t": "上下文续写与共享记忆",
+          "d": "输入框提供上下文灰字续写一键采纳；本机共享记忆跨引擎生效且自动拒绝存储密钥。"
         },
         {
-          "k": "灵动岛 HUD",
-          "t": "macOS 顶部状态伴随",
-          "d": "后台运行长任务时在屏幕顶部轻巧呈现进度与待审批提醒，切回任意软件都不错过关键节点。"
+          "k": "灵动岛 + 0600",
+          "t": "实时遥测与本地脱敏诊断",
+          "d": "无边框灵动岛伴随长任务与待审批提醒，顶栏实时查看各设备内存进程与本地脱敏崩溃报告。"
         }
       ]
     },
     "remote": {
-      "subTitle": "远程与互联",
-      "eyebrow": "跨设备硬件互联",
-      "h1": "所有设备，织成一张只属于你的算力网。",
-      "h1Short": "所有设备，织成你的私有算力网",
+      "subTitle": "五端互联",
+      "eyebrow": "设备与设备社交网络",
+      "h1": "一次配对，五台设备互相引荐。",
+      "h1Short": "一次配对，五端互相引荐",
       "ariaTopos": "网络路由模式",
-      "ariaHub": "hsocial 全设备 Mesh 拓扑图",
+      "ariaHub": "hsocial 五端设备社交拓扑图",
       "altIphone": "hsocial iPhone 伴侣端",
-      "nodeMac": "MacBook Pro",
+      "nodeMac": "macOS",
       "nodeMacSub": "ScreenCaptureKit · 4K",
-      "nodeWin": "Windows PC",
+      "nodeWin": "Windows",
       "nodeWinSub": "原生 Rust DXGI · H.264",
       "nodeLinux": "Linux 节点",
-      "nodeLinuxSub": "7×24 无头节点 · 自建中继",
-      "nodeIphone": "iPhone",
-      "sub": "一次配对自动互相引荐，把你的 Mac、Windows 电脑、7×24 Linux 服务器和 iPhone 连成端到端加密私有 Mesh——局域网直连优先，外出自动切换最快自建中继。",
+      "nodeLinuxSub": "7×24 无头守护 · 定时哨兵",
+      "nodeIphone": "iOS & Android",
+      "sub": "把你的 Mac、Windows 电脑、7×24 Linux 服务器、iPhone 和 Android 织进同一张 Noise IK 端到端加密私有网——局域网直连优先，外出自动走 Tailscale、官方免费零知识中继或自建私有中继。",
       "ctaPrimary": "下载客户端",
       "ctaSecondary": "部署 Linux 节点",
       "metrics": [
+        {
+          "v": "5 端",
+          "u": "开源",
+          "l": "macOS · Windows · Linux · iOS · Android"
+        },
         {
           "v": "4K / 60",
           "u": "fps",
@@ -376,23 +419,15 @@
         },
         {
           "v": "64 MiB",
-          "u": "",
-          "l": "Noise 通道分块断点续传"
-        },
-        {
-          "v": "≤ 4",
-          "u": "中继",
-          "l": "自建零知识中继自动故障切换"
+          "u": "收件箱",
+          "l": "Noise 分块断点续传 + SHA-256 校验"
         },
         {
           "v": "0",
-          "u": "云托管",
-          "l": "无官方云账号、无中心转发服务器"
+          "u": "云账号",
+          "l": "零账号体系、端到端盲转密文"
         }
       ],
-      "rdEyebrow": "双端硬件远程桌面",
-      "rdTitle": "像坐在屏幕前一样流畅，而且随时一键急停。",
-      "rdSub": "默认单设备关闭，仅在你主动开启时可用。支持多显示器切换、剪贴板互通、RTT 自适应码率，以及 Mac / Windows / iPhone 间自由互控。",
       "rdCards": [
         {
           "badge": "macOS 被控端",
@@ -405,66 +440,58 @@
           "desc": "独立静态编译 Rust 被控端（免装额外运行库），GPU NV12 转换与 H.264 硬编（自动软编回落），支持 Per-Monitor DPI v2 与精准键鼠回放。"
         }
       ],
-      "topoEyebrow": "智能自适应路由",
-      "topoTitle": "局域网直连、Tailscale 或自建中继，无缝切换。",
-      "topoSub": "点选下方三种网络场景，查看 hsocial 如何保证外网秒连且全程零知识加密。",
       "topos": [
         {
           "id": "lan",
           "tab": "局域网直连",
           "latency": "< 3 ms · 零配置",
           "title": "同局域网自动发现，满速 4K 与高速文件互传",
-          "desc": "电脑与手机处于同一 Wi-Fi / 办公网时自动直连，不经任何中转，享受高达 60 Mbps 远程桌面与局域网满速 64 MiB 加密文件互传。"
+          "desc": "电脑与手机处于同一 Wi-Fi / 办公网时自动直连，不经任何中转，享受高达 60 Mbps 远程桌面与满速 64 MiB 加密文件收件箱互传。"
         },
         {
           "id": "vpn",
           "tab": "Tailscale / 虚拟内网",
           "latency": "点对点打洞直连",
           "title": "配合 Tailscale / ZeroTier，异地照样点对点",
-          "desc": "在办公室、咖啡馆或跨城市出差，只要设备挂在你的私有虚拟局域网内，hsocial 自动优先走直连隧道，零额外服务器成本。"
+          "desc": "在办公室、咖啡馆或跨城市出差，只要设备挂在你的私有虚拟局域网内，hsocial 自动优先走直连隧道，完整支持 4K 控屏与跨机协作。"
+        },
+        {
+          "id": "free-relay",
+          "tab": "官方免费零知识中继",
+          "latency": "Ed25519 短期票据",
+          "title": "零配置外网即连对话与审批，中继只盲转密文",
+          "desc": "内置官方免费零知识中继（Ed25519 短期票据鉴权、实时 WS 心跳测速、零账号）；为保障公平与隐私，4K 远程桌面策略仅限局域网、Tailscale 或自建私有中继使用。"
         },
         {
           "id": "relay",
-          "tab": "自建零知识中继",
-          "latency": "最多 4 节点自动容灾",
-          "title": "公网 4G/5G 秒连，中继只盲转 Noise 密文",
-          "desc": "在任意一台你自己的 Linux VPS 上一键部署内置中继与 HTTPS；设备自动测速并按优先级在最多 4 个中继间容灾切换，中继永远看不到明文。"
-        }
-      ],
-      "cloudEyebrow": "7×24 云端个人助理与服务器",
-      "cloudTitle": "电脑合盖休息，服务器继续替你值守。",
-      "cloudCards": [
-        {
-          "title": "一键部署 Linux 执行节点",
-          "desc": "在桌面端输入服务器地址与密码，自动安装同版本无头节点、内置零知识中继、配置 HTTPS 并完成端到端配对。"
-        },
-        {
-          "title": "常驻云端个人助理",
-          "desc": "运行在你的云端服务器上，处理定时巡检、调研汇总、日程与文档，支持接入 Google 官方 Workspace MCP（发邮件前先以卡片确认）。"
-        },
-        {
-          "title": "实时硬件监控 & 单向铁律",
-          "desc": "侧边栏实时显示每台设备的 CPU、内存与磁盘占用；权限流向严格单向——服务器永远无法反控你的个人电脑。"
+          "tab": "自建私有中继",
+          "latency": "最多 4 节点容灾",
+          "title": "公网 4G/5G 全功能无限制，自动测速容灾切换",
+          "desc": "在任意一台你自己的 Linux VPS 上一键部署无头节点与内置 HTTPS 中继；设备自动按实测 RTT 在最多 4 个自建中继间容灾切换，中继永远看不到明文。"
         }
       ]
     },
     "marketplace": {
       "subTitle": "官方插件市场",
       "eyebrow": "hsocial 官方插件市场 · 实时同步",
-      "eyebrowShort": "官方维护 · 实时同步",
-      "eyebrowFull": "官方插件市场 · 官方维护 · 实时同步",
+      "eyebrowShort": "官方维护 · 后台实时同步",
+      "eyebrowFull": "官方插件市场 · 官方维护 · 后台实时同步",
       "ariaTabs": "官方扩展筛选",
-      "h1": "纯净开源核心。按需热加载官方插件。",
-      "h1NoDot": "纯净开源核心，按需热加载官方插件",
-      "sub": "开源主仓刻意保持 100% 平台无关，零私域社交源码。这里实时拉取并仅展示由 hsocial 官方维护、经 SHA-256 校验的热加载插件与官方扩展；在桌面端「市场」一键安装至 ~/.hsocial/plugins/，每 6 小时后台静默自动更新。",
+      "h1": "纯净开源核心。按需热装官方插件。",
+      "h1NoDot": "纯净开源核心，按需热装官方插件",
+      "sub": "开源主仓保持 100% 平台无关，零私域平台源码。这里直接与官方市场后台实时同步，列出经 SHA-256 校验的工作台应用（Workspace Apps）与官方扩展；在桌面端「市场」一键安装至 ~/.hsocial/plugins/，每 6 小时静默更新且失败自动回滚。",
       "tabs": [
         {
           "id": "all",
           "label": "全部官方"
         },
         {
+          "id": "workspace-app",
+          "label": "工作台应用"
+        },
+        {
           "id": "plugin",
-          "label": "官方平台插件"
+          "label": "平台插件"
         },
         {
           "id": "mcp",
@@ -473,165 +500,155 @@
       ],
       "searchPh": "搜索官方插件或扩展名称...",
       "empty": "暂无匹配的官方扩展，试试其他关键词。",
-      "liveSynced": "实时同步自官方市场 · 共 {n} 项官方扩展",
+      "liveSynced": "实时同步自官方市场后台 · 共 {n} 项官方扩展",
       "officialBadge": "hsocial 官方",
+      "workspaceAppBadge": "工作台应用",
       "pluginBadge": "热加载插件",
       "mcpBadge": "官方 MCP",
       "installsUnit": "次安装",
-      "autoUpdatePill": "已启用官方插件每 6 小时自动检测更新，加载失败自动回滚旧版",
-      "devEyebrow": "面向开发者的开放接口",
-      "devTitle": "一行命令接入 Claude Code、Codex 与 Cursor。",
-      "devSub": "标准 stdio MCP 内置 26 个高频工具与严格只读白名单，热加载任何安装在 ~/.hsocial/plugins/ 中的社区或官方插件。",
+      "devTitle": "开放插件宿主 v1 与 26 工具 stdio MCP。",
       "sdkCards": [
         {
-          "t": "动态插件热加载",
-          "d": "所有外部平台适配器均以独立包安装至 ~/.hsocial/plugins/<id>/，免重编译主程序即可扩展完整 CLI 与 MCP 动作。"
+          "t": "Workspace-App 沙箱宿主",
+          "d": "支持在侧栏独立挂载工作台界面，并随包提供专属 MCP、Skills、后台服务与定时任务，同步桥接至移动端。"
         },
         {
-          "t": "Chrome 144+ 隔离采集",
-          "d": "支持 dedicated 独立浏览器与 shared_desktop 桌面连接双标记，防止轮换操作误踢用户主力 Chrome 会话。"
+          "t": "热加载与自动回滚",
+          "d": "插件独立安装于 ~/.hsocial/plugins/<id>/，免重编译主程序；每 6 小时静默检测更新，加载异常自动回滚旧版。"
         },
         {
-          "t": "只读白名单与显式确认",
-          "d": "25 项只读动作安全放行；发文、删评、置顶、长连接监听等写操作强制要求 confirm: true 才会执行。"
+          "t": "全注解只读白名单",
+          "d": "26 个开源核心 stdio MCP 工具全量标注标准布尔注解；写操作与外发强制要求显式 confirm: true。"
         }
-      ],
-      "sdkCta": "阅读插件 SDK 文档",
-      "mcpCta": "阅读 26 工具 MCP 文档"
+      ]
     },
     "security": {
       "subTitle": "隐私与安全",
       "eyebrow": "零信任本地优先架构",
-      "eyebrowFull": "零信任架构 · Noise IK",
+      "eyebrowFull": "零信任社交边界 · NOISE IK",
       "ariaTiers": "设备权限档位",
-      "h1": "你的设备、密钥与代码，始终只属于你。",
+      "h1": "亲密协作，也有清晰分寸。",
       "h1NoDot": "你的设备与代码，始终只属于你",
-      "pairLabel": "Noise IK · 6 位配对确认",
+      "pairLabel": "Noise IK · 6 位配对指纹",
       "pairVerified": "端到端已验证",
-      "pairRefresh": "刷新配对码",
-      "sub": "无云端账号，无强制订阅，无中心托管中继。从 Noise IK 端到端加密配对到 0600 本地保险箱，每一层边界都经得起开源代码逐行审计。",
-      "ctaAudit": "阅读 SECURITY.md",
-      "ctaGithub": "审计开源代码",
-      "matrixEyebrow": "三档设备权限矩阵",
+      "pairRefresh": "刷新指纹",
+      "sub": "无云端账号，无追踪 Cookie，无私域源码。每一次设备相认都经 6 位 Noise IK 指纹核对，每一台设备精准划定权限档位，服务器永远单向受控、绝不能反控个人电脑。",
       "matrixTitle": "每台配对设备，精准划定能做什么。",
-      "matrixSub": "点击切换下方三档授权级别，实时查看配对设备的能力边界（手机端上限默认锁定在「写入确认」）。",
       "levels": [
         {
           "name": "只读",
-          "desc": "只查看任务进度、浏览并下载已共享的 exports/ 文件，不能上传、删除或发起任何写入操作。"
+          "desc": "只查看实时拓扑与任务进度、下载共享的 exports/ 文件，不能上传、删除或发起任何写入操作。"
         },
         {
           "name": "写入确认",
-          "desc": "可发起任务、上传下载文件，所有写入与敏感命令均停下来等你确认批准（手机端默认上限）。"
+          "desc": "可发起任务与文件互传，所有写入与敏感命令均停下来等待作用域 confirmToken 批准（手机端默认上限）。"
         },
         {
           "name": "完全访问",
-          "desc": "允许远程修改工作台设置、推送供应商配置与完整目录访问，仅建议授予自己的主力电脑。"
+          "desc": "允许远程修改工作台设置、推送供应商配置与完整工作区访问，仅建议授予自己的主力电脑。"
         }
       ],
       "rows": [
-        "下载共享导出文件 (exports/)",
-        "发起任务写入与加密文件上传",
-        "查看已跟踪 Git 仓库差异",
+        "查看实时拓扑与下载共享产物 (exports/)",
+        "发起子 Agent 写入与 64 MiB 文件互传",
+        "审查本机与远端 Git 仓库差异",
         "4K 硬件远程桌面与终端接管",
         "修改工作台设置与模型供应商"
       ],
       "yes": "允许",
       "no": "禁止",
       "extra": "需在执行端单独开启",
-      "pillarsEyebrow": "五层纵深防护",
-      "pillarsTitle": "默认安全，而非事后补丁。",
+      "pillarsTitle": "六层纵深防线，默认安全。",
       "pillars": [
         {
           "k": "01",
           "t": "Noise IK / IKpsk1 端到端加密",
-          "d": "所有电脑、Linux 节点与手机通信均为端到端密文，首次配对经 6 位确认码核对；即使自建 WebSocket 中继也只能盲转密文。"
+          "d": "全设备直连与中继均只传输端到端密文，首次配对经 6 位指纹核对；任何中继都无法窥探明文。"
         },
         {
           "k": "02",
-          "t": "本地 0600 原子凭证保险箱",
-          "d": "API Key 与平台凭证仅存于本机 ~/.hsocial/（目录 0700 / 文件 0600），原子写回 + O_NOFOLLOW 禁止符号链接，日志与 MCP 返回自动脱敏。"
+          "t": "0600 + O_NOFOLLOW 凭证保险箱",
+          "d": "API Key 与凭证仅存于本机 ~/.hsocial/（0700 目录 / 0600 文件），原子写盘并拒绝符号链接，日志自动脱敏。"
         },
         {
           "k": "03",
-          "t": "Ed25519 离线签名校验",
-          "d": "官方桌面自动更新清单使用离线 Ed25519 私钥签名，客户端下载后先验签再核对 SHA-256 哈希，杜绝供应链篡改。"
+          "t": "服务器永不反控个人电脑",
+          "d": "权限严格单向：个人电脑与手机可调度云端 Linux 节点，但服务器永远无法反向控制你的个人电脑。"
         },
         {
           "k": "04",
           "t": "后台操控硬编码禁区",
-          "d": "macOS 后台静默电脑操控在底层永久拒绝触碰 1Password、Bitwarden、KeePassXC、钥匙串、系统授权框与 hsocial 审批窗口。"
+          "d": "macOS 后台静默操控底层永久拒绝触碰 1Password、Bitwarden、钥匙串、系统授权框与 hsocial 审批窗口。"
         },
         {
           "k": "05",
-          "t": "本地脱敏崩溃诊断",
-          "d": "崩溃报告仅写本机 ~/.hsocial/state/crash-reports/，发送反馈前本地自动剔除 Token、Cookie、邮箱、私网 IP 与家目录。"
+          "t": "Ed25519 离线签名 + Apple 公证",
+          "d": "自动更新清单经离线 Ed25519 私钥签名并核对 SHA-256，macOS 官方安装包通过 Developer ID 与 Apple 公证。"
         },
         {
           "k": "06",
-          "t": "只读白名单 + confirm 门禁",
-          "d": "26 工具 stdio MCP 内置严格只读白名单，任何写操作、外发与长监听必须显式携带 confirm: true。"
+          "t": "26 工具全注解 + confirmToken",
+          "d": "核心 MCP 全面标注标准只读/破坏性布尔注解，高危写入与跨端审批强制要求作用域单次确认。"
         }
       ]
     },
     "download": {
-      "subTitle": "Download 下载与部署",
-      "eyebrow": "免费 · 开源 · 几分钟上手",
+      "subTitle": "下载与部署",
+      "eyebrow": "免费 · 开源 · 五端原生",
       "signMeta": "Ed25519 离线签名校验 · 内置独立 Node.js v24",
-      "h1": "下载 hsocial，即刻组建你的 AI 团队。",
-      "h1Short": "下载 hsocial，即刻开始",
-      "iosBannerTitle": "iPhone 伴侣端 · TestFlight 公测",
-      "sub": "桌面端已内置独立 Node.js v24 运行时，开箱免配环境。所有官方安装包均经 Ed25519 离线签名与 SHA-256 校验。",
+      "h1": "下载 hsocial，让你的设备开始协作。",
+      "h1Short": "下载 hsocial，让设备彼此相认",
+      "iosBannerTitle": "iOS & Android 开源伴侣端",
+      "sub": "桌面端已内置独立 Node.js v24 运行时，开箱免配环境。五端全面开源，官方发布包附带 Ed25519 签名与 SHA-256 校验。",
       "recommended": "为当前设备推荐",
       "macTitle": "macOS 桌面端",
-      "macMeta": "macOS 14 Sonoma 及以上 · 内置独立 Node.js v24",
-      "macDesc": "完整体验 4K 硬件远程桌面（ScreenCaptureKit + VideoToolbox）、本地隐私语音输入、后台静默操控与灵动岛状态。",
+      "macMeta": "macOS 14 Sonoma+ · Apple 公证 · 内置 Node.js v24",
+      "macDesc": "支持多设备多 Agent 实时拓扑、4K 硬件远程桌面、本地隐私语音输入、后台静默操控与灵动岛状态。",
       "macArm": "下载 Apple 芯片版 (.dmg)",
       "macIntel": "Intel 芯片（源码构建）",
+      "brewLabel": "或使用 Homebrew Cask 一行安装",
       "winTitle": "Windows 桌面端",
-      "winMeta": "Windows 10 / 11 (x64) · 内置独立 Node.js v24",
+      "winMeta": "Windows 10 / 11 (x64) · 内置 Node.js v24",
       "winDesc": "原生 Tauri v2 工作台，内置独立 Rust 4K/60fps 硬件远程桌面被控端（DXGI + Media Foundation），免装额外运行库。",
       "winBtn": "下载 Windows 安装包 (.exe)",
       "winSigningNote": "Microsoft Store 微软签名 MSIX 版筹备上架中 · 直链包附 SHA256SUMS.txt",
       "winSigningPolicy": "代码签名策略",
       "ariaCliTabs": "命令行与 Linux 节点切换",
       "altLogo": "hsocial 图标",
-      "altIphone": "hsocial iPhone TestFlight 公测界面",
-      "iosBadge": "TestFlight 公开测试",
-      "iosTitle": "iPhone 伴侣端",
-      "iosDesc": "随时在手机上查看任务进度、审批高危写入、触控 4K 远程桌面、投屏至电脑并直接保存 exports/ 产物。",
-      "iosCta": "加入 Apple TestFlight",
-      "iosNote": "需先在 iPhone 安装 Apple TestFlight · 公开链接免费加入",
+      "altIphone": "hsocial 移动端伴侣界面",
+      "iosBadge": "双端开源",
+      "iosTitle": "iOS & Android 伴侣端",
+      "iosDesc": "随时在手机上查看多设备任务进度、单手审批 confirmToken、触控 4K 远程桌面、接收 64 MiB 文件并使用桥接的工作台插件。iOS 提供 TestFlight 公测与开源仓库；Android 基于 Kotlin + Compose（零 GMS 依赖）完全开源。",
+      "iosCta": "加入 iOS TestFlight",
+      "iosRepoCta": "iOS 开源仓库",
+      "androidRepoCta": "Android 开源仓库",
       "cliTitle": "命令行与 Linux 无头节点",
       "cliSub": "把任意 Linux VPS / NAS 变成 7×24 执行主机，或直接在终端接入 26 工具 stdio MCP。",
       "tabCli": "CLI & 26 工具 MCP",
       "tabLinux": "Linux 节点 & 自建中继",
-      "copy": "复制命令",
+      "copy": "复制",
       "copied": "已复制",
-      "linuxGuide": "完整 Docker / systemd 部署教程",
-      "githubAll": "查看 GitHub Releases 与 SHA256SUMS.txt",
-      "faqEyebrow": "常见问题",
       "faqTitle": "安装与使用答疑",
       "faqs": [
         {
           "q": "hsocial 收费吗？需要注册账号或买卡密吗？",
-          "a": "完全免费开源（AGPL-3.0）。无云端账号体系、无会员墙、无卡密激活码。所有 Agent 直接使用你自己的订阅或第三方 API（如 DeepSeek、OpenRouter、本地 Ollama 等）。"
+          "a": "完全免费开源（AGPL-3.0）。无云端账号体系、无会员墙、无卡密激活码。所有 Agent 直接使用你自己的官方订阅、本地 Ollama 或第三方模型 API。"
         },
         {
-          "q": "没有官方托管中继，出门在外手机怎么连回电脑？",
-          "a": "局域网内零配置秒连；外出推荐使用 Tailscale / ZeroTier 点对点直连，或在桌面端「添加服务器」一键将自建零知识中继部署到你的 Linux VPS 上，中继只盲转 Noise 密文。"
+          "q": "出门在外手机怎么连回电脑和服务器？",
+          "a": "局域网内零配置秒连；外网对话与审批可直接走内置的官方免费零知识中继（Ed25519 短期票据鉴权、只盲转密文、零账号）；如需 4K 远程桌面或无限制流量，可配合 Tailscale 点对点直连，或在桌面端一键将自建私有中继部署到你的 Linux VPS 上。"
         },
         {
           "q": "首次安装遇到 Windows SmartScreen 或 macOS 安全提示怎么办？",
-          "a": "所有官方发布包均附带 SHA256SUMS.txt 与 Ed25519 签名更新清单。Microsoft Store（微软官方签名 MSIX）正筹备上架；直链 .exe 安装包遇 SmartScreen 点「更多信息 → 仍要运行」即可。macOS 官方版已完成 Apple Developer ID 公证，若本地构建触发提示，在「系统设置 → 隐私与安全性」点「仍要打开」。"
+          "a": "macOS 官方发布包已完成 Developer ID 签名与 Apple 公证，安装零拦截（也支持 Homebrew Cask）。Windows Microsoft Store 微软签名 MSIX 版正筹备上架；直链 .exe 安装包附带 SHA256SUMS.txt，遇 SmartScreen 点「更多信息 → 仍要运行」即可。"
         },
         {
-          "q": "为什么刚装好执行 hsocial platforms 显示 0 个平台？",
-          "a": "开源主仓刻意保持 100% 平台无关，不包含任何闭源社交平台源码。需要 X、YouTube 或官方 MCP 时，在桌面端「市场」一键安装到 ~/.hsocial/plugins/ 即可自动发现与后台更新。"
+          "q": "为什么主仓里不包含各内容或业务平台的源码？插件怎么装？",
+          "a": "开源主仓刻意保持 100% 平台无关。需要工作台应用或平台适配器时，直接在桌面端「市场」一键安装至 ~/.hsocial/plugins/，客户端会自动做 SHA-256 校验并每 6 小时静默检测更新。"
         },
         {
           "q": "我的源码、聊天记录、语音和 API Key 会上传到云端吗？",
-          "a": "不会。源码、会话、本地语音识别与 0600 权限的 API Key 全部留在你自己的设备上。Agent 直接连接你配置的模型服务商。"
+          "a": "不会。源码、会话、共享记忆、本地语音识别与 0600 权限的 API Key 全部留在你自己的设备上。Agent 直接连接你配置的模型服务商。"
         },
         {
           "q": "如何申请成为 hsocial 赞助商或生态伙伴？",
@@ -669,36 +686,36 @@
     "privacy": {
       "eyebrow": "隐私政策",
       "h1": "零数据收集，原生本地优先",
-      "lead": "生效日期：2026-12-27 · 适用于 hsocial iOS 伴侣端、macOS / Windows 桌面端、CLI 与 Linux 无头节点。",
+      "lead": "生效日期：2026-12-29 · 适用于 hsocial iOS / Android 伴侣端、macOS / Windows 桌面端、CLI 与 Linux 无头节点。",
       "sections": [
         {
           "title": "1. 我们不收集任何个人数据",
           "paragraphs": [
-            "**hsocial 不收集、不追踪、不出售、也不向任何第三方共享你的个人数据。**无论是 iOS 客户端还是桌面端与命令行程序，均不设立云端用户账号体系，不集成广告或第三方统计 SDK，也不进行任何跨应用行为追踪。",
+            "**hsocial 不收集、不追踪、不出售、也不向任何第三方共享你的个人数据。**无论是移动端（iOS / Android，Android 零 GMS 依赖）还是桌面端与命令行程序，均不设立云端用户账号体系，不集成广告或第三方统计 SDK，也不进行任何跨应用行为追踪。",
             "你的对话记录、源代码、工作目录文件、语音输入与 API 密钥均仅保存在你自己的设备上。"
           ]
         },
         {
           "title": "2. 本地存储与端到端加密",
           "items": [
-            "**设备身份密钥：**仅在你的 iPhone 本地生成，并严格存放在 iOS 钥匙串（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）中，禁用 iCloud 同步备份。",
-            "**Noise IK / IKpsk1 端到端加密传输：**所有会话内容、审批请求、导出文件与远程桌面画面均通过局域网直连或你自行部署的零知识中继传输，全程为端到端密文。",
-            "**本地界面偏好：**轻量界面设置（如已选主机筛选、通知开关与语言偏好）仅保存在本机 `UserDefaults` 或浏览器本地存储中。"
+            "**设备身份密钥：**仅在你的设备本地生成，iOS 存放在钥匙串（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，禁用 iCloud 备份），桌面与 Linux 存于 `0600` 权限本地文件并启用 `O_NOFOLLOW` 原子写入。",
+            "**Noise IK / IKpsk1 端到端加密传输：**所有会话内容、审批请求、导出文件与远程桌面画面均通过局域网直连、官方免费零知识中继（短期 Ed25519 票据盲转密文）或你自建的私有中继传输，全程为端到端密文。",
+            "**本地界面偏好：**轻量界面设置仅保存在本机配置或浏览器本地存储中。"
           ]
         },
         {
-          "title": "3. iOS 系统权限用途说明",
+          "title": "3. 移动端系统权限用途说明",
           "items": [
             "**相机：**仅用于扫描电脑端或 Linux 节点展示的配对二维码，画面全程在本地即时解析，绝不上传。",
             "**本地网络 / Bonjour：**仅用于在同一局域网内发现并直连你已配对的 hsocial 主机（`_hsocial._tcp`）。",
-            "**相册写入：**仅在你主动将远程桌面截图或导出图片保存到系统相册时请求。",
-            "**屏幕广播扩展：**仅在你主动发起将 iPhone 画面投屏到自己已配对电脑时启用，全程走端到端加密通道。"
+            "**相册 / 文件写入：**仅在你主动保存远程桌面截图或收件箱导出文件时请求。",
+            "**屏幕广播扩展（iOS）：**仅在你主动发起将 iPhone 画面投屏到自己已配对电脑时启用，全程走端到端加密通道。"
           ]
         },
         {
           "title": "4. 联网说明、代码签名与联系方式",
           "paragraphs": [
-            "桌面端发布版仅向 `https://hsocial.app/api/updater/latest.json` 发起单次匿名只读 HTTPS 请求，用于拉取并校验离线 Ed25519 签名版本元数据（可在设置中关闭，绝不附带任何设备标识或个人数据）。其余所有网络请求——包括自建中继、模型供应商 API、可选插件市场扩展与可选 Google OAuth——均仅在用户主动配置或触发时发生。",
+            "桌面端发布版仅向 `https://hsocial.app/api/updater/latest.json` 发起匿名只读 HTTPS 请求校验离线 Ed25519 签名版本元数据（可在设置中关闭，不附带设备标识或个人数据）。其余所有网络请求——包括可选免费/自建中继、模型供应商 API、官方市场插件与可选 Google OAuth——均仅在用户主动配置或触发时发生。",
             "hsocial 基于 GNU AGPL-3.0 协议开源，你随时可以在 GitHub 上审计全部源代码、发布签名策略与安全架构。如有隐私咨询或安全漏洞反馈，欢迎发送邮件至 `{email}` 或通过 GitHub 提交反馈。"
           ]
         }
@@ -711,22 +728,22 @@
     "support": {
       "eyebrow": "技术支持",
       "h1": "快速上手 hsocial 与问题排查",
-      "lead": "hsocial iOS 版是免费开源的配套伴侣端，用于随时连接并掌控你在 macOS、Windows 与 Linux 上运行的 hsocial AI Agent 工作台。",
+      "lead": "hsocial 覆盖 macOS、Windows、Linux、iOS 与 Android 五端，全面开源免费，让你的所有设备与 Agent 像团队一样安全协作。",
       "ctaGithub": "打开 GitHub 仓库 ↗",
       "ctaIssues": "在 GitHub 提交问题 ↗",
-      "ctaDownload": "前往桌面端下载",
-      "setupTitle": "三步完成端到端加密配对",
+      "ctaDownload": "前往五端下载",
+      "setupTitle": "三步完成五端端到端加密配对",
       "setupSteps": [
-        "**安装免费桌面端或 Linux 节点：**从 GitHub 仓库或 [官网下载中心](/download) 安装开源 macOS / Windows 客户端，或通过 Docker 一键部署 7×24 Linux 无头节点。",
-        "**端到端加密配对：**在电脑端打开「设备与智能体 → 配对设备」，使用 iOS 伴侣端扫描二维码（或输入 8 位短码），并核对两端一致的 6 位 Noise IK 安全指纹。",
-        "**无电脑也可先体验：**首次打开 iOS 应用时，点击「免配对体验交互演示」，即可直接体验多设备会话、单次写入审批、定时任务与导出产物预览。"
+        "**安装桌面端或 Linux 节点：**从 [官网下载中心](/download) 安装 Apple 公证 macOS（或 `brew install --cask honestTai/tap/hsocial`）、Windows 客户端，或用 Docker 一键部署 7×24 Linux 无头节点。",
+        "**端到端加密配对与自动引荐：**在电脑端打开「设备与智能体 → 配对设备」，用 iOS（TestFlight / 开源 `hsocial-mobile`）或 Android（开源 `hsocial-android`）扫码并核对 6 位 Noise IK 指纹，配对一次后设备会自动互相引荐。",
+        "**无电脑也可先体验：**首次打开移动端时，点击「免配对体验交互演示」，即可直接体验多设备会话、单次写入审批、定时任务与导出产物预览。"
       ],
       "troubleTitle": "常见问题排查",
       "troubleItems": [
-        "**局域网内搜不到电脑：**请在 iPhone「系统设置 → 隐私与安全性 → 本地网络」中开启 hsocial 权限，并确认电脑与手机处于同一 Wi-Fi 或私有虚拟局域网。",
+        "**局域网内搜不到电脑：**请在手机系统设置中开启 hsocial 的本地网络权限，并确认电脑与手机处于同一 Wi-Fi 或私有虚拟局域网。",
         "**开启了 VPN / TUN 虚拟网卡：**若设备启用了系统级代理或 TUN 虚拟网卡，请将局域网网段加入直连放行规则。",
         "**Windows 防火墙拦截：**请在桌面端连通性诊断面板中，允许专用网络入站访问 TCP `18642` 端口。",
-        "**外出 4G / 5G 远程连接：**使用开源仓库自带的 Docker Compose 一键部署你的私有零知识中继，或配合 Tailscale / WireGuard 实现点对点直连。"
+        "**外出 4G / 5G 远程连接：**对话与审批可直接启用官方免费零知识中继；如需 4K 硬件控屏，请使用 Tailscale / WireGuard 或一键部署你的自建私有中继。"
       ],
       "contactTitle": "联系维护者与社区反馈",
       "contactDesc": "功能建议、缺陷反馈与开发者交流请优先前往 GitHub Issues，回复最快；如需直接支持或私密披露安全问题，请发邮件至 `{email}`。",
@@ -800,7 +817,7 @@
       "fs": "全屏"
     },
     "footer": {
-      "tagline": "开源本地多设备 AI Agent 工作台，一切连接与凭证由你掌控。",
+      "tagline": "开源本地多设备 AI 协同工作台，让 Agent 与设备安全社交。",
       "cols": {
         "explore": "探索产品",
         "get": "获取与部署",
@@ -809,14 +826,15 @@
       },
       "links": {
         "overview": "产品概览",
-        "workbench": "多引擎工作台",
-        "remote": "4K 远程与 Mesh",
+        "workbench": "工作台与拓扑",
+        "remote": "五端互联与控屏",
         "marketplace": "官方插件市场",
         "security": "隐私与安全架构",
-        "download": "下载中心",
+        "download": "五端下载中心",
         "mac": "macOS 桌面端",
         "win": "Windows 桌面端",
-        "ios": "iPhone TestFlight 公测 ↗",
+        "ios": "iOS TestFlight ↗",
+        "android": "Android 开源仓库 ↗",
         "linux": "Linux 节点与中继",
         "changelog": "更新日志",
         "quickstart": "快速上手指南",
@@ -831,17 +849,17 @@
         "sponsor": "申请成为赞助商",
         "hrouter": "HRouter（首席伙伴）"
       },
-      "legal": "基于 GNU AGPL-3.0 协议开源 · 无云端账号 · 无追踪 Cookie"
+      "legal": "基于 GNU AGPL-3.0 协议开源 · 五端原生 · 无云端账号 · 无追踪 Cookie"
     }
   },
   "en": {
-    "metaTitle": "hsocial — Turn all your computers into one AI team",
-    "metaDesc": "Open-source local-first multi-device AI Agent workbench. Run Codex, Claude Code, and Antigravity across Mac, Windows, and Linux servers, and monitor or take over in 4K from iPhone over Noise IK encryption.",
-    "keywords": "hsocial,AI Agent workbench,open source AI workbench,Claude Code GUI,Codex desktop,Antigravity,Gemini CLI,MCP marketplace,4K remote desktop,local voice input,silent computer control,Noise IK E2EE,headless Linux node,AGPL-3.0",
+    "metaTitle": "hsocial — Where your agents and devices socialize",
+    "metaDesc": "Open-source local-first multi-device AI Agent workbench. Let 29 engines collaborate across Mac, Windows, and Linux with live DAG topology, shared memory & MCP Control Center v2, while your five devices pair once over Noise IK and stay in command from iOS or Android.",
+    "keywords": "hsocial,AI agent social network,multi-device multi-agent topology,open source AI workbench,Claude Code GUI,Codex desktop,Antigravity,MCP Control Center,workspace-app marketplace,4K remote desktop,local voice input,silent computer control,Noise IK E2EE,iOS,Android,AGPL-3.0",
     "nav": {
       "overview": "Overview",
       "workbench": "Workbench",
-      "remote": "Remote & Mesh",
+      "remote": "5-Device Mesh",
       "marketplace": "Marketplace",
       "security": "Security",
       "changelog": "Changelog",
@@ -855,28 +873,28 @@
     },
     "pages": {
       "home": {
-        "title": "hsocial — Turn all your computers into one AI team",
-        "desc": "Open-source local-first AI Agent workbench: 7+ engines, 4K hardware Remote Desktop on macOS & Windows, iPhone companion, Noise IK encryption, and hot-loadable Marketplace."
+        "title": "hsocial — Where your agents and devices socialize",
+        "desc": "Open-source local-first AI Agent workbench: live multi-device multi-agent DAG topology, 29 ACP engines & MCP Control Center v2, live-synced Marketplace, and 5-platform Noise IK E2EE mesh."
       },
       "workbench": {
-        "title": "Workbench — hsocial",
-        "desc": "Orchestrate Claude Code, Codex, Antigravity, Gemini, Kimi Code and more with built-in terminal, Git worktrees, live Artifact preview, local Voice Input, and silent macOS control."
+        "title": "Workbench & Agent Topology — hsocial",
+        "desc": "Orchestrate 29 AI engines together: split workflow DAG canvas, standalone MCP Control Center v2, AI Tab completions, Git worktrees, live Artifacts, local Voice Input, and silent macOS control."
       },
       "remote": {
-        "title": "Remote & Mesh — hsocial",
-        "desc": "Native 4K/60fps hardware H.264 Remote Desktop on macOS & Windows, iPhone companion & mirroring, Noise IK device mesh, and 24/7 headless Linux cloud assistants."
+        "title": "5-Device Mesh & 4K Remote — hsocial",
+        "desc": "Pair macOS, Windows, Linux, iOS, and Android once into an encrypted mesh: 4K/60fps hardware Remote Desktop, official free zero-knowledge & self-hosted relays, 64 MiB transfer inbox, and 24/7 cloud nodes."
       },
       "marketplace": {
         "title": "Official Marketplace — hsocial",
-        "desc": "Clean open-source core with live official hot-loadable plugins maintained by hsocial, SHA-256 verified with silent background updates and rollback."
+        "desc": "Clean open-source core synced live with the official registry for SHA-256 verified Workspace Apps and hot-loadable extensions with silent auto-updates and rollback."
       },
       "security": {
         "title": "Security & Privacy — hsocial",
-        "desc": "Zero cloud accounts, zero hosted relays. Noise IK end-to-end encryption, three-tier device permission matrix, 0600 local vault, and Ed25519 offline signed updates."
+        "desc": "Close collaboration with clear boundaries. Zero cloud accounts, Noise IK E2EE, scoped confirmToken approvals, three-tier device grants, 0600+O_NOFOLLOW vault, and one-way server trust."
       },
       "download": {
-        "title": "Download — hsocial",
-        "desc": "Download hsocial for macOS and Windows (bundled standalone Node.js v24), join iPhone TestFlight beta, or deploy a headless Linux node and zero-knowledge relay."
+        "title": "Download across 5 Platforms — hsocial",
+        "desc": "Download Apple-notarized macOS (.dmg / Homebrew) and Windows installers (bundled Node.js v24), get open-source iOS & Android companions, or deploy a 24/7 headless Linux node."
       },
       "changelog": {
         "title": "Changelog — hsocial",
@@ -884,46 +902,145 @@
       },
       "privacy": {
         "title": "Privacy Policy — hsocial",
-        "desc": "Privacy Policy for hsocial (iOS, macOS, Windows, Linux): zero cloud accounts, zero tracking, zero data collection, Noise IK end-to-end encryption."
+        "desc": "Privacy Policy for hsocial (iOS, Android, macOS, Windows, Linux): zero cloud accounts, zero tracking, zero data collection, Noise IK end-to-end encryption."
       },
       "support": {
         "title": "Support & Help — hsocial",
-        "desc": "Official support for hsocial iOS companion and open-source Mac, Windows, and Linux desktop workbench on GitHub."
+        "desc": "Official support for hsocial across macOS, Windows, Linux, iOS, and Android with pairing and troubleshooting guides."
       }
     },
     "home": {
       "ribbonPrefix": "Now available",
-      "ribbonBody": "Automatic marketplace plugin updates, bundled Node.js v24, and borderless macOS Dynamic Island",
+      "ribbonBody": "Multi-device multi-agent workflow topology, MCP Control Center v2, Workspace Apps & 5-platform open-source mesh",
       "ribbonLink": "See what's new",
-      "eyebrow": "AGPL-3.0 Open Source · Local-First · Zero Cloud Custody",
-      "h1a": "Turn all your computers",
-      "h1b": "into one AI team.",
-      "h1bNoDot": "into one AI team",
-      "watchFilm": "Watch 16s Film",
-      "filmBadge": "LAUNCH FILM · 1080P 60FPS",
+      "eyebrow": "AGPL-3.0 Open Source · 5 Native Platforms · Noise IK E2EE",
+      "h1a": "Where your agents and devices",
+      "h1b": "socialize and ship together.",
+      "h1bNoDot": "socialize and ship together",
+      "sub": "Coordinate 29 AI engines across Mac, Windows, and Linux in one local workbench — sharing memory, MCP tools, and live sub-agent handoffs — while your five devices pair once, introduce each other, and stay in command from iOS or Android.",
+      "axis1Title": "Agent-to-Agent Social",
+      "axis1Sub": "29 engines delegating in parallel, Parent → Child live DAG topology, shared local memory & MCP Control Center v2.",
+      "axis2Title": "Device-to-Device Social",
+      "axis2Sub": "Mac, Windows, Linux, iOS & Android pair once and introduce each other — encrypted inbox, remote wake & 4K control.",
+      "watchFilm": "Watch Launch Film",
+      "filmBadge": "LAUNCH FILM · 4K 60FPS",
       "filmAriaSection": "hsocial Official Launch Film",
-      "filmAriaVideo": "hsocial 16-second official launch film",
+      "filmAriaVideo": "hsocial official launch film",
       "filmAriaBeats": "Launch film chapters",
-      "altDesktop": "hsocial macOS multi-engine desktop workbench interface",
+      "altDesktop": "hsocial multi-device multi-agent live workflow topology",
       "altIphone": "hsocial iPhone companion app interface",
-      "bentoEnginesTitle": "Seven engines, one desk",
-      "bentoEnginesSub": "Orchestrate leading AI coding and office agents side by side with inline live OAuth quotas.",
-      "bentoEnginesMore": "Explore all 7+ engines & 30+ providers",
-      "bentoRdTitle": "Dual-platform 4K / 60fps Remote",
-      "bentoRdSub": "Native hardware H.264 on macOS & Windows — smooth as sitting right at your desk.",
+      "topoTitle": "Live Workflow Topology",
+      "topoDemoHint": "Click any node to inspect live state or approve",
+      "topoLocalBadge": "Ember · Local Agent",
+      "topoRemoteBadge": "Blue · Cross-Device",
+      "topoRootTitle": "Windows PC · Orchestrator",
+      "topoRootSub": "Antigravity · Dispatched 4 nodes",
+      "topoJoinTitle": "Merge & Deliver Output",
+      "topoJoinWait": "Waiting on {r} live & {w} approval node to merge",
+      "topoJoinRunning": "Waiting on {r} live nodes to merge",
+      "topoJoinDone": "All {n} nodes merged · Ready to deliver",
+      "topoApprove": "Approve",
+      "topoReset": "Reset Demo",
+      "topoPromptLbl": "Coordinator Prompt",
+      "topoPromptText": "\"Fan out read-only audits across local Windows, MacBook Pro (Codex + Antigravity), and Linux Relay, then merge results for release sign-off.\"",
+      "topoTyped": "Once all 4 nodes merge, forward the summary to ",
+      "topoGhost": "iPhone transfer inbox and draft bilingual release notes…",
+      "topoTarget": "Targets · Local + MacBook Pro + Linux Relay",
+      "topoTabAccept": "Accept AI Tab",
+      "topoNodes": [
+        {
+          "id": "n1",
+          "scope": "local",
+          "os": "win",
+          "mark": "A",
+          "bg": "#eff6ff",
+          "fg": "#2563eb",
+          "agent": "Antigravity",
+          "host": "Windows PC",
+          "title": "Windows Read-Only Audit",
+          "role": "Local Sub-Agent · Repo & LOC Check",
+          "transport": "Local",
+          "status": "running",
+          "dur": 3,
+          "log": "Read-only inspection task (zero file edits):\n1. Verify current git branch & latest commit SHA\n2. Check bundled Node.js v24 runtime version\n3. Count exact lines of core workflow topology components"
+        },
+        {
+          "id": "n2",
+          "scope": "remote",
+          "os": "mac",
+          "mark": "C",
+          "bg": "#eef2ff",
+          "fg": "#4f46e5",
+          "agent": "Codex",
+          "host": "MacBook Pro",
+          "title": "MacBook Pro",
+          "role": "Mac Codex Protocol Audit",
+          "transport": "LAN 8ms",
+          "status": "running",
+          "dur": 2,
+          "log": "[MacBook Pro · LAN 8ms · Codex] Auditing cross-device transfer inbox & O_NOFOLLOW atomic writes…\n✓ Opening-stage grant guard & SHA-256 verification passed."
+        },
+        {
+          "id": "n3",
+          "scope": "remote",
+          "os": "mac",
+          "mark": "A",
+          "bg": "#fff1eb",
+          "fg": "#e55210",
+          "agent": "Antigravity",
+          "host": "MacBook Pro",
+          "title": "MacBook Pro",
+          "role": "Mac Antigravity UI Audit",
+          "transport": "LAN 8ms",
+          "status": "running",
+          "dur": 2,
+          "log": "[MacBook Pro · LAN 8ms · Antigravity] Verifying hairline card polish, CJK table widths & smooth collapse…\n✓ Five-platform UI contract checks passed."
+        },
+        {
+          "id": "n4",
+          "scope": "remote",
+          "os": "linux",
+          "mark": "C",
+          "bg": "#eef2ff",
+          "fg": "#4f46e5",
+          "agent": "Codex",
+          "host": "relay-ops-bot",
+          "title": "relay-ops-bot",
+          "role": "Relay Linux Audit & Gate",
+          "transport": "Relay 24ms",
+          "status": "waiting",
+          "dur": 0,
+          "confirmCmd": "hsocial release verify --target all --confirm-token tok_8f2a",
+          "log": "[relay-ops-bot · Linux Cloud · Noise IK] Full test suite & 26 MCP annotation contracts green.\n⚠ Write step paused pending single-use confirmToken approval."
+        }
+      ],
+      "pluginsEyebrow": "OFFICIAL MARKETPLACE · LIVE SYNCED",
+      "pluginsTitle": "Clean open core. Official plugins on demand",
+      "pluginsSub": "The open-source core stays 100% platform-agnostic. Extensions below sync live from the official registry for one-click install with SHA-256 verification and silent updates.",
+      "pluginsMore": "Browse Marketplace",
+      "bentoEnginesTitle": "29 Engines · MCP Control Center v2",
+      "bentoEnginesSub": "Wire an MCP once per machine and share it across all 29 engines — with official sign-in, 30+ provider presets & shared local memory.",
+      "bentoEnginesMore": "Explore Workbench & MCP Hub",
+      "engineDetails": [
+        "Official sign-in · Steer",
+        "Fast Mode · Shared MCP",
+        "SHA-512 Managed · DAG",
+        "29 Engines · 30+ Providers"
+      ],
+      "bentoRdTitle": "Dual-Platform 4K / 60fps Remote",
+      "bentoRdSub": "Native hardware H.264 on macOS & Windows with iOS / Android control — disabled by default with one-tap kill switch.",
       "rdStop": "Disconnect",
       "rdResume": "Reconnect",
       "bentoVoiceTitle": "Local Voice · Zero Upload",
-      "bentoVoiceSub": "On-device speech recognition via macOS native APIs — audio never leaves your host.",
+      "bentoVoiceSub": "On-device speech recognition via macOS native APIs, paired with silent background control and Dynamic Island HUD.",
       "voiceLive": "Live",
       "voicePaused": "Paused",
-      "filmTitleNoDot": "Sixteen seconds across every machine",
-      "closingTitle": "Your machines and code stay strictly yours.",
-      "closingCta": "Explore Security Architecture",
+      "filmTitleNoDot": "Sixteen seconds of agents & devices in concert",
+      "closingTitle": "Close collaboration. Clear trust boundaries.",
+      "closingCta": "Explore Zero-Trust Security",
       "partnerLabel": "Premier Partner · HRouter",
       "partnerDesc": "High-availability pay-as-you-go router for Claude, Codex, GPT & Gemini with 24h fingerprint verification and built-in 30s hsocial preset.",
-      "iosTitleNoDot": "Away from desk. Still in command",
-      "sub": "Let Codex write code on your Mac while Claude Code inspects logs on your Linux server. Step away with your iPhone to approve actions or take over in 4K.",
+      "iosTitleNoDot": "Away from desk. All five devices stay in sync",
       "ctaPrimaryMac": "Download for macOS",
       "ctaPrimaryWin": "Download for Windows",
       "ctaPrimaryLinux": "Deploy Linux Node",
@@ -932,212 +1049,133 @@
         "macOS 14+",
         "Windows x64",
         "Headless Linux",
-        "iPhone Companion",
+        "iOS Open Source",
+        "Android Open Source",
         "Noise IK E2EE"
       ],
       "filmEyebrow": "Launch Film",
       "filmTitle": "Every machine, in concert.",
       "filmSub": "Sixteen seconds through multi-engine execution, live diffs, 4K remote control, and zero-trust approvals.",
-      "tiles": {
-        "remote": {
-          "eyebrow": "Remote & Device Mesh",
-          "title": "4K / 60fps Hardware Control.",
-          "sub": "Native H.264 on macOS and Windows, iPhone touch remote & mirroring, paired once into a private mesh.",
-          "cta": "Learn more",
-          "cta2": "Download"
-        },
-        "workbench": {
-          "eyebrow": "Multi-Engine Workbench",
-          "title": "Seven engines. One desk.",
-          "sub": "Integrated PTY terminal, Git worktrees, live Artifact previews, and 30+ model provider presets.",
-          "cta": "Explore Workbench",
-          "cta2": "Marketplace"
-        },
-        "security": {
-          "eyebrow": "Zero-Trust Boundary",
-          "title": "Zero cloud custody.",
-          "sub": "Noise IK end-to-end encryption, 0600 local vault, and auditable three-tier device grants.",
-          "cta": "Explore Security",
-          "cta2": "Security Policy"
-        },
-        "marketplace": {
-          "eyebrow": "Hot-Load Ecosystem",
-          "title": "Clean core. Modular power.",
-          "sub": "Install official MCP servers and platform adapters into ~/.hsocial/plugins/ with background auto-updates.",
-          "cta": "Browse Marketplace",
-          "cta2": "Plugin SDK"
-        }
-      },
-      "iosEyebrow": "iPhone Companion · TestFlight Public Beta",
+      "iosEyebrow": "Open-Source iOS & Android Companions",
       "iosTitle": "Away from your desk. Still in command.",
-      "iosSub": "Connect straight to your computers and servers over LAN, Tailscale, or your own zero-knowledge relay. Approve sensitive actions, drive 4K remote desktop, or save exports/ files on the go.",
+      "iosSub": "Connect directly to your computers and servers over LAN, Tailscale, official free zero-knowledge relays, or your own relays. Approve writes, drive 4K remote desktop, or save exports/ files on the go.",
       "iosBullets": [
-        "QR or 8-character code Noise IK encrypted pairing",
-        "Write operations pause for one-tap approval or rejection",
-        "Native Liquid Glass UI with iPhone-to-Desktop screen mirroring"
+        "Open-source iOS (hsocial-mobile) & Android (hsocial-android, Zero GMS)",
+        "Write operations pause for one-tap confirmToken approval",
+        "Mobile workspace-app plugin bridge & iPhone-to-Desktop mirroring"
       ],
-      "iosCta": "Join TestFlight Beta",
-      "iosMore": "Explore Remote & Mesh",
-      "ossEyebrow": "AGPL-3.0 Open Source",
-      "ossTitle": "Built in the open, free forever.",
-      "ossSub": "Core CLI, 26-tool MCP runtime, Desktop Workbench, and Headless Linux Node are fully auditable on GitHub. No paywalls, no accounts, no license keys.",
-      "ossStar": "Star on GitHub",
-      "ossDownload": "Download hsocial"
+      "iosCta": "Join iOS TestFlight",
+      "iosMore": "Explore 5-Device Mesh"
     },
     "workbench": {
       "subTitle": "Workbench",
-      "eyebrow": "Multi-Engine AI Command Center",
-      "eyebrowFull": "WORKBENCH · MULTI-ENGINE AI COMMAND CENTER",
-      "h1": "One workbench for every AI engine you run.",
-      "h1Short": "Seven engines. One calm desk",
-      "altMain": "hsocial live session with Git worktree and file inspector",
+      "eyebrow": "AGENT-TO-AGENT SOCIAL COMMAND CENTER",
+      "eyebrowFull": "WORKBENCH · 29 ENGINES & LIVE TOPOLOGY",
+      "h1": "One workbench where 29 engines work together.",
+      "h1Short": "29 engines. One calm desk",
+      "altMain": "hsocial multi-device workflow topology and live session",
       "ariaModules": "Workbench core modules",
       "wf1Title": "Engineering",
-      "wf1Desc": "Code, run tests, and review inline Git diffs directly inside your local repository.",
-      "wf2Title": "Creator & Media",
-      "wf2Desc": "Hot-load platform plugins for research and drafting with explicit publish confirmation.",
-      "wf3Title": "Office Deliverables",
-      "wf3Desc": "Preview HTML, PPTX, XLSX, and PDF beside the chat and share exports/ straight to iPhone.",
-      "approveTitle": "Publish Approval",
-      "approveSub": "Release Thread",
+      "wf1Desc": "Dispatch local and remote agents to code, run tests, and merge clean diffs back to one coordinator.",
+      "wf2Title": "Hot-Loaded Extensions",
+      "wf2Desc": "Install official workspace apps and adapters from Marketplace with bundled MCP, Skills & schedules.",
+      "wf3Title": "Office & File Delivery",
+      "wf3Desc": "Preview HTML, PPTX, XLSX, and PDF beside the chat and send up to 64 MiB straight to mobile inbox.",
+      "approveTitle": "confirmToken Write Gate",
+      "approveSub": "Scoped single-use check",
       "controlTerm": ">_ Accessibility + Vision",
-      "ap1": "✓ Draft ready",
-      "ap2": "✓ Fact check",
-      "ap3": "✓ Policy check",
+      "ap1": "✓ Sub-agent tests",
+      "ap2": "✓ Diff & safety check",
+      "ap3": "✓ Read-only allowlist",
       "apDone": "Done",
       "apPass": "Pass",
       "apReject": "Revise",
       "apConfirm": "Approve",
-      "apSent": "✓ Sent",
+      "apSent": "✓ Approved",
       "exportsCount": "3 files",
-      "sub": "Stop juggling terminal windows and browser tabs. hsocial brings coding and office agents, live Git diffs, PTY terminals, embedded browsers, and Artifact previews into one native desk.",
+      "sub": "Stop juggling isolated terminals. hsocial unites 29 coding and office agents, split workflow DAG topology, a standalone MCP Control Center v2, Git worktrees, PTY terminals, and live Artifact previews.",
       "ctaPrimary": "Download Workbench",
       "ctaSecondary": "View Changelog",
       "inspectLabel": "Select a module to inspect how the workbench fits together",
       "inspectors": [
         {
-          "id": "engines",
-          "tab": "Engines & Providers",
-          "title": "7+ leading engines, official sign-in & instant model switching",
-          "desc": "Run Claude Code, Codex, Antigravity, Gemini, Kimi Code, Qwen Code, and OpenCode side by side. Sign in to official accounts in Settings, set default models per agent, steer Codex mid-run, or switch 30+ providers including DeepSeek, OpenRouter, Ollama & CC Switch imports."
+          "id": "topology",
+          "tab": "Workflow Topology",
+          "title": "Split DAG topology pane for local and cross-device sub-agents",
+          "desc": "Coordinate local sub-agents (warm ember) and paired remote machines (cool blue) side by side with a live dot-grid graph, node inspector, bottom delegation composer, and AI Tab completions."
         },
         {
-          "id": "git",
-          "tab": "Git Worktrees & Files",
-          "title": "Code, test, and diff right inside your local repository",
-          "desc": "Open workspaces on your local Mac, PC, or paired Linux node without uploading source code. Inspect changed files, diffs, and switch Git worktree branches inline."
+          "id": "mcp",
+          "tab": "MCP Control Center v2",
+          "title": "Decoupled from Marketplace — wire once, share across every engine",
+          "desc": "Paste a command, URL, or JSON for automatic detection and single-instance deduplication across all agents, with remote host RPC, built-in Google Workspace connectors, and roots-scoped hsocial-chrome."
+        },
+        {
+          "id": "engines",
+          "tab": "29 Engines & Providers",
+          "title": "17 one-click installs, 30+ providers & shared local memory",
+          "desc": "Run Claude Code, Codex, Antigravity, Gemini, Kimi Code, Cursor, Copilot CLI, and 22 more ACP agents with official sign-in, hsocial:// deep-link imports, and CC Switch read-only import."
         },
         {
           "id": "artifact",
-          "tab": "Live Artifacts",
-          "title": "Render HTML, PPTX, XLSX, DOCX & PDF right beside the chat",
-          "desc": "Deliverables save cleanly to exports/ with live side-by-side preview. Enable project export sharing to preview and save originals directly on your paired iPhone."
-        },
-        {
-          "id": "terminal",
-          "tab": "Terminal & Browser",
-          "title": "Toggle a PTY terminal with Ctrl+` and watch live browser runs",
-          "desc": "One-click Run on shell blocks with background process tracking, paired with an embedded isolated or Chrome browser stage that hands control back to you whenever needed."
+          "tab": "Git, Terminal & Artifacts",
+          "title": "Edit in place, test transparently & preview deliverables inline",
+          "desc": "Built-in PTY terminal (Ctrl+`), inline Git diffs, isolated or desktop Chrome stage, plus HTML, PDF, DOCX, XLSX, PPTX, and local Byte-Range video/audio previews."
         }
       ],
-      "wfEyebrow": "Three Real Workflows",
-      "wfTitle": "Engineering, creator ops, and office delivery — in parallel.",
-      "wfSub": "Every task executes on your real machines with hot-loadable extensions and explicit approval gates.",
-      "workflows": [
-        {
-          "id": "code",
-          "tag": "Engineering",
-          "title": "Fix edge cases, run all tests, and hand back a clean diff",
-          "prompt": "\"Fix retry and cache edge cases, pass all 224 tests, and summarize the diff.\"",
-          "points": [
-            "Direct in-place repository edits — source never leaves your hosts",
-            "Built-in PTY terminal runs tests and typechecks transparently",
-            "Shared local cross-agent memory keeps your preferences synced locally"
-          ]
-        },
-        {
-          "id": "media",
-          "tag": "Creator & Growth",
-          "title": "Hot-load adapters, review metrics, and draft safely",
-          "prompt": "\"Pull this week's metrics, draft 3 high-signal posts, and wait for approval.\"",
-          "points": [
-            "Install X & YouTube plugins on demand from Official Marketplace",
-            "Read-only research runs smoothly; posting and edits require confirmation",
-            "Dedicated vs shared Chrome session isolation prevents login kicks"
-          ]
-        },
-        {
-          "id": "office",
-          "tag": "Deliverables",
-          "title": "Generate decks, sheets & dashboards ready on iPhone",
-          "prompt": "\"Build a Q4 review HTML dashboard and progress sheet inside exports/.\"",
-          "points": [
-            "Native side-by-side HTML, PDF, DOCX, XLSX & PPTX preview",
-            "Project-scoped export sharing delivers originals straight to iPhone",
-            "24/7 cloud assistants support scheduled briefs & Google Workspace MCP"
-          ]
-        }
-      ],
-      "nativeEyebrow": "Native OS Craft",
-      "nativeTitle": "Speak naturally. Automate quietly.",
-      "nativeSub": "Built on native macOS and Windows APIs so dictation and desktop automation feel effortless and unobtrusive.",
       "voiceBadge": "Zero Cloud Audio",
       "voiceTitle": "Privacy-First Local Voice Input",
-      "voiceDesc": "Native macOS AVAudioEngine + SFSpeechRecognizer with real-time waveform levels, pause/resume, and smart CJK + English spacing; automatic Web Speech fallback on Windows and Linux.",
-      "voiceQuote": "\"Run the full test suite on prod-linux, then build the Q4 review as an HTML Artifact in exports/.\"",
+      "voiceDesc": "Native macOS AVAudioEngine + SFSpeechRecognizer with live waveform levels, pause/resume, and smart CJK + English spacing; Web Speech fallback on Windows and Linux.",
       "controlBadge": "Zero Cursor Hijacking",
       "controlTitle": "Silent macOS Background Control",
       "controlDesc": "Accessibility + Apple Vision delivers clicks and keystrokes straight to background windows without stealing your mouse. Permanently blocks 1Password, Keychain, OS auth dialogs, and hsocial approval prompts.",
-      "controlTags": [
-        "Window-targeted input",
-        "Vision OCR + hit points",
-        "Hardcoded vault blocklist",
-        "Instant user takeover"
-      ],
-      "specsEyebrow": "Thoughtful Engineering",
-      "specsTitle": "Ready out of the box.",
       "specs": [
         {
           "k": "Node.js v24",
           "t": "Bundled Standalone Runtime",
-          "d": "macOS and Windows installers bundle standalone Node + npm/npx while keeping your external nvm / Homebrew Node preferred."
+          "d": "macOS and Windows installers bundle standalone Node + npm/npx while keeping external nvm / Homebrew Node preferred."
         },
         {
-          "k": "Ledger",
-          "t": "Usage & Remaining Quotas",
-          "d": "Leads with remaining OAuth quota per device plus 30-day & hourly breakdowns, cache token composition, and searchable session ledgers."
+          "k": "Schedules",
+          "t": "Zero-Token Watchdogs",
+          "d": "Scheduled runs live in an isolated sidebar tab; run zero-token shell checks that escalate to AI only on threshold."
         },
         {
-          "k": "0600 Logs",
-          "t": "Redacted Crash Diagnostics",
-          "d": "Captures UI, Bridge, and Rust panics locally with automatic secret/path redaction, Markdown preview, and one-click GitHub Issue reporting."
+          "k": "AI Tab + Memory",
+          "t": "Completions & Local Memory",
+          "d": "Context-aware ghost completions in the composer plus local cross-agent shared memory that refuses secrets."
         },
         {
-          "k": "Island HUD",
-          "t": "macOS Dynamic Island",
-          "d": "Borderless top-notch HUD keeps long-running tasks and approval alerts at a glance while you work in other apps."
+          "k": "Island + 0600",
+          "t": "Telemetry & Redacted Logs",
+          "d": "Borderless macOS Dynamic Island HUD, live process/memory telemetry, and locally redacted crash diagnostics."
         }
       ]
     },
     "remote": {
-      "subTitle": "Remote & Mesh",
-      "eyebrow": "Cross-Device Hardware Mesh",
-      "h1": "Every machine you own, woven into one private mesh.",
-      "h1Short": "All your machines, one private mesh",
+      "subTitle": "5-Device Mesh",
+      "eyebrow": "DEVICE-TO-DEVICE SOCIAL NETWORK",
+      "h1": "Pair once. Every device introduces the rest.",
+      "h1Short": "Pair once. Five devices in sync",
       "ariaTopos": "Network routing modes",
-      "ariaHub": "hsocial multi-device Mesh topology diagram",
-      "altIphone": "hsocial iPhone companion app",
-      "nodeMac": "MacBook Pro",
+      "ariaHub": "hsocial 5-device social mesh diagram",
+      "altIphone": "hsocial mobile companion app",
+      "nodeMac": "macOS",
       "nodeMacSub": "ScreenCaptureKit · 4K",
-      "nodeWin": "Windows PC",
+      "nodeWin": "Windows",
       "nodeWinSub": "Rust DXGI · H.264",
       "nodeLinux": "Linux Node",
-      "nodeLinuxSub": "24/7 Headless · Relay",
-      "nodeIphone": "iPhone",
-      "sub": "Pair once to connect your Macs, Windows PCs, 24/7 Linux servers, and iPhone with end-to-end encryption — LAN direct first, automatic failover across your own relays on the road.",
+      "nodeLinuxSub": "24/7 Headless · Watchdogs",
+      "nodeIphone": "iOS & Android",
+      "sub": "Weave your Mac, Windows PC, 24/7 Linux servers, iPhone, and Android into one Noise IK encrypted mesh — LAN direct first, with automatic failover across Tailscale, official free zero-knowledge relays, or up to 4 self-hosted relays.",
       "ctaPrimary": "Download Clients",
       "ctaSecondary": "Deploy Linux Node",
       "metrics": [
+        {
+          "v": "5 OS",
+          "u": "OSS",
+          "l": "macOS · Windows · Linux · iOS · Android"
+        },
         {
           "v": "4K / 60",
           "u": "fps",
@@ -1145,23 +1183,15 @@
         },
         {
           "v": "64 MiB",
-          "u": "",
+          "u": "inbox",
           "l": "Chunked SHA-256 encrypted file transfers"
         },
         {
-          "v": "≤ 4",
-          "u": "relays",
-          "l": "Automatic failover across self-hosted relays"
-        },
-        {
           "v": "0",
-          "u": "cloud",
-          "l": "Zero cloud accounts or hosted relay servers"
+          "u": "accounts",
+          "l": "Zero cloud accounts · Blind ciphertext relays"
         }
       ],
-      "rdEyebrow": "Dual-Platform Hardware Remote Desktop",
-      "rdTitle": "Crisp as sitting in front of the display. Off with one tap.",
-      "rdSub": "Disabled by default on every machine until you opt in. Multi-display switching, clipboard sync, RTT adaptive bitrate, and full cross-device control.",
       "rdCards": [
         {
           "badge": "macOS Host",
@@ -1174,62 +1204,54 @@
           "desc": "Standalone static-CRT Rust host (no extra runtime install) using GPU NV12 conversion, Media Foundation H.264 with software fallback, per-monitor DPI v2, and SendInput replay."
         }
       ],
-      "topoEyebrow": "Adaptive Private Transport",
-      "topoTitle": "LAN direct, Tailscale, or self-hosted relay — automatic.",
-      "topoSub": "Switch network topologies below to see how hsocial stays fast and zero-knowledge everywhere.",
       "topos": [
         {
           "id": "lan",
           "tab": "LAN Direct",
           "latency": "< 3 ms · Zero Config",
           "title": "Instant discovery on shared Wi-Fi or office networks",
-          "desc": "When your devices share a local network, hsocial connects directly with no hops — unlocking full 60 Mbps 4K Remote Desktop and full-speed encrypted transfers."
+          "desc": "Devices on the same local network connect directly with zero hops — unlocking 60 Mbps 4K Remote Desktop and full-speed 64 MiB encrypted inbox transfers."
         },
         {
           "id": "vpn",
           "tab": "Tailscale / Mesh VPN",
           "latency": "Peer-to-Peer Tunnel",
           "title": "Direct connections across cities via Tailscale or ZeroTier",
-          "desc": "From cafés, offices, or travel, hsocial prefers direct VPN routes whenever reachable — zero relay servers required."
+          "desc": "From cafés, offices, or travel, hsocial prefers direct VPN routes whenever reachable — full 4K control with zero relay servers."
+        },
+        {
+          "id": "free-relay",
+          "tab": "Official Free ZK Relay",
+          "latency": "Ed25519 Short Tickets",
+          "title": "Zero-config mobile chat & approvals over blind ciphertext",
+          "desc": "Built-in free zero-knowledge relays authenticated by short-lived Ed25519 tickets with live WS RTT probing and zero user accounts (4K remote desktop stays reserved for LAN, Tailscale, or self-hosted relays)."
         },
         {
           "id": "relay",
-          "tab": "Self-Hosted Relay",
+          "tab": "Self-Hosted Relays",
           "latency": "Up to 4 Failover Nodes",
-          "title": "4G/5G access where relays see ciphertext only",
-          "desc": "Deploy the built-in zero-knowledge WebSocket relay + HTTPS on your own Linux VPS in one step. Clients benchmark and fail over automatically across up to 4 relays."
-        }
-      ],
-      "cloudEyebrow": "24/7 Cloud Assistants & Linux Nodes",
-      "cloudTitle": "Close your laptop. Your server stays on duty.",
-      "cloudCards": [
-        {
-          "title": "One-Step Linux Server Deploy",
-          "desc": "Enter a server address and password from Desktop; hsocial installs the matching node version, built-in relay, HTTPS, and completes pairing automatically."
-        },
-        {
-          "title": "Persistent Personal Assistants",
-          "desc": "Run scheduled routines, research, calendar, and email triage on your own server with official Google Workspace MCP support and send-confirmation cards."
-        },
-        {
-          "title": "Live Telemetry & One-Way Trust",
-          "desc": "Monitor live CPU, memory, and disk usage for every host right in the sidebar. Access is strictly one-way — servers never control your personal computers."
+          "title": "Unrestricted 4G/5G access where relays see ciphertext only",
+          "desc": "Deploy the built-in zero-knowledge WebSocket relay + HTTPS on your own Linux VPS in one step. Clients benchmark live RTT and fail over automatically across up to 4 relays."
         }
       ]
     },
     "marketplace": {
       "subTitle": "Official Marketplace",
-      "eyebrow": "hsocial Official Marketplace · Live Catalog",
-      "eyebrowShort": "Official First-Party · Live",
-      "eyebrowFull": "OFFICIAL MARKETPLACE · FIRST-PARTY · LIVE",
+      "eyebrow": "hsocial Official Marketplace · Live Synced",
+      "eyebrowShort": "Official First-Party · Live Sync",
+      "eyebrowFull": "OFFICIAL MARKETPLACE · LIVE SYNCED FROM REGISTRY",
       "ariaTabs": "Official extension filter",
-      "h1": "Clean open-source core. Official hot-loadable plugins.",
-      "h1NoDot": "Clean open core. Official hot-load plugins",
-      "sub": "The open-source repository stays 100% platform-agnostic with zero proprietary social code. This catalog dynamically lists first-party extensions maintained by hsocial with SHA-256 verification and silent 6-hour background updates.",
+      "h1": "Clean open-source core. Official plugins on demand.",
+      "h1NoDot": "Clean open core. Official plugins on demand",
+      "sub": "The open-source repository stays 100% platform-agnostic with zero proprietary platform code. This catalog syncs live from the official registry for SHA-256 verified Workspace Apps and extensions installed into ~/.hsocial/plugins/ with 6h auto-updates and rollback.",
       "tabs": [
         {
           "id": "all",
           "label": "All Official"
+        },
+        {
+          "id": "workspace-app",
+          "label": "Workspace Apps"
         },
         {
           "id": "plugin",
@@ -1244,54 +1266,46 @@
       "empty": "No matching official extensions found.",
       "liveSynced": "Live from Official Registry · {n} official extension(s)",
       "officialBadge": "hsocial Official",
+      "workspaceAppBadge": "Workspace App",
       "pluginBadge": "Hot-load Plugin",
       "mcpBadge": "Official MCP",
       "installsUnit": "installs",
-      "autoUpdatePill": "Enabled official plugins auto-update every 6 hours with automatic rollback on failure",
-      "devEyebrow": "Built for Developers",
-      "devTitle": "One command into Claude Code, Codex & Cursor.",
-      "devSub": "A standard 26-tool stdio MCP runtime with strict read-only allowlists that dynamically discovers every plugin installed under ~/.hsocial/plugins/.",
+      "devTitle": "Open Workspace-App Host v1 & 26-Tool stdio MCP.",
       "sdkCards": [
         {
-          "t": "Hot-Loadable Plugin SDK",
-          "d": "Drop external adapters into ~/.hsocial/plugins/<id>/ to expose unified CLI and MCP commands with zero core recompilation."
+          "t": "Sandboxed Workspace-App Host",
+          "d": "Mount dedicated sidebar apps bundling MCP servers, Skills, local services, and schedules — bridged straight to paired mobile apps."
         },
         {
-          "t": "Chrome 144+ Session Isolation",
-          "d": "Separates dedicated capture sessions from shared_desktop Chrome attachments so rotations never kick your primary browser."
+          "t": "Hot-Load & Auto-Rollback",
+          "d": "Packages install under ~/.hsocial/plugins/<id>/ with zero core rebuilds, 6h background update checks, and automatic rollback on failure."
         },
         {
-          "t": "Read-Only Allowlist & Confirm",
-          "d": "25 read-only actions execute smoothly while all mutating, publishing, and long-lived streaming actions require explicit confirm: true."
+          "t": "Annotated Read-Only Allowlist",
+          "d": "All 26 core stdio MCP tools ship standard boolean annotations; mutating and outbound calls enforce explicit confirm: true."
         }
-      ],
-      "sdkCta": "Read Plugin SDK Docs",
-      "mcpCta": "Read 26-Tool MCP Guide"
+      ]
     },
     "security": {
       "subTitle": "Security",
       "eyebrow": "Zero-Trust Local-First Architecture",
-      "eyebrowFull": "ZERO-TRUST · NOISE IK",
+      "eyebrowFull": "ZERO-TRUST BOUNDARIES · NOISE IK",
       "ariaTiers": "Device permission tiers",
-      "h1": "Your machines, keys, and code stay strictly yours.",
+      "h1": "Close collaboration. Clear boundaries.",
       "h1NoDot": "Your machines & code stay strictly yours",
-      "pairLabel": "Noise IK · 6-Digit Verify",
+      "pairLabel": "Noise IK · 6-Digit Fingerprint",
       "pairVerified": "E2E Verified",
       "pairRefresh": "New code",
-      "sub": "No cloud accounts, no mandatory subscriptions, no hosted relays. From Noise IK encrypted pairing to the 0600 local credential vault, every boundary is open-source and auditable.",
-      "ctaAudit": "Read SECURITY.md",
-      "ctaGithub": "Audit Source on GitHub",
-      "matrixEyebrow": "Three-Tier Device Permissions",
+      "sub": "Zero cloud accounts, zero tracking cookies, zero proprietary platform code. Every device introduction verifies a 6-digit Noise IK fingerprint, enforces exact permission tiers, and ensures servers never control personal computers.",
       "matrixTitle": "Exact boundaries for every paired device.",
-      "matrixSub": "Select a permission tier below to inspect what a paired device can and cannot do (mobile devices cap at Confirm writes by default).",
       "levels": [
         {
           "name": "Read-only",
-          "desc": "Watch live progress and download shared exports/ files. Cannot upload, delete, or trigger writes."
+          "desc": "Watch live topology & progress and download shared exports/ files. Cannot upload, delete, or trigger writes."
         },
         {
           "name": "Confirm writes",
-          "desc": "Start sessions and transfer files; every write or risky command pauses for your explicit approval (mobile ceiling)."
+          "desc": "Start sessions and transfer files; every write or risky command pauses for scoped confirmToken approval (mobile ceiling)."
         },
         {
           "name": "Full access",
@@ -1299,64 +1313,64 @@
         }
       ],
       "rows": [
-        "Download shared exports/",
-        "Trigger writes & encrypted uploads",
-        "Inspect tracked Git diffs",
+        "Inspect live topology & download exports/",
+        "Trigger sub-agent writes & 64 MiB transfers",
+        "Inspect local & remote Git diffs",
         "4K Remote Desktop & terminal",
         "Modify settings & API providers"
       ],
       "yes": "Allowed",
       "no": "Blocked",
       "extra": "Opt-in on host",
-      "pillarsEyebrow": "Six Layers of Defense",
-      "pillarsTitle": "Secure by architecture, not afterthought.",
+      "pillarsTitle": "Six layers of defense, secure by design.",
       "pillars": [
         {
           "k": "01",
           "t": "Noise IK / IKpsk1 End-to-End Encryption",
-          "d": "All desktop, Linux node, and mobile links use Noise E2EE with 6-digit pairing verification; self-hosted relays blindly forward ciphertext only."
+          "d": "All direct and relayed links carry end-to-end ciphertext verified by a 6-digit pairing fingerprint; relays never see plaintext."
         },
         {
           "k": "02",
-          "t": "0600 Atomic Local Credential Vault",
-          "d": "API keys and credentials live exclusively in ~/.hsocial/ (0700 dirs, 0600 files) using atomic O_NOFOLLOW transactions and automatic secret redaction."
+          "t": "0600 + O_NOFOLLOW Local Vault",
+          "d": "API keys and credentials stay strictly in ~/.hsocial/ (0700 dirs, 0600 files) using symlink-proof atomic writes and automatic redaction."
         },
         {
           "k": "03",
-          "t": "Ed25519 Offline Signed Updates",
-          "d": "Every desktop updater manifest is signed with an offline Ed25519 key and verified alongside SHA-256 checksums before installation."
+          "t": "One-Way Server Trust",
+          "d": "Personal computers and phones command Linux servers, while servers can never reverse-control your personal computers."
         },
         {
           "k": "04",
           "t": "Hardcoded Automation Blocklist",
-          "d": "Silent macOS background control permanently refuses to interact with 1Password, Bitwarden, KeePassXC, Keychain, SecurityAgent, and hsocial approval dialogs."
+          "d": "Silent macOS background control permanently refuses to interact with 1Password, Bitwarden, Keychain, OS auth dialogs, and hsocial approval prompts."
         },
         {
           "k": "05",
-          "t": "Local Redacted Crash Diagnostics",
-          "d": "Crash reports stay local under ~/.hsocial/state/crash-reports/ and automatically scrub tokens, cookies, emails, private IPs, and home paths before export."
+          "t": "Ed25519 Signed & Apple Notarized",
+          "d": "Update manifests are offline Ed25519 signed and SHA-256 verified; official macOS installers are Developer ID signed and Apple notarized."
         },
         {
           "k": "06",
-          "t": "Read-Only Allowlist & Confirm Gates",
-          "d": "The 26-tool stdio MCP enforces a strict read-only allowlist; mutating or streaming calls require explicit confirm: true."
+          "t": "26 Annotated Tools + confirmToken",
+          "d": "Core MCP tools ship all four standard boolean annotations; mutations and cross-device approvals enforce scoped confirmToken checks."
         }
       ]
     },
     "download": {
       "subTitle": "Download",
-      "eyebrow": "Free · Open Source · Ready in Minutes",
+      "eyebrow": "Free · Open Source · 5 Native Platforms",
       "signMeta": "Ed25519 Signed · Bundled Standalone Node.js v24",
-      "h1": "Download hsocial and assemble your AI team.",
+      "h1": "Download hsocial and introduce your devices.",
       "h1Short": "Download hsocial. Start now",
-      "iosBannerTitle": "iPhone Companion · TestFlight Beta",
-      "sub": "Desktop installers bundle standalone Node.js v24 with zero prerequisites. Every official release is Ed25519 signed and SHA-256 verified.",
+      "iosBannerTitle": "Open-Source iOS & Android Companions",
+      "sub": "Desktop installers bundle standalone Node.js v24 with zero prerequisites. All five platforms are open source with Ed25519 signed updates and SHA-256 checksums.",
       "recommended": "Recommended for this device",
       "macTitle": "macOS Desktop",
-      "macMeta": "macOS 14 Sonoma+ · Bundled Node.js v24",
-      "macDesc": "Includes 4K hardware Remote Desktop (ScreenCaptureKit + VideoToolbox), local Voice Input, silent background control, and Dynamic Island HUD.",
+      "macMeta": "macOS 14 Sonoma+ · Apple Notarized · Bundled Node.js v24",
+      "macDesc": "Includes live multi-device workflow topology, 4K hardware Remote Desktop, local Voice Input, silent background control, and Dynamic Island HUD.",
       "macArm": "Download Apple Silicon (.dmg)",
       "macIntel": "Intel x64 (Build from source)",
+      "brewLabel": "Or install in one line via Homebrew Cask",
       "winTitle": "Windows Desktop",
       "winMeta": "Windows 10 / 11 (x64) · Bundled Node.js v24",
       "winDesc": "Native Tauri v2 workbench with standalone Rust 4K/60fps hardware Remote Desktop host (DXGI + Media Foundation) and zero extra runtime installs.",
@@ -1365,42 +1379,40 @@
       "winSigningPolicy": "Code signing policy",
       "ariaCliTabs": "Switch between CLI and Linux node commands",
       "altLogo": "hsocial app icon",
-      "altIphone": "hsocial iPhone TestFlight preview",
-      "iosBadge": "TestFlight Public Beta",
-      "iosTitle": "iPhone Companion",
-      "iosDesc": "Monitor sessions, approve sensitive actions, drive 4K Remote Desktop, mirror iPhone to desktop, and save exports/ originals on the go.",
-      "iosCta": "Join Apple TestFlight",
-      "iosNote": "Requires Apple TestFlight on iOS · Open public beta link",
+      "altIphone": "hsocial mobile companion preview",
+      "iosBadge": "Open Source Mobile",
+      "iosTitle": "iOS & Android Companions",
+      "iosDesc": "Monitor sessions, approve confirmToken writes, drive 4K Remote Desktop, receive 64 MiB inbox files, and run bridged workspace apps on the go. Open-source iOS (TestFlight + hsocial-mobile) and Android (Kotlin + Compose, Zero GMS, hsocial-android).",
+      "iosCta": "Join iOS TestFlight",
+      "iosRepoCta": "iOS Source Repo",
+      "androidRepoCta": "Android Source Repo",
       "cliTitle": "CLI & Headless Linux Node",
       "cliSub": "Turn any Linux VPS or NAS into a 24/7 execution host, or plug the 26-tool stdio MCP straight into your terminal.",
       "tabCli": "CLI & 26-Tool MCP",
       "tabLinux": "Linux Node & Self-Hosted Relay",
       "copy": "Copy",
       "copied": "Copied",
-      "linuxGuide": "Full Docker / systemd Guide",
-      "githubAll": "View GitHub Releases & SHA256SUMS.txt",
-      "faqEyebrow": "FAQ",
       "faqTitle": "Common Questions",
       "faqs": [
         {
           "q": "Is hsocial free? Do I need an account or license key?",
-          "a": "100% free and open-source under AGPL-3.0. No cloud accounts, no paywalls, and no license keys. Agents use your own subscriptions or third-party APIs like DeepSeek, OpenRouter, or local Ollama."
+          "a": "100% free and open-source under AGPL-3.0. No cloud accounts, no paywalls, and no license keys. Agents use your own official subscriptions, local Ollama, or third-party APIs."
         },
         {
           "q": "How do I connect from mobile outside my home network?",
-          "a": "Use LAN locally, Tailscale/ZeroTier over VPN, or deploy hsocial's built-in zero-knowledge WebSocket relay onto your own Linux VPS in one step from Desktop. Relays see ciphertext only."
+          "a": "LAN connects automatically with zero config. On the road, chat and approvals work out of the box via built-in official free zero-knowledge relays (Ed25519 short tickets, blind ciphertext, zero accounts); for 4K remote desktop or unlimited traffic, connect via Tailscale or deploy a self-hosted private relay on your Linux VPS."
         },
         {
           "q": "What if Windows SmartScreen or macOS prompts on first launch?",
-          "a": "Official releases ship with SHA256SUMS.txt and Ed25519 signed update manifests. Microsoft Store MSIX distribution (signed by Microsoft) is being onboarded; for direct GitHub .exe installers, click 'More info → Run anyway'. Official macOS builds are Apple notarized; for unsigned local builds, open System Settings → Privacy & Security → 'Open Anyway'."
+          "a": "Official macOS builds are Developer ID signed and Apple notarized (also available via Homebrew Cask). Microsoft Store signed MSIX onboarding is in progress; for direct GitHub .exe installers (verified against SHA256SUMS.txt), click 'More info → Run anyway'."
         },
         {
-          "q": "Why does hsocial platforms show 0 platforms right after install?",
-          "a": "The open-source core intentionally contains zero proprietary social platform code. Install X, YouTube, or official MCP servers on demand via Desktop Marketplace into ~/.hsocial/plugins/."
+          "q": "Why does the core repo omit proprietary platform adapters? How do plugins work?",
+          "a": "The open-source core intentionally stays 100% platform-agnostic. Install official Workspace Apps or adapters on demand via Desktop Marketplace into ~/.hsocial/plugins/ with SHA-256 verification and automatic 6h background updates."
         },
         {
           "q": "Are my code, prompts, voice audio, or API keys ever uploaded?",
-          "a": "Never. Code, sessions, local speech recognition, and 0600-protected API keys stay strictly on your own devices. Agents talk directly to your configured model providers."
+          "a": "Never. Code, sessions, shared memory, local speech recognition, and 0600-protected API keys stay strictly on your own devices. Agents talk directly to your configured model providers."
         },
         {
           "q": "How can my brand or I sponsor hsocial?",
@@ -1438,36 +1450,36 @@
     "privacy": {
       "eyebrow": "PRIVACY POLICY",
       "h1": "Zero data collection. Local-first by design",
-      "lead": "Effective Date: 2026-12-27 · Applies to the hsocial iOS app, macOS and Windows desktop apps, CLI, and Linux headless nodes.",
+      "lead": "Effective Date: 2026-12-29 · Applies to the hsocial iOS & Android apps, macOS and Windows desktop apps, CLI, and Linux headless nodes.",
       "sections": [
         {
           "title": "1. Data We Do Not Collect",
           "paragraphs": [
-            "**hsocial does not collect, track, sell, or share your personal data.** There is no cloud user account system, no advertising SDK, no third-party analytics, and no behavioral tracking in the hsocial iOS app, desktop apps, or CLI.",
+            "**hsocial does not collect, track, sell, or share your personal data.** There is no cloud user account system, no advertising SDK, no third-party analytics, and no behavioral tracking across our iOS, Android (Zero GMS), desktop, or CLI clients.",
             "Your conversations, source code, local files, voice dictation, and API keys stay strictly on your own devices."
           ]
         },
         {
           "title": "2. On-Device Storage & End-to-End Encryption",
           "items": [
-            "**Device Identity Keys:** Generated locally on your iPhone and stored strictly in iOS Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) with iCloud backup disabled.",
-            "**Noise IK / IKpsk1 Transport:** All sessions, approvals, files, and remote desktop frames travel directly over your local network (LAN) or through your own self-hosted zero-knowledge relay as end-to-end encrypted ciphertext.",
-            "**App Preferences:** Lightweight UI settings (such as selected host filters, notification toggles, and language preference) stay exclusively in local `UserDefaults` or browser local storage."
+            "**Device Identity Keys:** Generated locally on your device — stored strictly in iOS Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, iCloud backup disabled) and `0600` atomic `O_NOFOLLOW` files on desktop/Linux.",
+            "**Noise IK / IKpsk1 Transport:** All sessions, approvals, files, and remote desktop frames travel over LAN, official free zero-knowledge relays (blind ciphertext with short-lived Ed25519 tickets), or your own self-hosted relay as end-to-end ciphertext.",
+            "**App Preferences:** Lightweight UI settings stay exclusively on device."
           ]
         },
         {
-          "title": "3. iOS System Permissions",
+          "title": "3. Mobile System Permissions",
           "items": [
             "**Camera:** Used solely to scan pairing QR codes displayed on your own desktop or Linux node. Images are processed locally and never uploaded.",
             "**Local Network / Bonjour:** Used solely to discover and connect directly to your own paired hsocial hosts on the same LAN (`_hsocial._tcp`).",
-            "**Photo Library Add:** Used only when you explicitly save a remote desktop screenshot or exported image to Photos.",
-            "**Screen Broadcast Extension:** Activated only when you explicitly start mirroring your iPhone screen to your own paired computer over encrypted LAN or relay."
+            "**Photo / File Save:** Used only when you explicitly save a remote desktop screenshot or exported inbox file.",
+            "**Screen Broadcast Extension (iOS):** Activated only when you explicitly start mirroring your iPhone screen to your own paired computer over encrypted LAN or relay."
           ]
         },
         {
           "title": "4. Network Disclosure, Code Signing & Contact",
           "paragraphs": [
-            "Desktop releases perform a single anonymous, read-only HTTPS request to `https://hsocial.app/api/updater/latest.json` to verify Ed25519-signed release metadata (configurable in settings; zero device identifiers or personal data sent). All other network traffic — including self-hosted relays, AI provider APIs, optional marketplace plugins, and optional Google OAuth — occurs strictly when configured or triggered by the user.",
+            "Desktop releases perform an anonymous, read-only HTTPS request to `https://hsocial.app/api/updater/latest.json` to verify Ed25519-signed release metadata (configurable in settings; zero device identifiers or personal data sent). All other network traffic — including optional free/self-hosted relays, AI provider APIs, marketplace plugins, and optional Google OAuth — occurs strictly when configured or triggered by the user.",
             "hsocial is open-source under GNU AGPL-3.0. You can audit the full source code, release signing rules, and security architecture on GitHub at any time. For privacy inquiries or security reports, please contact `{email}` or open a report via GitHub."
           ]
         }
@@ -1480,22 +1492,22 @@
     "support": {
       "eyebrow": "SUPPORT",
       "h1": "Get started with hsocial & GitHub",
-      "lead": "hsocial for iOS is the free, open-source companion app for the hsocial AI Agent workbench on macOS, Windows, and Linux.",
+      "lead": "hsocial is free and open-source across macOS, Windows, Linux, iOS, and Android — connecting your agents and devices over end-to-end encryption.",
       "ctaGithub": "Open GitHub Repository ↗",
       "ctaIssues": "Report an Issue on GitHub ↗",
-      "ctaDownload": "Desktop Downloads",
+      "ctaDownload": "5-Platform Downloads",
       "setupTitle": "Quick Setup in 3 Steps",
       "setupSteps": [
-        "**Install the free desktop or Linux host:** Download the open-source macOS or Windows app from GitHub or [hsocial.app/download](/download), or deploy a 24/7 Linux headless node via Docker.",
-        "**Pair with end-to-end encryption:** Open *Devices & Agents → Pair Device* on your computer, scan the QR code (or enter the 8-digit code) in the iOS app, and verify the matching 6-digit Noise IK fingerprint.",
-        "**Try without a computer first:** On first launch of the iOS app, tap *Interactive Demo* to explore multi-device sessions, single-use approvals, schedules, and artifact previews immediately."
+        "**Install desktop or Linux host:** Download the Apple-notarized macOS app (or `brew install --cask honestTai/tap/hsocial`) or Windows installer from [hsocial.app/download](/download), or deploy a 24/7 Linux headless node via Docker.",
+        "**Pair once & let devices introduce each other:** Open *Devices & Agents → Pair Device* on your computer, scan the QR code with iOS (`hsocial-mobile` / TestFlight) or Android (`hsocial-android`), and verify the matching 6-digit Noise IK fingerprint.",
+        "**Try without a computer first:** On first launch of the mobile app, tap *Interactive Demo* to explore multi-device sessions, single-use approvals, schedules, and artifact previews immediately."
       ],
       "troubleTitle": "Troubleshooting",
       "troubleItems": [
-        "**Cannot discover computer on LAN:** Enable *iOS Settings → Privacy & Security → Local Network → hsocial*, and ensure your computer and iPhone are on the same Wi-Fi or private mesh network.",
+        "**Cannot discover computer on LAN:** Enable local network permission for hsocial on your phone and ensure both devices share the same Wi-Fi or private mesh network.",
         "**VPN / TUN adapter active:** If you use a system-level VPN or TUN virtual network interface, add your local LAN subnet to direct bypass rules.",
         "**Windows firewall prompt:** Allow inbound TCP port `18642` on your private network in the desktop app's connectivity diagnostics panel.",
-        "**Remote access over 4G / 5G:** Deploy your own zero-knowledge relay with Docker Compose (included in the open-source repository) or connect via Tailscale or WireGuard."
+        "**Remote access over 4G / 5G:** Use built-in official free zero-knowledge relays for chat & approvals, or connect via Tailscale / WireGuard or a self-hosted private relay for unrestricted 4K remote desktop."
       ],
       "contactTitle": "Contact & Community",
       "contactDesc": "For bug reports, feature requests, and developer discussions, GitHub Issues is the fastest channel. For direct support or security disclosures, email `{email}`.",
@@ -1569,7 +1581,7 @@
       "fs": "Fullscreen"
     },
     "footer": {
-      "tagline": "Open-source local-first AI Agent workbench, under your control.",
+      "tagline": "Open-source local-first workspace where agents and devices socialize securely.",
       "cols": {
         "explore": "Explore",
         "get": "Get hsocial",
@@ -1578,14 +1590,15 @@
       },
       "links": {
         "overview": "Overview",
-        "workbench": "Workbench",
-        "remote": "Remote & Mesh",
+        "workbench": "Workbench & Topology",
+        "remote": "5-Device Mesh",
         "marketplace": "Marketplace",
         "security": "Security",
         "download": "Download Center",
         "mac": "macOS Desktop",
         "win": "Windows Desktop",
-        "ios": "iPhone TestFlight ↗",
+        "ios": "iOS TestFlight ↗",
+        "android": "Android Open Source ↗",
         "linux": "Linux Node & Relay",
         "changelog": "Changelog",
         "quickstart": "Quick Start",
@@ -1600,7 +1613,7 @@
         "sponsor": "Become a Sponsor",
         "hrouter": "HRouter (Premier Partner)"
       },
-      "legal": "Open-source under GNU AGPL-3.0 · Zero cloud accounts · Zero tracking cookies"
+      "legal": "Open-source under GNU AGPL-3.0 · 5 Native Platforms · Zero cloud accounts · Zero tracking cookies"
     }
   }
 }

@@ -194,28 +194,29 @@ ${sitemapEntries}
 
 const llmsTxt = `# hsocial
 
-> Open-source (GNU AGPL-3.0) local-first multi-device AI Agent workbench by honestTai-studio. Orchestrate Claude Code, Codex, Antigravity, Gemini, Kimi Code, Qwen Code, OpenCode, and a 29-agent ACP directory across macOS, Windows, 24/7 headless Linux servers, and iPhone with 4K/60fps hardware Remote Desktop, local privacy-first Voice Input, silent macOS background Computer Control, 26-tool stdio MCP, and Noise IK end-to-end encryption — zero cloud accounts, zero license keys, zero hosted relays.
+> Open-source (GNU AGPL-3.0) local-first multi-device AI Agent workbench by honestTai-studio — where your agents and devices socialize. Orchestrate 29 ACP engines (Claude Code, Codex, Antigravity, Gemini, Kimi Code, Qwen Code, OpenCode, Cursor, Copilot CLI) across macOS, Windows, 24/7 headless Linux servers, iOS, and Android with live split multi-device DAG topology, standalone MCP Control Center v2, sandboxed Workspace-App plugins, 4K/60fps hardware Remote Desktop, local privacy-first Voice Input, silent macOS background Computer Control, 26-tool stdio MCP, and Noise IK end-to-end encryption — zero cloud accounts, zero license keys.
 
 ## Site Map (English SSR · Chinese at root \`/\`)
-- Overview & Launch Film: ${SITE_URL}/en (ZH: ${SITE_URL}/)
-- Multi-Engine Workbench: ${SITE_URL}/en/workbench (ZH: ${SITE_URL}/workbench)
-- 4K Remote Desktop & Device Mesh: ${SITE_URL}/en/remote (ZH: ${SITE_URL}/remote)
-- Official Marketplace & 26-Tool MCP: ${SITE_URL}/en/marketplace (ZH: ${SITE_URL}/marketplace)
+- Overview & Live Multi-Device Topology: ${SITE_URL}/en (ZH: ${SITE_URL}/)
+- Workbench, 29 Engines & MCP Hub: ${SITE_URL}/en/workbench (ZH: ${SITE_URL}/workbench)
+- 5-Device Social Mesh & 4K Remote Desktop: ${SITE_URL}/en/remote (ZH: ${SITE_URL}/remote)
+- Official Marketplace (Workspace Apps & 26-Tool MCP): ${SITE_URL}/en/marketplace (ZH: ${SITE_URL}/marketplace)
 - Zero-Trust Security & Permission Matrix: ${SITE_URL}/en/security (ZH: ${SITE_URL}/security)
-- Download & Self-Hosted Linux Node: ${SITE_URL}/en/download (ZH: ${SITE_URL}/download)
+- 5-Platform Download & Linux Node: ${SITE_URL}/en/download (ZH: ${SITE_URL}/download)
 - Release Changelog (v${copy.version}): ${SITE_URL}/en/changelog (ZH: ${SITE_URL}/changelog)
 - Privacy Policy (Zero Data Collection): ${SITE_URL}/en/privacy (ZH: ${SITE_URL}/privacy)
 - Support & Quick Setup Guide: ${SITE_URL}/en/support (ZH: ${SITE_URL}/support)
 - Full Machine-Readable Technical Reference: ${SITE_URL}/llms-full.txt
 - GitHub Repository: ${GH}
+- Open-Source iOS Companion: https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'}
+- Open-Source Android Companion (Zero GMS): https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}
 
 ## Key Capabilities (v${copy.version})
-- **7+ First-Class AI Engines & 29-Agent ACP Directory**: Unified workspace for Claude Code, Codex, Antigravity (one-click SHA-512 managed install/update), Gemini CLI, Kimi Code, Qwen Code, and OpenCode with in-app official sign-in, per-agent default models, Codex steering, cross-agent local shared memory, machine-wide shared MCP servers, and 30+ provider presets including DeepSeek, OpenRouter, Ollama, and CC Switch read-only import.
-- **Bundled Standalone Node.js v24 & In-App Redacted Diagnostics**: macOS and Windows installers bundle standalone Node.js + npm/npx with zero prerequisites (preserving external nvm/Homebrew Node precedence) and capture locally redacted crash diagnostics under \`~/.hsocial/state/crash-reports/\`.
-- **Dual-Platform 4K / 60fps Hardware Remote Desktop & iPhone Mirroring**: Apple ScreenCaptureKit + VideoToolbox H.264 on macOS and a standalone Rust host on Windows (DXGI + GPU NV12 + Media Foundation H.264 with software fallback), adaptive RTT bitrate, clipboard sync, iPhone touch control, and view-only iPhone-to-Desktop mirroring — off by default with an instant disconnect button.
-- **Privacy-First Local Voice & Silent macOS Control**: Native macOS AVAudioEngine + SFSpeechRecognizer (Web Speech fallback on Windows/Linux); Accessibility + Vision background window automation that never hijacks the cursor and hardcode-blocks 1Password, Keychain, OS auth dialogs, and hsocial approval prompts.
-- **Pure Open-Source Core + Auto-Updating Plugin Marketplace**: Zero proprietary social platform source in core; install official MCP servers and platform adapters (X, YouTube) into \`~/.hsocial/plugins/\` with 6-hour background auto-updates and automatic rollback on load failure.
-- **Noise IK Multi-Device Mesh & 24/7 Cloud Assistants**: Pair once with 6-digit verification for LAN/Tailscale direct links and auto-failover across up to 4 self-hosted zero-knowledge relays. One-step Linux VPS + HTTPS deploy and 24/7 cloud personal assistants (servers never control personal computers).${
+- **Agent-to-Agent Social & Live Split Workflow Topology**: Orchestrate 29 ACP engines (17 one-click installs) with a real-time multi-device / multi-agent DAG topology canvas, Parent -> Child collaboration streams, bottom sub-agent delegation composer, AI Tab ghost prompt completions, cross-agent local shared memory, and 30+ provider presets.
+- **Standalone MCP Control Center v2 & 26 Annotated Core Tools**: Wire an MCP server once per machine via URL, JSON, or command auto-detection and share a single deduplicated instance across all 29 engines, alongside 26 core stdio MCP tools with all 4 standard boolean annotations.
+- **Workspace-App Plugin Host v1 & Live Official Marketplace**: Clean open-source core with zero proprietary platform code. Install SHA-256 verified Workspace Apps (such as Creator Studio, ZZ Geo, and Device Doctor) into \`~/.hsocial/plugins/\` with sandboxed sidebar UIs, mobile bridging, 6-hour auto-updates, and automatic rollback.
+- **5-Platform Device-to-Device Social Mesh (macOS, Windows, Linux, iOS, Android)**: Pair once with 6-digit Noise IK verification and let devices introduce each other over LAN direct, Tailscale, official free zero-knowledge relays (short-lived Ed25519 tickets, blind ciphertext), or up to 4 self-hosted private relays. Includes 64 MiB chunked file transfer inbox and one-way server trust.
+- **Dual-Platform 4K / 60fps Hardware Remote Desktop & Native OS Craft**: Apple ScreenCaptureKit + VideoToolbox on macOS (Developer ID signed & Apple notarized, plus Homebrew Cask) and standalone Rust DXGI + Media Foundation on Windows, local AVAudioEngine + SFSpeechRecognizer Voice Input, silent macOS Accessibility + Vision background control with hardcoded vault blocklist, isolated scheduled watchdogs, and bundled standalone Node.js v24.${
   sponsorsEnabled && copy.defaultSponsors?.[0]
     ? `
 
@@ -254,9 +255,11 @@ ${ROUTES.map((r) => `- **${copy.en.pages[r.id]?.title || r.id}**: ${SITE_URL}${l
 ${copy.defaultMarketplace.map((m) => `- **${m.enName}** (\`${m.id}\`, ${m.kind}, v${m.version} by ${m.enAuthor}): ${m.enDescription}`).join('\n')}
 
 ## 4. Download & Self-Hosting (${SITE_URL}/en/download)
-- macOS Apple Silicon (.dmg): ${SITE_URL}/dl/mac-arm
+- macOS Apple Silicon (.dmg, Apple Notarized): ${SITE_URL}/dl/mac-arm
+- macOS Homebrew Cask: \`${copy.homebrewCmd || 'brew install --cask honestTai/tap/hsocial'}\`
 - Windows x64 (.exe): ${SITE_URL}/dl/win-x64
-- iPhone Companion (TestFlight Public Beta): ${TESTFLIGHT}
+- iOS Companion (Open Source + TestFlight): ${TESTFLIGHT} · https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'}
+- Android Companion (Open Source, Zero GMS): https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}
 - CLI & 26-Tool stdio MCP:
   \`\`\`bash
   git clone ${GH}.git && cd hsocial
@@ -299,10 +302,13 @@ const MEDIA_FILES = [
   'ios-home.webp',
   'canvas-dawn.webp',
   'canvas-dusk.webp',
+  'plugins/creator-studio.png',
+  'plugins/zz-geo.png',
+  'plugins/device-doctor.png',
 ];
 
 rmSync(dist, { recursive: true, force: true });
-mkdirSync(join(dist, 'media'), { recursive: true });
+mkdirSync(join(dist, 'media', 'plugins'), { recursive: true });
 
 for (const file of MEDIA_FILES) {
   const srcPath = join(src, 'media', file);

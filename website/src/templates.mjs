@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.0-1';
+export const ASSET_VER = '0.8.0-3';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -71,6 +71,13 @@ export const SVG = {
   layers: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3zm0 9l9 4.5-9 4.5-9-4.5" stroke-linejoin="round"/></svg>',
   menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  agentGraph: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5 10.8 15.2M15.5 7.5 13.2 15.2M9 6h6"/></svg>',
+  deviceLink: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="10" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/><path d="M13 7.5h3.5a2 2 0 0 1 2 2V13M8 11v4.5a2 2 0 0 0 2 2H14"/></svg>',
+  branch: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6.5h4a2 2 0 0 1 2 2v7a2 2 0 0 0 2 2h-1M14.5 8h1"/></svg>',
+  merge: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 9v6a3 3 0 0 0 3 3h6"/></svg>',
+  osMac: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>',
+  osWin: '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3.8L10.8 2.5v8.6H2V3.8zm10 8.8H22V2l-10 1.5v9.1zM2 12.6h8.8v8.9L2 20.2v-7.6zm10 0H22V22l-10-1.4v-8z"/></svg>',
+  osLinux: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="17" r="1" fill="currentColor"/></svg>',
 };
 
 function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
@@ -124,7 +131,7 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
       softwareVersion: copy.version,
       applicationCategory: 'DeveloperApplication',
       applicationSubCategory: 'AI Agent Workbench & Multi-Device Remote Workspace',
-      operatingSystem: 'macOS 14+, Windows 10/11, Linux, iOS',
+      operatingSystem: 'macOS 14+, Windows 10/11, Linux, iOS, Android',
       license: 'https://www.gnu.org/licenses/agpl-3.0.html',
       isAccessibleForFree: true,
       image: `${siteUrl}/media/og-cover.jpg`,
@@ -144,20 +151,18 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
         : {}),
       featureList: isEn
         ? [
-            'Orchestrate 7+ first-class AI Agent engines & 29-agent ACP directory (Claude Code, Codex, Antigravity, Gemini, Kimi Code, Qwen Code, OpenCode) with official sign-in, shared local memory, and machine-wide shared MCP servers',
-            'macOS & Windows 4K/60fps hardware H.264 Remote Desktop (ScreenCaptureKit + VideoToolbox on macOS, standalone Rust DXGI + Media Foundation host on Windows) plus iPhone screen mirroring',
-            'Privacy-first local Voice Input (macOS AVAudioEngine + SFSpeechRecognizer; Web Speech fallback)',
-            'Silent macOS background Computer Control (Accessibility + Vision) with hardcoded vault blocklist',
-            'Noise IK / IKpsk1 end-to-end encrypted multi-device mesh, 24/7 headless Linux nodes, and self-hosted zero-knowledge relays',
-            'Pure open-source core + 26-tool stdio MCP + hot-loadable Marketplace plugins with background auto-updates and rollback',
+            'Agent-to-agent social collaboration across 29 ACP engines (Claude Code, Codex, Antigravity, Gemini, Kimi Code, Cursor, Copilot CLI) with live multi-device split DAG workflow topology, shared local memory, and AI Tab prompt suggestions',
+            'Standalone MCP Control Center v2 with machine-wide single-instance sharing and 26 fully annotated core stdio MCP tools',
+            'Sandboxed Workspace-App Plugin Host v1 synced live with Official Marketplace, SHA-256 verification, 6h auto-updates, and mobile bridging',
+            '5-platform Device-to-Device Social Mesh (macOS, Windows, Linux, iOS, Android) over Noise IK E2EE with LAN direct, Tailscale, official free zero-knowledge relays, and up to 4 self-hosted relays',
+            'macOS & Windows 4K/60fps hardware H.264 Remote Desktop, local Voice Input, silent macOS background Computer Control with hardcoded vault blocklist, and 64 MiB encrypted transfer inbox',
           ]
         : [
-            '统一调度 Claude Code、Codex、Antigravity、Gemini、Kimi Code、Qwen Code、OpenCode 等多引擎与 29 款 ACP 智能体，支持官方登录、跨智能体本地共享记忆与同机共享 MCP',
-            'macOS 与 Windows 双端 4K/60fps 硬件 H.264 远程桌面（ScreenCaptureKit + VideoToolbox / 独立 Rust DXGI + Media Foundation）及 iPhone 投屏',
-            '本地隐私语音输入（macOS AVAudioEngine + SFSpeechRecognizer，Windows/Linux 自动回落 Web Speech）',
-            'macOS 后台静默电脑操控（辅助功能 + Apple Vision），底层硬编码封禁密码库与授权弹窗',
-            'Noise IK / IKpsk1 端到端加密全设备 Mesh、7×24 Linux 无头节点与自建零知识中继',
-            '纯净开源核心 + 26 工具 stdio MCP + 官方插件市场热加载与后台自动更新回滚',
+            'Agent 与 Agent 社交协作：统筹 29 款 ACP 引擎（Claude Code、Codex、Antigravity、Gemini、Kimi Code、Cursor 等），提供分屏多设备工作流 DAG 拓扑、跨智能体本地共享记忆与 AI Tab 续写',
+            '独立 MCP 控制中心 v2：同机一次接入共享给全引擎，核心内置 26 个全注解 stdio MCP 工具与只读白名单',
+            'Workspace-App 沙箱插件宿主 v1：官方插件市场实时同步、SHA-256 校验、6 小时静默自动更新回滚与移动端桥接',
+            '五端设备社交网（macOS / Windows / Linux / iOS / Android）：一次配对互相引荐，支持局域网直连、Tailscale、官方免费零知识中继与自建私有中继，全程 Noise IK 端到端加密',
+            'macOS 与 Windows 双端 4K/60fps 硬件控屏、本地离线语音输入、macOS 后台静默电脑操控（硬编码封禁密码库）与 64 MiB 加密文件收件箱',
           ],
     },
     {
@@ -238,6 +243,59 @@ function renderWave(heights) {
     .join('');
 }
 
+function renderFanSvg(nodes, direction) {
+  const count = Math.max(1, nodes.length);
+  const w = 720;
+  const h = 34;
+  const mid = w / 2;
+  const step = w / count;
+  const paths = nodes
+    .map((n, idx) => {
+      const x = step * idx + step / 2;
+      const d =
+        direction === 'out'
+          ? `M ${mid} 0 C ${mid} ${(h * 0.56).toFixed(1)}, ${x.toFixed(1)} ${(h * 0.44).toFixed(1)}, ${x.toFixed(1)} ${h}`
+          : `M ${x.toFixed(1)} 0 C ${x.toFixed(1)} ${(h * 0.56).toFixed(1)}, ${mid} ${(h * 0.44).toFixed(1)}, ${mid} ${h}`;
+      const st = n.status;
+      const baseCls = st === 'done' ? 'wf-edge-done' : 'wf-edge-base';
+      let overlay = '';
+      if (st === 'running') {
+        overlay = `<path d="${d}" class="${n.scope === 'local' ? 'wf-edge-active-warm' : 'wf-edge-active-blue'}" />`;
+      } else if (st === 'waiting') {
+        overlay = `<path d="${d}" class="wf-edge-waiting" />`;
+      }
+      return `<g><path d="${d}" class="${baseCls}" />${overlay}</g>`;
+    })
+    .join('');
+  return `<svg class="wf-fan-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
+}
+
+function kindBadgeLabel(it, m) {
+  if (it.kind === 'workspace-app') return m.workspaceAppBadge || 'Workspace App';
+  if (it.kind === 'plugin') return m.pluginBadge || 'Plugin';
+  return m.mcpBadge || 'MCP';
+}
+
+function pluginIconHtml(it) {
+  const id = String(it.id || '').toLowerCase();
+  const localMap = {
+    'creator-studio': '/media/plugins/creator-studio.png',
+    'zz-geo': '/media/plugins/zz-geo.png',
+    'device-doctor': '/media/plugins/device-doctor.png',
+  };
+  const localSrc = localMap[id];
+  const remoteSrc = typeof it.icon === 'string' && /^https?:\/\//.test(it.icon) ? it.icon : '';
+  if (localSrc || remoteSrc) {
+    const src = localSrc || remoteSrc;
+    const alt = esc(it.enName || it.name || it.id);
+    return `<img src="${esc(src)}" alt="${alt}" width="40" height="40" class="mkt-ic-img" loading="lazy" />`;
+  }
+  const presets = { x: SVG.x, youtube: SVG.yt };
+  if (presets[id]) return presets[id];
+  const letter = esc(String(it.enName || it.name || it.id || 'H').trim().charAt(0).toUpperCase());
+  return `<span class="mono" style="font-weight:800;color:var(--ember)">${letter}</span>`;
+}
+
 function renderHomeMain(copy, locale = 'zh') {
   const isEn = locale === 'en';
   const dict = isEn ? copy.en : copy.zh;
@@ -246,47 +304,207 @@ function renderHomeMain(copy, locale = 'zh') {
   const sponsorsEnabled = Boolean(copy.sponsorsEnabled);
   const sp0 = sponsorsEnabled ? copy.defaultSponsors?.[0] : null;
   const spTagline = sp0 ? (isEn ? sp0.enTagline || sp0.tagline : sp0.tagline) : '';
+  const h = dict.home;
+  const m = dict.marketplace;
+  const officialItems = (copy.defaultMarketplace || []).filter((it) => it.origin === 'hsocial' || /^hsocial/i.test(it.author || ''));
+  const osSvg = { mac: SVG.osMac, win: SVG.osWin, linux: SVG.osLinux };
+  const topoNodes = Array.isArray(h.topoNodes) ? h.topoNodes : [];
+  const firstNode = topoNodes[0] || { id: 'n1', scope: 'local', os: 'win', mark: 'A', bg: '#eff6ff', fg: '#2563eb', agent: 'Antigravity', host: 'Windows PC', title: '', role: '', transport: '', status: 'running', dur: 3, log: '' };
+  const runningCnt = topoNodes.filter((n) => n.status === 'running').length;
+  const waitingCnt = topoNodes.filter((n) => n.status === 'waiting').length;
+
+  const engDetails = Array.isArray(h.engineDetails) ? h.engineDetails : [];
   const engines = [
-    { name: 'Claude Code', pct: 52, detail: '52% (26,000 / 50,000)', bg: '#fff1eb', fg: '#e55210', sym: '✳' },
-    { name: 'Codex', pct: 68, detail: '68% (68,000 / 100,000)', bg: '#f2f1ed', fg: '#181715', sym: '◎' },
-    { name: 'Antigravity', pct: 23, detail: '23% (11,500 / 50,000)', bg: '#f2f1ed', fg: '#181715', sym: '▲' },
-    { name: 'Gemini', pct: 81, detail: '81% (81,000 / 100,000)', bg: '#eef4ff', fg: '#2563eb', sym: '✦' },
+    { name: 'Claude Code', pct: 52, detail: engDetails[0] || '', bg: '#fff1eb', fg: '#e55210', sym: '✳' },
+    { name: 'Codex', pct: 68, detail: engDetails[1] || '', bg: '#f2f1ed', fg: '#181715', sym: '◎' },
+    { name: 'Antigravity', pct: 28, detail: engDetails[2] || '', bg: '#f2f1ed', fg: '#181715', sym: '▲' },
+    { name: 'Gemini + 25 ACP', pct: 84, detail: engDetails[3] || '', bg: '#eef4ff', fg: '#2563eb', sym: '✦' },
   ];
   const waveH = [14, 22, 18, 34, 26, 52, 38, 68, 46, 86, 62, 100, 74, 92, 54, 78, 44, 62, 32, 48, 26, 34, 18, 24, 14];
 
   return `
-    <section class="sec sec-paper" style="padding-top:clamp(36px,5.5vw,66px);padding-bottom:clamp(42px,6vw,72px)">
+    <section class="sec sec-paper" style="padding-top:clamp(34px,5.2vw,62px);padding-bottom:clamp(42px,6vw,72px)">
       <div class="wrap">
         <div class="center">
-          <div class="eyebrow" data-hero-stagger style="--d:0ms" data-i18n="home.eyebrow">${esc(dict.home.eyebrow)}</div>
+          <div class="eyebrow" data-hero-stagger style="--d:0ms" data-i18n="home.eyebrow">${esc(h.eyebrow)}</div>
           <h1 class="h-hero" data-hero-stagger style="--d:80ms">
-            <span data-i18n="home.h1a">${esc(dict.home.h1a)}</span><br><span data-i18n="home.h1bNoDot">${esc(dict.home.h1bNoDot)}</span><span class="ember-period" data-i18n-period>${period}</span>
+            <span data-i18n="home.h1a">${esc(h.h1a)}</span><br><span data-i18n="home.h1bNoDot">${esc(h.h1bNoDot)}</span><span class="ember-period" data-i18n-period>${period}</span>
           </h1>
-          <p class="subcopy" data-hero-stagger style="--d:160ms" data-i18n="home.sub">${esc(dict.home.sub)}</p>
-          <div class="btn-row" data-hero-stagger style="--d:240ms">
+          <p class="subcopy" data-hero-stagger style="--d:160ms" data-i18n="home.sub">${esc(h.sub)}</p>
+          <div class="btn-row" data-hero-stagger style="--d:220ms">
             <a class="btn btn-ink" id="hero-cta-btn" href="/dl/mac-arm?src=hero">
-              ${SVG.dl} <span id="hero-cta-label">${esc(dict.home.ctaPrimaryMac)}</span>
+              ${SVG.dl} <span id="hero-cta-label">${esc(h.ctaPrimaryMac)}</span>
             </a>
             <a class="btn btn-white-out" href="${hrefFor('/workbench')}" data-page-href="/workbench">
-              <span data-i18n="home.ctaSecondary">${esc(dict.home.ctaSecondary)}</span> ${SVG.arr}
+              <span data-i18n="home.ctaSecondary">${esc(h.ctaSecondary)}</span> ${SVG.arr}
             </a>
             <a class="btn btn-white-out" href="#launch-film">
-              ${SVG.play} <span data-i18n="home.watchFilm">${esc(dict.home.watchFilm)}</span>
+              ${SVG.play} <span data-i18n="home.watchFilm">${esc(h.watchFilm)}</span>
             </a>
+          </div>
+
+          <div class="social-axes" data-hero-stagger style="--d:260ms">
+            <div class="axis-pill">
+              <span class="axis-ic local">${SVG.agentGraph}</span>
+              <div>
+                <div class="axis-title"><span class="ember-dot"></span><span data-i18n="home.axis1Title">${esc(h.axis1Title)}</span></div>
+                <div class="axis-sub" data-i18n="home.axis1Sub">${esc(h.axis1Sub)}</div>
+              </div>
+            </div>
+            <div class="axis-pill">
+              <span class="axis-ic remote">${SVG.deviceLink}</span>
+              <div>
+                <div class="axis-title"><span class="mist-dot"></span><span data-i18n="home.axis2Title">${esc(h.axis2Title)}</span></div>
+                <div class="axis-sub" data-i18n="home.axis2Sub">${esc(h.axis2Sub)}</div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- SUNLIT DAWN PAINTING MAT + 3D TILT DESKTOP & PARALLAX IPHONE -->
-        <div class="dawn-stage" id="home-dawn-stage" data-hero-stagger style="--d:320ms">
-          <div class="home-composite">
-            <div class="desk-win" id="hero-desk-tilt">
-              <img src="/media/desktop-home.webp" alt="${esc(dict.home.altDesktop)}" data-i18n-alt="home.altDesktop" width="1600" height="1000" fetchpriority="high" />
-            </div>
-            <div class="iphone-float" id="hero-iphone-parallax">
-              <div class="iphone-float-in">
-                <img src="/media/ios-home.webp" alt="${esc(dict.home.altIphone)}" data-i18n-alt="home.altIphone" width="750" height="1624" loading="eager" />
+        <!-- SUNLIT DAWN STAGE + DIRECT LIVE MULTI-DEVICE × MULTI-AGENT DIAMOND TOPOLOGY -->
+        <div class="dawn-stage" id="home-dawn-stage" data-hero-stagger style="--d:310ms">
+          <div class="wb-window">
+            <div class="wb-topbar">
+              <div class="wb-top-left">
+                <span class="mac-dots" aria-hidden="true"><i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i></span>
+                <span class="wb-host-crumb"><span style="color:var(--mist);display:inline-flex">${SVG.branch}</span><span data-i18n="home.topoTitle">${esc(h.topoTitle)}</span></span>
+                <span class="wb-chip mono" id="home-topo-count">${runningCnt}/${topoNodes.length} ${isEn ? 'live' : '运行中'}</span>
+              </div>
+              <div class="wb-collab-strip" id="home-topo-summary">
+                <span class="wb-chip"><span class="ember-dot"></span><span data-i18n="home.topoLocalBadge">${esc(h.topoLocalBadge)}</span></span>
+                <span class="wb-chip"><span class="mist-dot"></span><span data-i18n="home.topoRemoteBadge">${esc(h.topoRemoteBadge)}</span></span>
+                <span class="wb-chip warn"><span class="amber-dot"></span><span>${waitingCnt} ${isEn ? 'waiting' : '待确认'}</span></span>
               </div>
             </div>
+
+            <div class="wf-dot-grid" id="home-wf-canvas">
+              <div class="wf-center-card">
+                <div class="wf-center-top">
+                  <span style="display:inline-flex;align-items:center;gap:6px">${SVG.osWin}<span data-i18n="home.topoRootTitle">${esc(h.topoRootTitle)}</span></span>
+                  <span class="wf-orb wf-orb-warm" aria-hidden="true"></span>
+                </div>
+                <div class="wf-center-sub">
+                  <span class="agent-mark" style="width:15px;height:15px;font-size:9px;background:#fff1eb;color:var(--ember)">A</span>
+                  <span data-i18n="home.topoRootSub">${esc(h.topoRootSub)}</span>
+                </div>
+              </div>
+
+              ${renderFanSvg(topoNodes, 'out')}
+
+              <div class="wf-workers-row">
+                ${topoNodes
+                  .map(
+                    (n, i) => `
+                  <button type="button" class="wf-worker" data-topo-node="${esc(n.id)}" data-scope="${esc(n.scope)}" aria-pressed="${i === 0 ? 'true' : 'false'}">
+                    <div class="wf-worker-head">
+                      <span class="wf-worker-title">
+                        ${n.scope === 'local' ? `<span class="agent-mark" style="background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : `<span style="color:var(--ink-2);display:inline-flex">${osSvg[n.os] || SVG.osLinux}</span>`}
+                        <span class="txt">${esc(n.title)}</span>
+                      </span>
+                      <span class="wf-orb ${n.status === 'waiting' ? 'wf-orb-amber' : n.scope === 'local' ? 'wf-orb-warm' : 'wf-orb-blue'}" aria-hidden="true"></span>
+                    </div>
+                    <div class="wf-worker-meta mono">
+                      ${n.scope === 'remote' ? `<span class="agent-mark" style="width:14px;height:14px;font-size:8.5px;background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : ''}
+                      <span>${esc(n.scope === 'local' ? `${n.agent} · ${n.dur}s` : `${n.agent} · ${n.transport} · ${n.status === 'waiting' ? (isEn ? 'waiting' : '待审批') : `${n.dur}s`}`)}</span>
+                    </div>
+                    <div class="wf-worker-role">${esc(n.role)}</div>
+                  </button>
+                `
+                  )
+                  .join('')}
+              </div>
+
+              ${renderFanSvg(topoNodes, 'in')}
+
+              <div class="wf-center-card join-wait">
+                <div class="wf-center-top">
+                  <span style="display:inline-flex;align-items:center;gap:6px"><span style="color:var(--ink-3);display:inline-flex">${SVG.merge}</span><span data-i18n="home.topoJoinTitle">${esc(h.topoJoinTitle)}</span></span>
+                  <span class="mono" style="font-size:11px;color:var(--ink-3)">Join</span>
+                </div>
+                <div class="wf-center-sub">${esc(h.topoJoinWait.replace('{r}', String(runningCnt)).replace('{w}', String(waitingCnt)))}</div>
+              </div>
+            </div>
+
+            <div class="wf-lower">
+              <div class="wf-insp-pane" id="home-wf-inspector">
+                <div style="display:grid;gap:10px">
+                  <div class="wf-insp-bar">
+                    <div class="wf-insp-crumbs">
+                      <span style="display:inline-flex;align-items:center;gap:5px">${SVG.osWin}<span>${esc(firstNode.host)}</span></span>
+                      <span class="agent-mark" style="background:${firstNode.bg};color:${firstNode.fg}">${esc(firstNode.mark)}</span>
+                      <span>${esc(firstNode.agent)}</span>
+                      <span class="wf-scope-pill mono">${esc(firstNode.transport)}</span>
+                      <span class="st-pill st-running-local">${isEn ? 'Running' : '运行中'}</span>
+                    </div>
+                    <span class="mono" style="font-size:11px;color:var(--ink-3)">${esc(firstNode.role)}</span>
+                  </div>
+                  <div class="wf-task-card">${esc(firstNode.log)}</div>
+                </div>
+                <div class="wf-exec-row">
+                  <span style="display:inline-flex;align-items:center;gap:8px"><span class="exec-bars"><i></i><i></i><i></i></span><span>${esc(firstNode.agent)} ${isEn ? 'is executing…' : '正在执行…'}</span></span>
+                  <span class="mono" style="font-size:11px;color:var(--ink-3)">Noise IK · Parent → Child</span>
+                </div>
+              </div>
+              <div class="wf-insp-side">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+                    <strong style="font-size:12px" data-i18n="home.topoPromptLbl">${esc(h.topoPromptLbl)}</strong>
+                    <span class="mono" style="font-size:11px;color:var(--ink-3)" data-i18n="home.topoDemoHint">${esc(h.topoDemoHint)}</span>
+                  </div>
+                  <div style="font-size:12.5px;color:var(--ink-2);line-height:1.6" data-i18n="home.topoPromptText">${esc(h.topoPromptText)}</div>
+                </div>
+                <div class="wb-composer">
+                  <div class="wb-comp-line">
+                    <span id="home-comp-typed" data-i18n="home.topoTyped">${esc(h.topoTyped)}</span><span class="ai-ghost" id="home-comp-ghost" data-i18n="home.topoGhost">${esc(h.topoGhost)}</span>
+                  </div>
+                  <div class="wb-comp-foot">
+                    <span class="mono" style="font-size:11px;color:var(--ink-3)" data-i18n="home.topoTarget">${esc(h.topoTarget)}</span>
+                    <button type="button" class="tab-accept-btn" id="home-tab-btn"><span class="mono">Tab</span> <span data-i18n="home.topoTabAccept">${esc(h.topoTabAccept)}</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONCISE LIVE-SYNCED OFFICIAL PLUGINS STRIP (Synced with /api/marketplace/catalog?origin=hsocial) -->
+        <div class="home-plugins-block" id="home-plugins-sec" data-reveal>
+          <div class="home-plugins-head">
+            <div>
+              <div class="eyebrow" style="margin-bottom:6px;display:inline-flex;align-items:center;gap:6px">
+                <span class="ember-dot"></span>
+                <span data-i18n="home.pluginsEyebrow">${esc(h.pluginsEyebrow)}</span>
+              </div>
+              <h2 style="margin:0;font-size:clamp(1.3rem,2.6vw,1.75rem);letter-spacing:-0.024em" data-i18n="home.pluginsTitle">${esc(h.pluginsTitle)}</h2>
+              <p style="margin:6px 0 0;font-size:13.5px;color:var(--ink-2);max-width:660px" data-i18n="home.pluginsSub">${esc(h.pluginsSub)}</p>
+            </div>
+            <a class="btn btn-white-out btn-sm" href="${hrefFor('/marketplace')}" data-page-href="/marketplace">
+              <span data-i18n="home.pluginsMore">${esc(h.pluginsMore)}</span> ${SVG.arr}
+            </a>
+          </div>
+          <div class="home-plug-grid" id="home-plugins-grid">
+            ${officialItems
+              .map((it) => {
+                const name = isEn ? it.enName || it.name : it.name;
+                const desc = isEn ? it.enDescription || it.description : it.description;
+                const badge = kindBadgeLabel(it, m);
+                return `
+                  <a class="home-plug-card" href="${hrefFor('/marketplace')}" data-page-href="/marketplace">
+                    <div class="home-plug-top">
+                      <span class="mkt-ic">${pluginIconHtml(it)}</span>
+                      <div style="min-width:0;flex:1">
+                        <div class="home-plug-title-row">
+                          <strong class="home-plug-name">${esc(name)}</strong>
+                          <span class="mono home-plug-pill">${esc(m.officialBadge)}</span>
+                        </div>
+                        <span class="mono home-plug-meta">v${esc(it.version)} · ${esc(badge)}</span>
+                      </div>
+                    </div>
+                    <p class="home-plug-desc">${esc(desc)}</p>
+                  </a>
+                `;
+              })
+              .join('')}
           </div>
         </div>
 
@@ -294,8 +512,8 @@ function renderHomeMain(copy, locale = 'zh') {
         <div class="home-bento">
           <article class="wcard hover-lift" data-reveal style="--stagger:0ms;display:flex;flex-direction:column;justify-content:space-between">
             <div>
-              <h2 style="margin:0 0 8px;font-size:22px;letter-spacing:-0.02em" data-i18n="home.bentoEnginesTitle">${esc(dict.home.bentoEnginesTitle)}</h2>
-              <p style="margin:0;font-size:14px;color:var(--ink-2)" data-i18n="home.bentoEnginesSub">${esc(dict.home.bentoEnginesSub)}</p>
+              <h2 style="margin:0 0 8px;font-size:22px;letter-spacing:-0.02em" data-i18n="home.bentoEnginesTitle">${esc(h.bentoEnginesTitle)}</h2>
+              <p style="margin:0;font-size:14px;color:var(--ink-2)" data-i18n="home.bentoEnginesSub">${esc(h.bentoEnginesSub)}</p>
               <div class="engine-list" id="home-engine-list">
                 ${engines
                   .map(
@@ -305,7 +523,7 @@ function renderHomeMain(copy, locale = 'zh') {
                     <div style="min-width:0">
                       <div class="engine-row-head">
                         <strong style="font-size:14.5px;white-space:nowrap">${esc(eg.name)}</strong>
-                        <span class="mono engine-row-detail">${esc(eg.detail)}</span>
+                        <span class="mono engine-row-detail" data-i18n="home.engineDetails.${i}">${esc(eg.detail)}</span>
                       </div>
                       <div class="quota-track"><div class="quota-bar-fill" style="--target-w:${eg.pct}%"></div></div>
                     </div>
@@ -317,7 +535,7 @@ function renderHomeMain(copy, locale = 'zh') {
             </div>
             <div style="margin-top:18px;font-size:13px">
               <a href="${hrefFor('/workbench')}" data-page-href="/workbench" style="color:var(--ember);font-weight:600;display:inline-flex;align-items:center;gap:4px">
-                <span data-i18n="home.bentoEnginesMore">${esc(dict.home.bentoEnginesMore)}</span> ${SVG.arr}
+                <span data-i18n="home.bentoEnginesMore">${esc(h.bentoEnginesMore)}</span> ${SVG.arr}
               </a>
             </div>
           </article>
@@ -325,20 +543,20 @@ function renderHomeMain(copy, locale = 'zh') {
           <div class="home-bento-right">
             <article class="dcard" data-reveal style="--stagger:90ms">
               <div>
-                <h2 style="margin:0 0 8px;font-size:22px;letter-spacing:-0.02em;color:#ffffff" data-i18n="home.bentoRdTitle">${esc(dict.home.bentoRdTitle)}</h2>
-                <p style="margin:0;font-size:14px;color:var(--d-ink-2)" data-i18n="home.bentoRdSub">${esc(dict.home.bentoRdSub)}</p>
+                <h2 style="margin:0 0 8px;font-size:22px;letter-spacing:-0.02em;color:#ffffff" data-i18n="home.bentoRdTitle">${esc(h.bentoRdTitle)}</h2>
+                <p style="margin:0;font-size:14px;color:var(--d-ink-2)" data-i18n="home.bentoRdSub">${esc(h.bentoRdSub)}</p>
               </div>
               <div class="rd-hud">
                 <div style="display:flex;align-items:center;gap:10px">
                   <span style="opacity:0.85">${SVG.screen}</span>
                   <div>
-                    <div style="font-size:13px;font-weight:600;color:#ffffff">MacBook Pro</div>
+                    <div style="font-size:13px;font-weight:600;color:#ffffff">MacBook Pro ↔ Windows PC</div>
                     <div class="mono" id="home-rd-status" style="font-size:11.5px;color:#4ade80">${isEn ? '● LIVE · 4K / 60fps' : '● 在线 · 4K / 60fps'}</div>
                   </div>
                 </div>
                 <button type="button" class="kill-btn" id="home-rd-toggle">
                   <span id="home-rd-dot" style="width:8px;height:8px;border-radius:2px;background:#ef4444"></span>
-                  <span id="home-rd-btn-label" data-i18n="home.rdStop">${esc(dict.home.rdStop)}</span>
+                  <span id="home-rd-btn-label" data-i18n="home.rdStop">${esc(h.rdStop)}</span>
                 </button>
               </div>
             </article>
@@ -346,10 +564,10 @@ function renderHomeMain(copy, locale = 'zh') {
             <article class="wcard hover-lift" data-reveal style="--stagger:170ms;display:flex;flex-direction:column;justify-content:space-between">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
                 <div>
-                  <h2 style="margin:0 0 6px;font-size:21px;letter-spacing:-0.02em" data-i18n="home.bentoVoiceTitle">${esc(dict.home.bentoVoiceTitle)}</h2>
-                  <p style="margin:0;font-size:13.5px;color:var(--ink-2)" data-i18n="home.bentoVoiceSub">${esc(dict.home.bentoVoiceSub)}</p>
+                  <h2 style="margin:0 0 6px;font-size:21px;letter-spacing:-0.02em" data-i18n="home.bentoVoiceTitle">${esc(h.bentoVoiceTitle)}</h2>
+                  <p style="margin:0;font-size:13.5px;color:var(--ink-2)" data-i18n="home.bentoVoiceSub">${esc(h.bentoVoiceSub)}</p>
                 </div>
-                <button type="button" class="plug-btn" id="home-voice-toggle" aria-pressed="true" data-i18n="home.voiceLive">${esc(dict.home.voiceLive)}</button>
+                <button type="button" class="plug-btn" id="home-voice-toggle" aria-pressed="true" data-i18n="home.voiceLive">${esc(h.voiceLive)}</button>
               </div>
               <div class="sym-wave" id="home-voice-wave" aria-hidden="true">${renderWave(waveH)}</div>
             </article>
@@ -359,14 +577,14 @@ function renderHomeMain(copy, locale = 'zh') {
     </section>
 
     <!-- OFFICIAL 1080P 60FPS LAUNCH FILM SHOWCASE -->
-    <section class="film-section" id="launch-film" aria-label="${esc(dict.home.filmAriaSection)}" data-i18n-aria="home.filmAriaSection">
+    <section class="film-section" id="launch-film" aria-label="${esc(h.filmAriaSection)}" data-i18n-aria="home.filmAriaSection">
       <div class="wrap">
         <div class="center" data-reveal>
-          <div class="eyebrow" style="color:var(--ember)" data-i18n="home.filmBadge">${esc(dict.home.filmBadge)}</div>
+          <div class="eyebrow" style="color:var(--ember)" data-i18n="home.filmBadge">${esc(h.filmBadge)}</div>
           <h2 class="h-sec" style="color:#ffffff">
-            <span data-i18n="home.filmTitleNoDot">${esc(dict.home.filmTitleNoDot)}</span><span class="ember-period" data-i18n-period>${period}</span>
+            <span data-i18n="home.filmTitleNoDot">${esc(h.filmTitleNoDot)}</span><span class="ember-period" data-i18n-period>${period}</span>
           </h2>
-          <p class="subcopy" data-i18n="home.filmSub">${esc(dict.home.filmSub)}</p>
+          <p class="subcopy" data-i18n="home.filmSub">${esc(h.filmSub)}</p>
         </div>
 
         <div class="film-frame" data-reveal style="--stagger:110ms">
@@ -380,7 +598,7 @@ function renderHomeMain(copy, locale = 'zh') {
               loop
               playsinline
               preload="metadata"
-              aria-label="${esc(dict.home.filmAriaVideo)}"
+              aria-label="${esc(h.filmAriaVideo)}"
               data-i18n-aria="home.filmAriaVideo"
             ></video>
             <div class="film-controls-overlay">
@@ -389,7 +607,7 @@ function renderHomeMain(copy, locale = 'zh') {
               <button type="button" class="film-ctrl-btn" id="film-fs">${esc(dict.film.fs)}</button>
             </div>
           </div>
-          <div class="film-beats-bar" role="group" aria-label="${esc(dict.home.filmAriaBeats)}" data-i18n-aria="home.filmAriaBeats">
+          <div class="film-beats-bar" role="group" aria-label="${esc(h.filmAriaBeats)}" data-i18n-aria="home.filmAriaBeats">
             ${dict.film.beats
               .map(
                 (b, i) => `
@@ -409,10 +627,10 @@ function renderHomeMain(copy, locale = 'zh') {
     <section class="sec sec-dusk" style="padding:56px 0;border-top:1px solid var(--line-dark)">
       <div class="wrap">
         <div class="center" data-reveal>
-          <h2 class="h-sec" style="color:#ffffff" data-i18n="home.closingTitle">${esc(dict.home.closingTitle)}</h2>
+          <h2 class="h-sec" style="color:#ffffff" data-i18n="home.closingTitle">${esc(h.closingTitle)}</h2>
           <div class="btn-row" style="margin-top:20px">
-            <a class="btn btn-ghost-dark" href="${hrefFor('/security')}" data-page-href="/security"><span data-i18n="home.closingCta">${esc(dict.home.closingCta)}</span> ${SVG.arr}</a>
-            <a class="btn btn-ember" id="cinema-dl-btn" href="/dl/mac-arm?src=closing">${SVG.dl} <span data-i18n="home.ctaPrimaryMac">${esc(dict.home.ctaPrimaryMac)}</span></a>
+            <a class="btn btn-ghost-dark" href="${hrefFor('/security')}" data-page-href="/security"><span data-i18n="home.closingCta">${esc(h.closingCta)}</span> ${SVG.arr}</a>
+            <a class="btn btn-ember" id="cinema-dl-btn" href="/dl/mac-arm?src=closing">${SVG.dl} <span data-i18n="home.ctaPrimaryMac">${esc(h.ctaPrimaryMac)}</span></a>
           </div>
         </div>${
           sponsorsEnabled && sp0
@@ -422,7 +640,7 @@ function renderHomeMain(copy, locale = 'zh') {
             <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
               <span style="width:36px;height:36px;border-radius:10px;background:rgba(255,90,0,0.18);color:#ff8547;font-weight:800;display:inline-flex;align-items:center;justify-content:center">H</span>
               <div>
-                <strong style="font-size:14.5px;color:#ffffff" data-i18n="home.partnerLabel">${esc(dict.home.partnerLabel)}</strong>
+                <strong style="font-size:14.5px;color:#ffffff" data-i18n="home.partnerLabel">${esc(h.partnerLabel)}</strong>
                 <div style="font-size:13px;color:var(--d-ink-2);max-width:520px" data-i18n="home.partnerDesc">${esc(spTagline)}</div>
               </div>
             </div>
@@ -700,7 +918,7 @@ function renderRemoteMain(copy, locale = 'zh') {
             .map(
               (m, idx) => `
             <div class="metric-4-item" data-rm-metric="${idx}">
-              <div class="metric-big mono">${esc(m.v)}<span data-metric-u style="font-size:0.55em;color:#ff853d;margin-left:3px">${esc(m.u)}</span></div>
+              <div class="metric-big mono"><span data-metric-v>${esc(m.v)}</span><span data-metric-u style="font-size:0.55em;color:#ff853d;margin-left:3px">${esc(m.u)}</span></div>
               <div style="font-size:12.5px;color:var(--d-ink-3);margin-top:4px" data-metric-l>${esc(m.l)}</div>
             </div>
           `
@@ -740,6 +958,7 @@ function renderRemoteMain(copy, locale = 'zh') {
             <p class="subcopy" style="margin-left:0" data-i18n="home.iosSub">${esc(h.iosSub)}</p>
             <div class="btn-row btn-row-left">
               <a class="btn btn-ink" id="dl-ios-tf" href="/dl/ios?src=remote-ios" target="_blank" rel="noopener"><span data-i18n="home.iosCta">${esc(h.iosCta)}</span> ${SVG.arr}</a>
+              <a class="btn btn-white-out" href="https://github.com/${esc(copy.androidRepo || 'honestTai/hsocial-android')}" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="download.androidRepoCta">${esc(dict.download.androidRepoCta)}</span></a>
               <a class="btn btn-white-out" href="${hrefFor('/download#linux')}" data-page-href="/download#linux"><span data-i18n="remote.ctaSecondary">${esc(r.ctaSecondary)}</span></a>
             </div>
           </div>
@@ -760,7 +979,6 @@ function renderMarketplaceMain(copy, locale = 'zh') {
   const period = isEn ? '.' : '。';
   const m = dict.marketplace;
   const officialItems = (copy.defaultMarketplace || []).filter((it) => it.origin === 'hsocial' || /^hsocial/i.test(it.author || ''));
-  const iconFor = (id) => ({ x: SVG.x, youtube: SVG.yt }[id] || SVG.layers);
 
   return `
     <section class="sec sec-paper mkt-hero-bg" style="padding-top:clamp(38px,5.5vw,68px)">
@@ -787,19 +1005,19 @@ function renderMarketplaceMain(copy, locale = 'zh') {
         <div class="mkt-grid" id="mkt-grid">
           ${officialItems
             .map((it, idx) => {
-              const isPlugin = it.kind === 'plugin';
               const itemName = isEn ? it.enName || it.name : it.name;
               const itemDesc = isEn ? it.enDescription || it.description : it.description;
-              const btnLabel = isPlugin ? (isEn ? '✓ Loaded' : '✓ 已热加载') : isEn ? 'Try load' : '安装预览';
+              const kindLbl = kindBadgeLabel(it, m);
+              const btnLabel = isEn ? '✓ Loaded' : '✓ 已热加载';
               return `
                 <article class="mkt-card" data-reveal style="--stagger:${Math.min(idx * 55, 280)}ms">
                   <div>
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
                       <div style="display:flex;align-items:center;gap:12px">
-                        <span class="mkt-ic">${iconFor(it.id)}</span>
+                        <span class="mkt-ic">${pluginIconHtml(it)}</span>
                         <div>
                           <strong style="font-size:16px;display:block">${esc(itemName)}</strong>
-                          <span class="mono" style="font-size:12px;color:var(--ink-3)">v${esc(it.version)} · ${esc(isPlugin ? m.pluginBadge : m.mcpBadge)}</span>
+                          <span class="mono" style="font-size:12px;color:var(--ink-3)">v${esc(it.version)} · ${esc(kindLbl)}</span>
                         </div>
                       </div>
                       <span class="mono" style="font-size:11px;padding:3px 9px;border-radius:99px;background:var(--ember-soft);color:var(--ember);font-weight:600">${esc(m.officialBadge)}</span>
@@ -808,7 +1026,7 @@ function renderMarketplaceMain(copy, locale = 'zh') {
                   </div>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
                     <span class="mono" style="font-size:11.5px;color:var(--ink-3)">${esc(it.id)} · SHA-256</span>
-                    <button type="button" class="plug-btn" data-toggle-plug="${esc(it.id)}" aria-pressed="${isPlugin ? 'true' : 'false'}">${btnLabel}</button>
+                    <button type="button" class="plug-btn" data-toggle-plug="${esc(it.id)}" aria-pressed="true">${btnLabel}</button>
                   </div>
                 </article>
               `;
@@ -962,6 +1180,9 @@ function renderDownloadMain(copy, locale = 'zh') {
   const sponsorsEnabled = Boolean(copy.sponsorsEnabled);
   const visibleFaqs = (d.faqs || []).filter((f) => sponsorsEnabled || !f.sponsorOnly);
   const gh = `https://github.com/${copy.repo}`;
+  const iosRepoUrl = `https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'}`;
+  const androidRepoUrl = `https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}`;
+  const brewCmd = copy.homebrewCmd || 'brew install --cask honestTai/tap/hsocial';
   const signingHref = isEn ? `${gh}/blob/master/CODE_SIGNING_POLICY.md` : `${gh}/blob/master/docs/zh-CN/code-signing-policy.md`;
   const cliCmd = `git clone https://github.com/${copy.repo}.git && cd hsocial\nnpm ci && npm run build && npm link\nhsocial doctor && hsocial mcp install --agent claude`;
 
@@ -992,6 +1213,10 @@ function renderDownloadMain(copy, locale = 'zh') {
             <div>
               <a class="btn btn-ink" id="dl-mac-arm" style="width:100%" href="/dl/mac-arm?src=download">${SVG.dl} <span data-i18n="download.macArm">${esc(d.macArm)}</span></a>
               <div class="center mono" id="dl-mac-meta" style="margin-top:8px;font-size:11.5px;color:var(--ink-3)"></div>
+              <div class="brew-strip">
+                <code class="mono">${esc(brewCmd)}</code>
+                <button type="button" class="plug-btn" style="padding:4px 10px;font-size:11.5px" data-copy-text="${esc(brewCmd)}" data-i18n="download.copy">${esc(d.copy)}</button>
+              </div>
               <div class="center" style="margin-top:8px">
                 <a id="dl-mac-intel" style="font-size:13px;color:var(--ink-2)" href="/dl/mac-intel?src=download"><span data-i18n="download.macIntel">${esc(d.macIntel)}</span> →</a>
               </div>
@@ -1025,7 +1250,11 @@ function renderDownloadMain(copy, locale = 'zh') {
           <div class="ios-banner-copy">
             <h2 style="margin:0 0 10px;font-size:24px" data-i18n="download.iosBannerTitle">${esc(d.iosBannerTitle)}</h2>
             <p style="margin:0 0 20px;font-size:14.5px;color:var(--ink-2)" data-i18n="download.iosDesc">${esc(d.iosDesc)}</p>
-            <a class="btn btn-ink" id="dl-ios-tf" href="/dl/ios?src=download" target="_blank" rel="noopener"><span data-i18n="download.iosCta">${esc(d.iosCta)}</span> ↗</a>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <a class="btn btn-ink" id="dl-ios-tf" href="/dl/ios?src=download" target="_blank" rel="noopener"><span data-i18n="download.iosCta">${esc(d.iosCta)}</span> ↗</a>
+              <a class="btn btn-white-out" href="${esc(iosRepoUrl)}" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="download.iosRepoCta">${esc(d.iosRepoCta)}</span></a>
+              <a class="btn btn-white-out" href="${esc(androidRepoUrl)}" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="download.androidRepoCta">${esc(d.androidRepoCta)}</span></a>
+            </div>
           </div>
           <div style="display:flex;justify-content:center">
             <div class="iphone-float" style="position:static;width:240px;margin-bottom:-72px">
@@ -1382,6 +1611,7 @@ export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = '
           <ul>
             <li><a href="${hrefFor('/download')}" data-page-href="/download" data-i18n="footer.links.download">${esc(dict.footer.links.download)}</a></li>
             <li><a href="/dl/ios?src=footer" data-dl-footer-ios target="_blank" rel="noopener" data-i18n="footer.links.ios">${esc(dict.footer.links.ios)}</a></li>
+            <li><a href="https://github.com/${esc(copy.androidRepo || 'honestTai/hsocial-android')}" target="_blank" rel="noopener noreferrer" data-i18n="footer.links.android">${esc(dict.footer.links.android)}</a></li>
             <li><a href="${hrefFor('/changelog')}" data-page-href="/changelog" data-i18n="footer.links.changelog">${esc(dict.footer.links.changelog)}</a></li>
             <li><a href="/llms.txt">llms.txt</a></li>
           </ul>

@@ -295,6 +295,10 @@
     artifacts: {},
     rdLive: true,
     voiceLive: true,
+    topoSelected: 'n1',
+    topoApproved: {},
+    topoTabAccepted: false,
+    topoTick: 0,
     wbTab: 0,
     wbApproved: false,
     remoteTopo: 0,
@@ -522,8 +526,10 @@
     });
     $$('[data-rm-metric]').forEach((el, i) => {
       const m = r.metrics[i];
+      const v = $('[data-metric-v]', el);
       const u = $('[data-metric-u]', el);
       const l = $('[data-metric-l]', el);
+      if (m && v) v.textContent = m.v;
       if (m && u) u.textContent = m.u;
       if (m && l) l.textContent = m.l;
     });
@@ -539,6 +545,265 @@
     });
   }
 
+  const LOCAL_PLUGIN_ICONS = {
+    'creator-studio': '/media/plugins/creator-studio.png',
+    'zz-geo': '/media/plugins/zz-geo.png',
+    'device-doctor': '/media/plugins/device-doctor.png',
+  };
+
+  function kindBadgeLabel(it, m) {
+    if (it.kind === 'workspace-app') return m.workspaceAppBadge || (isEn() ? 'Workspace App' : '工作台应用');
+    if (it.kind === 'plugin') return m.pluginBadge || (isEn() ? 'Hot-load Plugin' : '热加载插件');
+    return m.mcpBadge || (isEn() ? 'Official MCP' : '官方 MCP');
+  }
+
+  function marketplaceGlyph(it) {
+    const id = String(it.id || '').toLowerCase();
+    const customIcon = safeUrl(it.icon);
+    const localIcon = LOCAL_PLUGIN_ICONS[id];
+    const src = customIcon || localIcon;
+    if (src) {
+      return `<img src="${esc(src)}" alt="" class="mkt-ic-img" width="36" height="36" loading="lazy" />`;
+    }
+    const presets = {
+      x: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+      youtube: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#ef4444"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
+      tiktok: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.16 8.16 0 0 0 4.76 1.52v-3.4a4.85 4.85 0 0 1-1-.3z"/></svg>',
+      bilibili: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00a1d6" stroke-width="1.9"><rect x="3" y="6.5" width="18" height="12.5" rx="3.2"/><path d="M8.5 3.5L11 6.5M15.5 3.5L13 6.5M9 12v2M15 12v2" stroke-linecap="round"/></svg>',
+    };
+    if (presets[id]) return presets[id];
+    const letter = esc(String(it.enName || it.name || it.id || 'H').trim().charAt(0).toUpperCase());
+    return `<span class="mono" style="font-weight:800;color:var(--ember)">${letter}</span>`;
+  }
+
+  function renderHomePlugins() {
+    if (PAGE !== 'home') return;
+    const grid = $('#home-plugins-grid');
+    if (!grid) return;
+    const m = t().marketplace;
+    const officialAll = (Array.isArray(state.marketplace) ? state.marketplace : []).filter(isOfficialItem);
+    const mktHref = pageHrefFor('/marketplace');
+    const officialLbl = m.officialBadge || (isEn() ? 'hsocial Official' : 'hsocial 官方');
+    grid.innerHTML = officialAll
+      .map((it) => {
+        const name = isEn() ? it.enName || it.name : it.name;
+        const desc = isEn() ? it.enDescription || it.description : it.description;
+        const badge = kindBadgeLabel(it, m);
+        return `
+          <a class="home-plug-card" href="${esc(mktHref)}" data-page-href="/marketplace">
+            <div class="home-plug-top">
+              <span class="mkt-ic">${marketplaceGlyph(it)}</span>
+              <div style="min-width:0;flex:1">
+                <div class="home-plug-title-row">
+                  <strong class="home-plug-name">${esc(name)}</strong>
+                  <span class="mono home-plug-pill">${esc(officialLbl)}</span>
+                </div>
+                <span class="mono home-plug-meta">v${esc(it.version)} · ${esc(badge)}</span>
+              </div>
+            </div>
+            <p class="home-plug-desc">${esc(desc)}</p>
+          </a>
+        `;
+      })
+      .join('');
+  }
+
+  const OS_IC = {
+    mac: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>',
+    win: '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3.8L10.8 2.5v8.6H2V3.8zm10 8.8H22V2l-10 1.5v9.1zM2 12.6h8.8v8.9L2 20.2v-7.6zm10 0H22V22l-10-1.4v-8z"/></svg>',
+    linux: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="17" r="1" fill="currentColor"/></svg>',
+  };
+
+  function buildHomeFanSvg(nodes, direction) {
+    const count = Math.max(1, nodes.length);
+    const w = 720;
+    const h = 34;
+    const mid = w / 2;
+    const step = w / count;
+    const paths = nodes
+      .map((n, idx) => {
+        const x = step * idx + step / 2;
+        const pathD =
+          direction === 'out'
+            ? `M ${mid} 0 C ${mid} ${(h * 0.56).toFixed(1)}, ${x.toFixed(1)} ${(h * 0.44).toFixed(1)}, ${x.toFixed(1)} ${h}`
+            : `M ${x.toFixed(1)} 0 C ${x.toFixed(1)} ${(h * 0.56).toFixed(1)}, ${mid} ${(h * 0.44).toFixed(1)}, ${mid} ${h}`;
+        const st = n.effectiveStatus;
+        const baseCls = st === 'done' ? 'wf-edge-done' : 'wf-edge-base';
+        let overlay = '';
+        if (st === 'running') {
+          overlay = `<path d="${pathD}" class="${n.scope === 'local' ? 'wf-edge-active-warm' : 'wf-edge-active-blue'}" />`;
+        } else if (st === 'waiting') {
+          overlay = `<path d="${pathD}" class="wf-edge-waiting" />`;
+        }
+        return `<g><path d="${pathD}" class="${baseCls}" />${overlay}</g>`;
+      })
+      .join('');
+    return `<svg class="wf-fan-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
+  }
+
+  function renderHomeTopology() {
+    if (PAGE !== 'home') return;
+    const canvas = $('#home-wf-canvas');
+    const insp = $('#home-wf-inspector');
+    if (!canvas || !insp) return;
+    const h = t().home;
+    const rawNodes = Array.isArray(h.topoNodes) ? h.topoNodes : [];
+    if (rawNodes.length === 0) return;
+
+    const nodes = rawNodes.map((n) => ({
+      ...n,
+      effectiveStatus: state.topoApproved[n.id] ? 'done' : n.status,
+    }));
+    if (!nodes.some((n) => n.id === state.topoSelected)) state.topoSelected = nodes[0].id;
+
+    const runningCnt = nodes.filter((n) => n.effectiveStatus === 'running').length;
+    const waitingCnt = nodes.filter((n) => n.effectiveStatus === 'waiting').length;
+    const allDone = nodes.every((n) => n.effectiveStatus === 'done');
+
+    const countEl = $('#home-topo-count');
+    if (countEl) {
+      countEl.textContent = allDone
+        ? `${nodes.length}/${nodes.length} ${isEn() ? 'merged' : '已收敛'}`
+        : `${runningCnt}/${nodes.length} ${isEn() ? 'live' : '运行中'}`;
+    }
+
+    const sumEl = $('#home-topo-summary');
+    if (sumEl) {
+      sumEl.innerHTML =
+        `<span class="wb-chip"><span class="ember-dot"></span><span>${esc(h.topoLocalBadge)}</span></span>` +
+        `<span class="wb-chip"><span class="mist-dot"></span><span>${esc(h.topoRemoteBadge)}</span></span>` +
+        (waitingCnt > 0
+          ? `<span class="wb-chip warn"><span class="amber-dot"></span><span>${waitingCnt} ${isEn() ? 'waiting' : '待确认'}</span></span>`
+          : `<span class="wb-chip"><span class="green-dot"></span><span>${isEn() ? 'All cleared' : '审批已清零'}</span></span>`);
+    }
+
+    const typedEl = $('#home-comp-typed');
+    const ghostEl = $('#home-comp-ghost');
+    if (typedEl && ghostEl) {
+      if (state.topoTabAccepted) {
+        typedEl.textContent = `${h.topoTyped}${h.topoGhost}`;
+        ghostEl.textContent = '';
+      } else {
+        typedEl.textContent = h.topoTyped;
+        ghostEl.textContent = h.topoGhost;
+      }
+    }
+
+    const orbFor = (n) => {
+      if (n.effectiveStatus === 'done') return '<span class="wf-orb-done" aria-hidden="true">✓</span>';
+      if (n.effectiveStatus === 'waiting') return '<span class="wf-orb wf-orb-amber" aria-hidden="true"></span>';
+      return `<span class="wf-orb ${n.scope === 'local' ? 'wf-orb-warm' : 'wf-orb-blue'}" aria-hidden="true"></span>`;
+    };
+
+    const workersHtml = nodes
+      .map((n) => {
+        const isSel = n.id === state.topoSelected;
+        const baseSec = Number(n.dur) || 2;
+        const timePart =
+          n.effectiveStatus === 'running'
+            ? `<span data-live-base="${baseSec}">${baseSec + (state.topoTick % 45)}s</span>`
+            : n.effectiveStatus === 'waiting'
+              ? isEn() ? 'waiting' : '待审批'
+              : isEn() ? 'done' : '已完成';
+        const subStr =
+          n.scope === 'local'
+            ? `${esc(n.agent)} · ${timePart}`
+            : `${esc(n.agent)} · ${esc(n.transport)} · ${timePart}`;
+        return `
+          <button type="button" class="wf-worker" data-topo-node="${esc(n.id)}" data-scope="${esc(n.scope)}" aria-pressed="${String(isSel)}">
+            <div class="wf-worker-head">
+              <span class="wf-worker-title">
+                ${n.scope === 'local' ? `<span class="agent-mark" style="background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : `<span style="color:var(--ink-2);display:inline-flex">${OS_IC[n.os] || OS_IC.linux}</span>`}
+                <span class="txt">${esc(n.title)}</span>
+              </span>
+              ${orbFor(n)}
+            </div>
+            <div class="wf-worker-meta mono">
+              ${n.scope === 'remote' ? `<span class="agent-mark" style="width:14px;height:14px;font-size:8.5px;background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : ''}
+              <span>${subStr}</span>
+            </div>
+            <div class="wf-worker-role">${esc(n.role)}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const joinSub = allDone
+      ? h.topoJoinDone.replace('{n}', String(nodes.length))
+      : waitingCnt > 0
+        ? h.topoJoinWait.replace('{r}', String(runningCnt)).replace('{w}', String(waitingCnt))
+        : h.topoJoinRunning.replace('{r}', String(runningCnt));
+
+    const mergeSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 9v6a3 3 0 0 0 3 3h6"/></svg>';
+
+    canvas.innerHTML = `
+      <div class="wf-center-card">
+        <div class="wf-center-top">
+          <span style="display:inline-flex;align-items:center;gap:6px">${OS_IC.win}<span>${esc(h.topoRootTitle)}</span></span>
+          ${allDone ? '<span class="wf-orb-done">✓</span>' : '<span class="wf-orb wf-orb-warm"></span>'}
+        </div>
+        <div class="wf-center-sub">
+          <span class="agent-mark" style="width:15px;height:15px;font-size:9px;background:#fff1eb;color:var(--ember)">A</span>
+          <span>${esc(h.topoRootSub)}</span>
+        </div>
+      </div>
+      ${buildHomeFanSvg(nodes, 'out')}
+      <div class="wf-workers-row">${workersHtml}</div>
+      ${buildHomeFanSvg(nodes, 'in')}
+      <div class="wf-center-card ${allDone ? 'join-ready' : waitingCnt > 0 ? 'join-wait' : ''}">
+        <div class="wf-center-top">
+          <span style="display:inline-flex;align-items:center;gap:6px"><span style="color:var(--ink-3);display:inline-flex">${mergeSvg}</span><span>${esc(h.topoJoinTitle)}</span></span>
+          <span class="mono" style="font-size:11px;color:${allDone ? 'var(--green-ink)' : 'var(--ink-3)'}">${allDone ? (isEn() ? 'Merged' : '已收敛') : 'Join'}</span>
+        </div>
+        <div class="wf-center-sub">${esc(joinSub)}</div>
+      </div>
+    `;
+
+    const cur = nodes.find((n) => n.id === state.topoSelected) || nodes[0];
+    const needsConfirm = cur.effectiveStatus === 'waiting';
+    const statePill =
+      cur.effectiveStatus === 'done'
+        ? `<span class="st-pill st-done">✓ ${isEn() ? 'Done' : '已完成'}</span>`
+        : needsConfirm
+          ? `<span class="st-pill st-waiting"><span class="amber-dot"></span>${isEn() ? 'Waiting' : '待审批'}</span>`
+          : `<span class="st-pill ${cur.scope === 'local' ? 'st-running-local' : 'st-running-remote'}">${isEn() ? 'Running' : '运行中'}</span>`;
+
+    insp.innerHTML = `
+      <div style="display:grid;gap:10px">
+        <div class="wf-insp-bar">
+          <div class="wf-insp-crumbs">
+            <span style="display:inline-flex;align-items:center;gap:5px">${OS_IC[cur.os] || OS_IC.linux}<span>${esc(cur.host)}</span></span>
+            <span class="agent-mark" style="background:${cur.bg};color:${cur.fg}">${esc(cur.mark)}</span>
+            <span>${esc(cur.agent)}</span>
+            <span class="wf-scope-pill mono">${esc(cur.transport)}</span>
+            ${statePill}
+          </div>
+          <span class="mono" style="font-size:11px;color:var(--ink-3)">${esc(cur.role)}</span>
+        </div>
+        <div class="wf-task-card">${esc(cur.log)}</div>
+      </div>
+      ${
+        needsConfirm
+          ? `<div class="insp-approve-bar">
+              <span class="mono" style="font-size:11px;color:var(--ink-2);overflow-wrap:anywhere">${esc(cur.confirmCmd || '')}</span>
+              <button type="button" class="btn btn-ember btn-sm" style="padding:5px 12px;font-size:12px" data-approve-topo="${esc(cur.id)}">${esc(h.topoApprove)}</button>
+            </div>`
+          : `<div class="wf-exec-row">
+              ${
+                cur.effectiveStatus === 'running'
+                  ? `<span style="display:inline-flex;align-items:center;gap:8px"><span class="exec-bars${cur.scope === 'remote' ? ' blue' : ''}"><i></i><i></i><i></i></span><span>${esc(cur.agent)} ${isEn() ? 'is executing…' : '正在执行…'}</span></span>`
+                  : `<span style="color:var(--green-ink);font-weight:600">${isEn() ? '✓ Approved via confirmToken & merged' : '✓ 已通过 confirmToken 放行并收敛'}</span>`
+              }
+              ${
+                state.topoApproved[cur.id]
+                  ? `<button type="button" class="tab-accept-btn" data-reset-topo="${esc(cur.id)}">${esc(h.topoReset)}</button>`
+                  : '<span class="mono" style="font-size:11px;color:var(--ink-3)">Noise IK · Parent → Child</span>'
+              }
+            </div>`
+      }
+    `;
+  }
+
   function renderMarketplaceInteractive() {
     if (PAGE !== 'marketplace') return;
     const m = t().marketplace;
@@ -548,10 +813,14 @@
 
     // Strictly show ONLY hsocial first-party official extensions
     const officialAll = (Array.isArray(state.marketplace) ? state.marketplace : []).filter(isOfficialItem);
-    const pluginCount = officialAll.filter((it) => it.kind === 'plugin').length;
-    const mcpCount = officialAll.filter((it) => it.kind === 'mcp').length;
-    const hasBothKinds = pluginCount > 0 && mcpCount > 0;
-    if (!hasBothKinds && state.mktFilter !== 'all') state.mktFilter = 'all';
+    const kindCounts = {
+      'workspace-app': officialAll.filter((it) => it.kind === 'workspace-app').length,
+      plugin: officialAll.filter((it) => it.kind === 'plugin').length,
+      mcp: officialAll.filter((it) => it.kind === 'mcp').length,
+    };
+    const activeKinds = Object.entries(kindCounts).filter(([, c]) => c > 0);
+    const hasMultiKinds = activeKinds.length > 1;
+    if (!hasMultiKinds && state.mktFilter !== 'all') state.mktFilter = 'all';
 
     if (liveBadge) {
       const tpl = m.liveSynced || (isEn() ? 'Live from Official Registry · {n} official extension(s)' : '实时同步自官方市场 · 共 {n} 项官方扩展');
@@ -559,10 +828,12 @@
     }
 
     if (tabsHost) {
-      const tabs = [{ id: 'all', label: `${m.tabs[0]?.label || (isEn() ? 'All Official' : '全部官方')} (${officialAll.length})` }];
-      if (hasBothKinds) {
-        tabs.push({ id: 'plugin', label: `${m.tabs[1]?.label || (isEn() ? 'Platform Plugins' : '官方平台插件')} (${pluginCount})` });
-        tabs.push({ id: 'mcp', label: `${m.tabs[2]?.label || (isEn() ? 'Official MCP' : '官方 MCP')} (${mcpCount})` });
+      const tabLabelMap = Object.fromEntries((m.tabs || []).map((tb) => [tb.id, tb.label]));
+      const tabs = [{ id: 'all', label: `${tabLabelMap.all || (isEn() ? 'All Official' : '全部官方')} (${officialAll.length})` }];
+      if (hasMultiKinds) {
+        for (const [k, cnt] of activeKinds) {
+          tabs.push({ id: k, label: `${tabLabelMap[k] || k} (${cnt})` });
+        }
       }
       tabsHost.innerHTML = tabs
         .map((tb) => `<button type="button" class="mkt-tab" data-mkt-tab="${esc(tb.id)}" aria-pressed="${String(tb.id === state.mktFilter)}">${esc(tb.label)}</button>`)
@@ -588,33 +859,16 @@
       return hay.includes(q);
     });
 
-    const glyph = (it) => {
-      const customIcon = safeUrl(it.icon);
-      if (customIcon) {
-        return `<img src="${esc(customIcon)}" alt="" style="width:24px;height:24px;border-radius:6px;object-fit:contain" />`;
-      }
-      const id = String(it.id || '').toLowerCase();
-      const presets = {
-        x: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
-        youtube: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#ef4444"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
-        tiktok: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.16 8.16 0 0 0 4.76 1.52v-3.4a4.85 4.85 0 0 1-1-.3z"/></svg>',
-        bilibili: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00a1d6" stroke-width="1.9"><rect x="3" y="6.5" width="18" height="12.5" rx="3.2"/><path d="M8.5 3.5L11 6.5M15.5 3.5L13 6.5M9 12v2M15 12v2" stroke-linecap="round"/></svg>',
-      };
-      if (presets[id]) return presets[id];
-      const letter = esc(String(it.enName || it.name || it.id || 'H').trim().charAt(0).toUpperCase());
-      return `<span class="mono" style="font-weight:800;color:var(--ember)">${letter}</span>`;
-    };
-
     if (list.length === 0) {
       grid.innerHTML = `<div class="wcard center" style="grid-column:1/-1;padding:44px;color:var(--ink-3)">${esc(m.empty)}</div>`;
     } else {
       const officialLbl = m.officialBadge || (isEn() ? 'hsocial Official' : 'hsocial 官方');
       grid.innerHTML = list
         .map((it) => {
-          const isPlugin = it.kind === 'plugin';
           const on = Boolean(state.loadedPlugins[it.id]);
           const name = isEn() ? it.enName || it.name : it.name;
           const desc = isEn() ? it.enDescription || it.description : it.description;
+          const kindLbl = kindBadgeLabel(it, m);
           const btnTxt = on ? (isEn() ? '✓ Loaded' : '✓ 已热加载') : isEn() ? 'Try load' : '安装预览';
           const sizeTxt = formatBytes(it.size);
           const metaParts = [it.id];
@@ -626,10 +880,10 @@
               <div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
                   <div style="display:flex;align-items:center;gap:12px">
-                    <span class="mkt-ic">${glyph(it)}</span>
+                    <span class="mkt-ic">${marketplaceGlyph(it)}</span>
                     <div>
                       <strong style="font-size:16px;display:block">${esc(name)}</strong>
-                      <span class="mono" style="font-size:12px;color:var(--ink-3)">v${esc(it.version)} · ${esc(isPlugin ? m.pluginBadge : m.mcpBadge)}</span>
+                      <span class="mono" style="font-size:12px;color:var(--ink-3)">v${esc(it.version)} · ${esc(kindLbl)}</span>
                     </div>
                   </div>
                   <span class="mono" style="font-size:11px;padding:3px 9px;border-radius:99px;background:var(--ember-soft);color:var(--ember);font-weight:600;white-space:nowrap">${esc(officialLbl)}</span>
@@ -1014,6 +1268,8 @@
     renderSponsorsBanner();
     renderGithubLive();
     updateHomeControls();
+    renderHomeTopology();
+    renderHomePlugins();
     updateFilmControlLabels();
     renderWorkbenchInteractive();
     renderRemoteInteractive();
@@ -1033,7 +1289,13 @@
     const mute = $('#film-mute');
     const fs = $('#film-fs');
     const beatBtns = $$('[data-film-beat]');
-    const beatStarts = [0, 3.0, 6.8, 10.8, 13.6];
+    const defaultBeats = [0, 3.0, 6.8, 10.8, 13.6];
+    const beatStarts = beatBtns.length
+      ? beatBtns.map((btn, i) => {
+          const v = Number(btn.dataset.at);
+          return Number.isFinite(v) ? v : defaultBeats[i] || 0;
+        })
+      : defaultBeats;
     let inViewport = false;
 
     const tryAutoPlay = () => {
@@ -1217,7 +1479,7 @@
       const bootQs = bootParams.toString();
       const bootUrl = bootQs ? `/api/public/bootstrap?${bootQs}` : '/api/public/bootstrap';
       const fetches = [fetch(bootUrl).then((r) => (r.ok ? r.json() : null))];
-      const catIdx = PAGE === 'marketplace' ? fetches.push(fetch('/api/marketplace/catalog?origin=hsocial').then((r) => (r.ok ? r.json() : null))) - 1 : -1;
+      const catIdx = PAGE === 'marketplace' || PAGE === 'home' ? fetches.push(fetch('/api/marketplace/catalog?origin=hsocial').then((r) => (r.ok ? r.json() : null))) - 1 : -1;
       const clIdx = PAGE === 'changelog' ? fetches.push(fetch('/api/releases/changelog').then((r) => (r.ok ? r.json() : null))) - 1 : -1;
 
       const settled = await Promise.allSettled(fetches);
@@ -1338,6 +1600,33 @@
       const engRow = e.target.closest('[data-eng-row]');
       if (engRow) {
         $$('[data-eng-row]').forEach((el) => el.classList.toggle('active', el === engRow));
+        return;
+      }
+
+      const topoNode = e.target.closest('[data-topo-node]');
+      if (topoNode) {
+        state.topoSelected = topoNode.dataset.topoNode;
+        renderHomeTopology();
+        return;
+      }
+
+      const apTopo = e.target.closest('[data-approve-topo]');
+      if (apTopo) {
+        state.topoApproved[apTopo.dataset.approveTopo] = true;
+        renderHomeTopology();
+        return;
+      }
+
+      const rstTopo = e.target.closest('[data-reset-topo]');
+      if (rstTopo) {
+        delete state.topoApproved[rstTopo.dataset.resetTopo];
+        renderHomeTopology();
+        return;
+      }
+
+      if (e.target.closest('#home-tab-btn')) {
+        state.topoTabAccepted = !state.topoTabAccepted;
+        renderHomeTopology();
         return;
       }
 
@@ -1525,5 +1814,14 @@
   bindEvents();
   initLaunchFilm();
   initMotion();
+  if (PAGE === 'home' && !reducedMotion) {
+    setInterval(() => {
+      state.topoTick += 1;
+      $$('[data-live-base]').forEach((el) => {
+        const base = Number(el.getAttribute('data-live-base')) || 2;
+        el.textContent = `${base + (state.topoTick % 45)}s`;
+      });
+    }, 1000);
+  }
   void hydrateLivePortal();
 })();
