@@ -13,7 +13,10 @@ const AGENT = `import readline from 'node:readline'
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const m = JSON.parse(line)
   if (m.id === undefined || m.method === 'session/prompt') return
-  const result = { initialize: { protocolVersion: 1, agentCapabilities: {} }, 'session/new': { sessionId: 's-' + process.pid } }[m.method] || {}
+  const result = {
+    initialize: { protocolVersion: 1, agentCapabilities: {} },
+    'session/new': { sessionId: 's-' + process.pid, models: { currentModelId: 'test', availableModels: [{ modelId: 'test', name: 'Test' }] } },
+  }[m.method] || {}
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n')
 })`
 

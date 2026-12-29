@@ -382,7 +382,9 @@ test('ACP noTools offers no client tools, MCPs, project or personal preamble and
       }
       if (method === 'session/new') {
         seen.push(params.mcpServers.length, params._meta?.claudeCode?.options ?? Boolean(params._meta))
-        return send({id,result:{sessionId:'test'}})
+        return send({id,result:{sessionId:'test',configOptions:[
+          {id:'model',type:'select',name:'Model',currentValue:'default',options:[{value:'active',name:'Active'}]}
+        ]}})
       }
       if (method === 'session/set_config_option') seen.push(params.value)
       if (method === 'session/prompt') {

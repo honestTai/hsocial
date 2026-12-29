@@ -24,6 +24,7 @@ import { homedir, hostname, tmpdir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parse as parseToml } from 'smol-toml'
 import { client, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk/unstable'
@@ -1914,6 +1915,22 @@ function acpModelOption(session) {
   return session?.configOptions?.find?.((o) => o?.category === 'model' || o?.id === 'model')
 }
 
+function hasAntigravityModels(info, option) {
+  if (typeof option?.currentValue === 'string' && option.currentValue.trim()) return true
+  if (acpChoices(option).some(({ value }) => value.trim())) return true
+  const models = info?.models?.availableModels
+  return Array.isArray(models) && models.some(model => {
+    const id = typeof model === 'string' ? model : model?.modelId
+    return typeof id === 'string' && id.trim()
+  })
+}
+
+function antigravityModelError() {
+  return createPublicBusinessError('Antigravity 启动时获取模型配置失败，通常是网络或代理短暂中断导致的。请检查网络或代理后重试。', {
+    code: 'MODEL_UNAVAILABLE',
+  })
+}
+
 async function probeAcpModels(binary, acpArgs, processes, extraEnv = {}, { switchModels = true } = {}) {
   const isolatedWorkspace = ensureIsolatedAgentWorkspace()
   const child = processes.start(spawnAgentProcess, binary, acpArgs, {
@@ -2512,7 +2529,7 @@ function cleanEphemeralDirs(root) {
 }
 
 export class AcpHost {
-  constructor({ store, emitEvent, nodeType = null, acpIdleMs = 5 * 60_000, acpOtherIdleMs = 60_000 }) {
+  constructor({ store, emitEvent, nodeType = null, acpIdleMs = 5 * 60_000, acpOtherIdleMs = 60_000, antigravityRetryDelayMs = 250 }) {
     this.store = store
     this.emitEvent = emitEvent
     this.nodeType = nodeType === 'linux' ? 'linux' : null
@@ -2528,6 +2545,7 @@ export class AcpHost {
     /** sessionId -> { conn, child, remoteSessionId, agentId, effortOptionId, terminals: Map } */
     this.liveAcpConnections = new Map()
     this.acpIdleMs = acpIdleMs
+    this.antigravityRetryDelayMs = antigravityRetryDelayMs
     this.acpOtherIdleMs = Math.min(acpIdleMs, acpOtherIdleMs)
     this.lastIdleAcpId = null
     this.contextCache = new Map()
@@ -6761,16 +6779,14 @@ export class AcpHost {
     const isPermissionChanged = () =>
       this._effectiveTurnPermission(session, explicitPerm) !== desiredMode ||
       (session._permVersion || 0) !== expectedPermVersion
-    const isStale = () =>
-      Boolean(
-        isCancelled() ||
-          this._isDeleted(session) ||
-          (!session._ephemeral && turnId && this.activeRuns.get(session.id)?.turnId !== turnId),
-      )
-    if (isPermissionChanged()) {
-      throw createPublicBusinessError('会话权限模式已变更，已中止本次执行，请重新发起指令', { code: 'PERMISSION_CHANGED' })
+    const assertSessionValid = () => {
+      if (isPermissionChanged()) {
+        throw createPublicBusinessError('会话权限模式已变更，已中止本次执行，请重新发起指令', { code: 'PERMISSION_CHANGED' })
+      }
+      return !isCancelled() && !this._isDeleted(session) &&
+        (session._ephemeral || !turnId || this.activeRuns.get(session.id)?.turnId === turnId)
     }
-    if (isStale()) return null
+    if (!assertSessionValid()) return null
 
     const existing = this.liveAcpConnections.get(session.id)
     if (
@@ -6800,6 +6816,27 @@ export class AcpHost {
     }
     this._closeLiveAcp(session.id)
 
+    const sessionCwd = session._noTools ? sessionDir : await this._resolveSessionCwd(session, ensureIsolatedAgentWorkspace())
+    const retries = agent.id === 'antigravity' && !session._ephemeral && !session._noTools ? 2 : 0
+    for (let attempt = 0; ; attempt++) {
+      if (!assertSessionValid()) return null
+      try {
+        return await this._startLiveAcpConnection({
+          session, agent, sessionDir, sessionCwd, turnId, abortCallbacks,
+          desiredMode, expectedPermVersion, isPermissionChanged, assertSessionValid,
+        })
+      } catch (err) {
+        if (attempt >= retries || !err?._publicBusinessError || err.code !== 'MODEL_UNAVAILABLE') throw err
+        await delay(this.antigravityRetryDelayMs * (attempt + 1))
+      }
+    }
+  }
+
+  async _startLiveAcpConnection({
+    session, agent, sessionDir, sessionCwd, turnId, abortCallbacks,
+    desiredMode, expectedPermVersion, isPermissionChanged, assertSessionValid,
+  }) {
+    const harness = ACP_HARNESSES[agent.id]
     const spec = AGENT_SPECS.find((s) => s.id === agent.id)
     const spawnCmd = agent.acpCommand || agent.binary
     const args = [...(agent.acpArgs || spec?.acpArgs || ['acp'])]
@@ -6814,8 +6851,6 @@ export class AcpHost {
       }
     }
 
-    const sessionCwd = session._noTools ? sessionDir : await this._resolveSessionCwd(session, ensureIsolatedAgentWorkspace())
-    if (isStale()) return null
     const spawnStartedAt = Date.now()
     const child = this.agentProcesses.start(spawnAgentProcess, spawnCmd, args, {
       ...(session._noTools ? { shell: false } : {}),
@@ -6951,13 +6986,7 @@ export class AcpHost {
     }
 
     const assertInitValid = () => {
-      if (isPermissionChanged()) {
-        disposeUnregistered()
-        throw createPublicBusinessError('会话权限模式已变更，已中止本次执行，请重新发起指令', {
-          code: 'PERMISSION_CHANGED',
-        })
-      }
-      if (isStale()) {
+      if (!assertSessionValid()) {
         disposeUnregistered()
         return false
       }
@@ -7092,12 +7121,19 @@ export class AcpHost {
         sessionInfo = created
         handleRef.remoteSessionId = created.sessionId
         handleRef.hasNativeSystemPrompt = takesSystemPromptAppend
-        session.remoteSessionId = created.sessionId
-        if (!session._ephemeral) this.store.markSessionDirty?.(session.id)
       }
 
       // The live session is authoritative. Config IDs and the legacy model API vary by adapter.
       const modelOption = acpModelOption(sessionInfo)
+      // agy caches failed model discovery in-process. Check outside the restore fallback
+      // so a successful but empty resume/load never starts a new session on that process.
+      if (agent.id === 'antigravity' && !hasAntigravityModels(sessionInfo, modelOption)) {
+        throw antigravityModelError()
+      }
+      if (!handleRef.resumedNatively) {
+        session.remoteSessionId = handleRef.remoteSessionId
+        if (!session._ephemeral) this.store.markSessionDirty?.(session.id)
+      }
       handleRef.modelConfigId = modelOption?.id || 'model'
       handleRef.legacyModel = !modelOption && Array.isArray(sessionInfo?.models?.availableModels)
       handleRef.appliedModelId = modelOption?.currentValue || sessionInfo?.models?.currentModelId || null
@@ -7148,6 +7184,10 @@ export class AcpHost {
         throw createPublicBusinessError(`${agent.name} 登录态或授权凭证已失效，请先在运行该智能体的设备上完成 CLI 登录或模型配置。`, { code: 'AUTH_REQUIRED' })
       }
       throw err
+    } finally {
+      // Do not retain discarded processes through the rest of a long-running turn.
+      const index = abortCallbacks?.indexOf(disposeUnregistered) ?? -1
+      if (index >= 0) abortCallbacks.splice(index, 1)
     }
   }
 
@@ -7195,6 +7235,7 @@ export class AcpHost {
 
     const assertPermission = () => {
       if (isCancelled()) return
+      if (handle.modelError) throw handle.modelError
       if (handle.tainted || PERMISSION_RANK[this._effectiveTurnPermission(session, runRecord?.permissionMode)] < PERMISSION_RANK[handle.permissionMode] ||
           handle.permVersion !== (session._permVersion || 0)) {
         handle.tainted = true
@@ -7242,6 +7283,11 @@ export class AcpHost {
         }
       } catch (err) {
         if (err?.code === 'PERMISSION_CHANGED') throw err
+        if (agent.id === 'antigravity' && (!handle.appliedModelId ||
+            /unknown model|model not found|model (?:catalog|list) (?:unavailable|not ready)|plan model not specified/i.test(err?.message))) {
+          handle.tainted = true
+          throw createPublicBusinessError('Antigravity 未就绪或未安装所选模型，请检查网络或代理并刷新模型列表后重试。', { code: 'MODEL_UNAVAILABLE' })
+        }
         if (session._noTools || ACP_HARNESSES[agent.id]) {
           throw createPublicBusinessError(`${agent.name} 未就绪或未安装所选模型，请刷新模型列表后重试。`, { code: 'MODEL_UNAVAILABLE' })
         }
@@ -7382,18 +7428,19 @@ export class AcpHost {
       return
     }
 
-    if (kind === 'agent_message_chunk' || kind === 'session_message_chunk') {
-      const chunk = update.content?.type === 'text' ? update.content.text : ''
+    if (kind === 'agent_message_chunk' || kind === 'session_message_chunk' || (kind === 'session_message' && Array.isArray(update.content))) {
+      const chunk = kind === 'session_message'
+        ? update.content.map((b) => (b?.type === 'text' ? b.text : '')).join('')
+        : update.content?.type === 'text' ? update.content.text : ''
       if (!chunk || isServerRestartNotice(chunk)) return
       const appended = this._appendStreamingEntry(session, 'assistant', chunk)
-      if (appended && !session._ephemeral) this._broadcastSession(session, true)
-      return
-    }
-
-    if (kind === 'session_message' && Array.isArray(update.content)) {
-      const rawJoined = update.content.map((b) => (b?.type === 'text' ? b.text : '')).join('')
-      if (isServerRestartNotice(rawJoined)) return
-      const appended = this._appendStreamingEntry(session, 'assistant', rawJoined)
+      // agy can report executor failure as ordinary (possibly split) text followed by end_turn.
+      const handle = this.liveAcpConnections.get(session.id)
+      if (handle?.agentId === 'antigravity' && handle.activeTurnId === ownerTurnId &&
+          /^\s*(?:⚠️?\s*)?failed to construct executor:\s*(?:plan model not specified|unknown model key)\b/i.test(appended?.text)) {
+        handle.tainted = true
+        handle.modelError = antigravityModelError()
+      }
       if (appended && !session._ephemeral) this._broadcastSession(session, true)
       return
     }

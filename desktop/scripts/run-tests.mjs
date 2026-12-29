@@ -12,6 +12,7 @@ const coreOnly = process.argv.includes('--core')
 
 const CORE_TESTS = [
   'scripts/acp-harnesses.test.mjs',
+  'scripts/antigravity-acp.test.mjs',
   'scripts/agent-directory.test.mjs',
   'scripts/workspace-ui-architecture.test.mjs',
   'scripts/folder-access.test.mjs',
