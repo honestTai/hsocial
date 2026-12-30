@@ -1,3 +1,5 @@
+import { checked, info } from '../safe-local.mjs'
+import { withFileTransaction, writeFileAtomic } from '../core-io.mjs'
 import { finishRunningCollabs } from './collab.mjs'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,6 +33,7 @@ export class SessionRepository {
     this.digests = new Map()
     this.dirty = new Set()
     this.deleted = new Set()
+    this.importReservations = new Set()
     this.staleSummaries = new Set()
     this.indexDirty = false
     this.fromIndex = false
@@ -299,6 +302,96 @@ export class SessionRepository {
     }
   }
 
+  // Reserve synchronously across concurrent imports. A normal session can
+  // take the last slot while the file is prepared, so check again immediately
+  // before the synchronous atomic rename. Imports never call evicting upsert.
+  async importSessions(sessions, skips = { capacity: 0, duplicate: 0 }) {
+    const reserved = []
+    for (const input of sessions) {
+      const { id } = input
+      if (!validSessionId(id) || this.summaries.has(id) || this.importReservations.has(id)) skips.duplicate++
+      else if (this.ids.length + this.importReservations.size >= MAX_SESSIONS) skips.capacity++
+      else {
+        this.importReservations.add(id)
+        reserved.push(input)
+      }
+    }
+    if (!reserved.length) return []
+    try {
+      return await withFileTransaction(checked(join(this.files.dir, '.import.lock')), async () => {
+        // Keep new rows out of the live eviction pool until the last await.
+        // Only summaries and stamps are needed here. Details load on demand.
+        const pending = new Map()
+        let indexed = false
+        try {
+          for (const input of reserved) {
+            const { id } = input
+            const path = checked(this.files.path(id))
+            const session = redact(this.sanitize(input))
+            const text = JSON.stringify(session)
+            try {
+              await writeFileAtomic(path, text, {
+                shouldPublish: () => {
+                  if (this.summaries.has(id) || info(path)) { skips.duplicate++; return false }
+                  if (this.ids.length + pending.size >= MAX_SESSIONS) { skips.capacity++; return false }
+                  return true
+                },
+              })
+            } catch (err) {
+              if (err.code === 'PUBLISH_ABORTED') continue
+              throw err
+            }
+            pending.set(id, { summary: this.summarize(session), meta: {
+              digest: digestJson(text), stamp: this.files.stamp(id),
+              bytes: Buffer.byteLength(text), transient: false, held: false,
+            } })
+          }
+          if (pending.size && !this.dirty.size && !this.deleted.size) {
+            const path = checked(this.files.indexPath)
+            const text = this.indexText(pending)
+            try {
+              await writeFileAtomic(path, text, { shouldPublish: () => !!checked(path) &&
+                !this.dirty.size && !this.deleted.size && text === this.indexText(pending) })
+              indexed = true
+            } catch (err) {
+              if (err.code !== 'PUBLISH_ABORTED') throw err
+            }
+          }
+        } catch (error) {
+          for (const [id, { meta }] of pending) this.discardImport(id, meta)
+          throw error
+        }
+        const ids = []
+        for (const [id, { summary, meta }] of pending) {
+          if (this.summaries.has(id)) { skips.duplicate++; continue }
+          if (this.ids.length >= MAX_SESSIONS) {
+            this.discardImport(id, meta)
+            skips.capacity++
+            continue
+          }
+          this.ids.push(id)
+          this.summaries.set(id, summary)
+          this.metadata.set(id, meta)
+          ids.push(id)
+        }
+        if (ids.length) {
+          this.sort()
+          this.indexDirty = !indexed
+        }
+        return ids
+      })
+    } finally {
+      for (const { id } of reserved) this.importReservations.delete(id)
+    }
+  }
+
+  // Only remove an unadmitted file created by this transaction.
+  discardImport(id, meta) {
+    if (this.summaries.has(id)) return
+    checked(this.files.path(id))
+    if (meta.stamp === this.files.stamp(id)) this.files.remove(id)
+  }
+
   flush() {
     if (!this.pending) return
     for (const id of this.dirty) {
@@ -312,16 +405,7 @@ export class SessionRepository {
         ...(clean.suggestedReplies?.length ? { hasSuggestions: true } : {}) })
       this.indexRows.set(id, JSON.stringify(this.summarize(clean)))
     }
-    // Reuse untouched serialized rows. The atomic index replacement is still
-    // proportional to the size of the index, independent of transcript sizes.
-    const rows = this.ids.map((id) => {
-      if (!this.indexRows.has(id)) this.indexRows.set(id, JSON.stringify(redact(this.summaries.get(id))))
-      return this.indexRows.get(id)
-    })
-    const sessions = `[${rows.join(',')}]`
-    const files = JSON.stringify(this.ids.map((id) => this.metadata.get(id)))
-    const checksum = digestJson(`[${sessions},${files}]`)
-    writeTextAtomic(this.files.indexPath, `{"version":${INDEX_VERSION},"sessions":${sessions},"files":${files},"checksum":"${checksum}"}`)
+    writeTextAtomic(this.files.indexPath, this.indexText())
     // The event-log transaction can still roll back until this point.
     for (const id of this.deleted) {
       this.files.remove(id)
@@ -332,6 +416,22 @@ export class SessionRepository {
     this.deleted.clear()
     this.indexDirty = false
     this.trim()
+  }
+
+  indexText(pending) {
+    // Reuse untouched serialized rows. The atomic index replacement is still
+    // proportional to the size of the index, independent of transcript sizes.
+    const summary = id => pending?.get(id)?.summary ?? this.summaries.get(id)
+    const ids = pending ? [...this.ids, ...pending.keys()].sort((a, b) => time(summary(b)).localeCompare(time(summary(a)))) : this.ids
+    const rows = ids.map((id) => {
+      if (pending?.has(id)) return JSON.stringify(redact(summary(id)))
+      if (!this.indexRows.has(id)) this.indexRows.set(id, JSON.stringify(redact(this.summaries.get(id))))
+      return this.indexRows.get(id)
+    })
+    const sessions = `[${rows.join(',')}]`
+    const files = JSON.stringify(ids.map((id) => pending?.get(id)?.meta ?? this.metadata.get(id)))
+    const checksum = digestJson(`[${sessions},${files}]`)
+    return `{"version":${INDEX_VERSION},"sessions":${sessions},"files":${files},"checksum":"${checksum}"}`
   }
 
   readDigests(active = new Set()) {

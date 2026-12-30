@@ -10,6 +10,8 @@
  * - Aborts in-flight requests promptly on MCP `notifications/cancelled` or stdin EOF.
  */
 
+import { wikiDefinitions, wikiReadTools } from './wiki/collab.mjs'
+
 const COLLAB_URL = String(process.env.HSOCIAL_COLLAB_URL || '').trim()
 const COLLAB_TOKEN = String(process.env.HSOCIAL_COLLAB_TOKEN || '').trim()
 const CALLER_SESSION_ID = String(process.env.HSOCIAL_CALLER_SESSION_ID || '').trim()
@@ -33,6 +35,7 @@ async function forwardToHub(msg) {
 const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
 
 const TOOLS = [
+  ...wikiDefinitions,
   {
     name: 'list_attachments',
     description: 'List user files attached to this turn.',
@@ -86,6 +89,8 @@ const TOOLS = [
       properties: {
         host: { type: 'string', description: 'Paired remote host_id/name (omit for local).' },
         attachment_ids: { type: 'array', maxItems: 6, items: { type: 'string' }, description: 'IDs from list_attachments (local) or send_attachment (remote).' },
+        use_worktree: { type: 'boolean', description: 'Create a fresh local worktree instead of inheriting the parent worktree.' },
+        worktree_branch: { type: 'string' },
         project_id: { type: 'string', description: 'Project ID from list_workspace (local inherits current project).' },
         mcp_server_ids: { type: 'array', items: { type: 'string' }, description: 'Managed MCP subset; empty disables managed servers.' },
         prompt: { type: 'string', description: 'Self-contained task prompt.' },
@@ -373,6 +378,7 @@ if (process.env.HSOCIAL_DESKTOP_TOOLS === '1') {
 }
 
 const READ_ONLY_TOOLS = new Set([
+  ...wikiReadTools,
   'list_attachments', 'list_targets', 'list_workspace', 'list_agents',
   'get_session', 'list_sessions', 'list_skills', 'read_skill',
 ])

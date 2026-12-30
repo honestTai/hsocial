@@ -33,7 +33,7 @@
 
 ## 团队角色与安全控制
 
-`hsocial` 是基于 **GNU AGPL-3.0** 协议的独立开源项目，由单人维护：
+`hsocial` 是基于 **MIT** 协议的独立开源项目，由单人维护：
 
 - **维护者 / 提交者 / 发布人**：[`@honestTai`](https://github.com/honestTai) —— 负责源码维护、社区 PR 审查、发布流水线触发及商店提审。
 - **账号安全**：GitHub、Apple Developer 与 Microsoft Partner Center 发布账号均强制开启多因素认证（MFA）。

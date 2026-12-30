@@ -6,7 +6,7 @@
 - Repository: https://github.com/honestTai/hsocial
 - iOS Companion (Open Source, SwiftUI): https://github.com/honestTai/hsocial-mobile
 - Android Companion (Open Source, Kotlin + Compose, Zero GMS): https://github.com/honestTai/hsocial-android
-- License: AGPL-3.0
+- License: MIT
 
 ## Overview
 - [README (EN)](README.md)

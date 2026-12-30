@@ -7,6 +7,9 @@ import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
 import { ensureIsolatedAgentWorkspace } from './cli-runner.mjs'
 import { classifyPreviewExtension } from './file-preview.mjs'
 
+import { boundDirectory } from './sessions/worktrees.mjs'
+import { checked, inside } from './safe-local.mjs'
+
 export const MAX_ARTIFACTS = 40
 export const MAX_ARTIFACT_GUIDE = 12_000
 const MAX_PREVIEW_BYTES = 10 * 1024 * 1024
@@ -78,7 +81,7 @@ export function sanitizeArtifacts(list) {
   return list.slice(0, MAX_ARTIFACTS).flatMap((a) => {
     const relPath = typeof a?.relPath === 'string' ? a.relPath.slice(0, 500) : ''
     const kind = classifyPreviewExtension(relPath)?.kind
-    if (!kind || !/^art_[\w-]{4,40}$/.test(a.id) || isAbsolute(relPath) || relPath.split('/').includes('..')) return []
+    if (!kind || !/^art_[\w-]{4,40}$/.test(a.id) || isAbsolute(relPath) || /[\\:\x00-\x1f]/.test(relPath) || relPath.split('/').some(part => !part || part.startsWith('.'))) return []
     return [{
       id: a.id,
       title: clean(a.title, 80) || basename(relPath),
@@ -91,18 +94,32 @@ export function sanitizeArtifacts(list) {
   })
 }
 
+// A project-files URL identifies only the main checkout. Expose bound files
+// as session-files so clients retain the session id when opening an artifact.
+export function clientArtifacts(session) {
+  const items = sanitizeArtifacts(session.artifacts)
+  if (session.worktreeRemoved) return []
+  return items.map(({ projectId, ...artifact }) => {
+    const target = `session-files/${session.id}/${artifact.relPath}`
+    if (session.worktreePath) return { ...artifact, target }
+    return { ...artifact, ...(projectId && { projectId }), ...(!artifact.relPath.startsWith('exports/') && { target }) }
+  })
+}
+
 /** Path relative to the folder this session works in. Anything outside it is refused. */
 async function locate(session, manager, given) {
   const path = String(given || '').trim()
   if (!path || path.length > 1000 || path.includes('\0')) throw new Error('请用 path 指定要发布的文件')
-  const root = session.projectId ? (await manager?.resolveProjectDir(session.projectId))?.dir : ensureIsolatedAgentWorkspace()
+  const root = session.worktreePath || session.worktreeRemoved ? await boundDirectory(manager, session)
+    : session.projectId ? (await manager?.resolveProjectDir(session.projectId))?.dir : ensureIsolatedAgentWorkspace()
   if (!root) throw new Error('会话绑定的项目目录不可用')
   const full = resolve(root, path)
-  const info = await lstat(full).catch(() => null)
+  if (!inside(root, full)) throw new Error('只能发布当前工作目录内的文件，请先保存到 exports/')
+  const info = await lstat(checked(full)).catch(() => null)
   if (!info) throw new Error(`文件不存在：${basename(path)}。请先写入文件再发布`)
   if (!info.isFile()) throw new Error('只能发布普通文件，不支持文件夹或链接')
   const relPath = relative(await realpath(root), await realpath(full)).split(sep).join('/')
-  if (!relPath || isAbsolute(relPath) || relPath.split('/').includes('..')) throw new Error('只能发布当前工作目录内的文件，请先保存到 exports/')
+  if (!relPath || isAbsolute(relPath) || /[\\:\x00-\x1f]/.test(relPath) || relPath.split('/').some(part => !part || part === '..')) throw new Error('只能发布当前工作目录内的文件，请先保存到 exports/')
   if (relPath.split('/').some((part) => part.startsWith('.'))) throw new Error('不能发布隐藏目录中的文件')
   if (!classifyPreviewExtension(relPath)) throw new Error('此格式无法预览。可发布 HTML、SVG、Markdown、图片、PDF、Office 文档、表格和音视频')
   return { relPath, size: info.size }

@@ -20,6 +20,7 @@ interface Props {
   projectName: string
   hostName?: string
   branch?: string | null
+  worktreePath?: string | null
   readOnly?: boolean
   offline?: boolean
   running?: boolean
@@ -29,10 +30,10 @@ interface Props {
 type Choice = { kind: 'local' | 'remote' | 'create'; name: string }
 
 export function GitBranchPicker(props: Props) {
-  return <Picker key={`${props.hostId}:${props.projectId}`} {...props} />
+  return <Picker key={`${props.hostId}:${props.projectId}:${props.worktreePath ?? ''}`} {...props} />
 }
 
-function Picker({ hostId, projectId, hostName, projectName, branch, readOnly, offline, running, compact }: Props) {
+function Picker({ hostId, projectId, hostName, projectName, branch, worktreePath, readOnly, offline, running, compact }: Props) {
   const { t } = useDesktopI18n()
   const trigger = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -65,7 +66,11 @@ function Picker({ hostId, projectId, hostName, projectName, branch, readOnly, of
     let current = true
     setLoading(true)
     setError('')
-    void workspaceRpc<Branches>(hostId, 'projects.gitBranches', { projectId, summaryOnly: !open })
+    void workspaceRpc<Branches>(hostId, 'projects.gitBranches', {
+      projectId,
+      summaryOnly: !open,
+      ...(worktreePath ? { worktreePath } : {}),
+    })
       .then((data) => {
         if (current && data.projectId === projectId) {
           setState(data)
@@ -75,7 +80,7 @@ function Picker({ hostId, projectId, hostName, projectName, branch, readOnly, of
       .catch((err) => { if (current) setError(err.message) })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
-  }, [hostId, projectId, branch, running, open, revision, offline, compact])
+  }, [hostId, projectId, worktreePath, branch, running, open, revision, offline, compact])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -128,7 +133,12 @@ function Picker({ hostId, projectId, hostName, projectName, branch, readOnly, of
     setBusy(true)
     try {
       const next = await workspaceRpc<Branches>(hostId, 'projects.gitSwitch', {
-        projectId, ...choice, confirmed: true, expectedBranch: state.branch, expectedHead: state.head,
+        projectId,
+        ...(worktreePath ? { worktreePath } : {}),
+        ...choice,
+        confirmed: true,
+        expectedBranch: state.branch,
+        expectedHead: state.head,
       })
       setState(next)
       setOpen(false)

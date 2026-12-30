@@ -48,6 +48,7 @@ if (process.env.HSOCIAL_SKIP_ROOT_BUILD !== '1') {
 
 rmSync(RUNTIME_OUT, { recursive: true, force: true })
 mkdirSync(RUNTIME_OUT, { recursive: true })
+cpSync(join(REPO_ROOT, 'LICENSE'), join(RUNTIME_OUT, 'LICENSE'))
 
 const rootPkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
 writeFileSync(
@@ -55,6 +56,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: 'hsocial-cli',
+      license: rootPkg.license,
       version: rootPkg.version || '0.6.0',
       private: true,
       type: 'module',
@@ -310,6 +312,11 @@ if (process.platform === 'win32') {
   } finally { rmSync(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 }
 assertNoSymlinks(RUNTIME_OUT)
+
+const license = readFileSync(join(RUNTIME_OUT, 'LICENSE'), 'utf8')
+if (license !== readFileSync(join(REPO_ROOT, 'LICENSE'), 'utf8') ||
+    !license.startsWith('MIT License') || !license.includes('Permission is hereby granted, free of charge') ||
+    !license.includes('THE SOFTWARE IS PROVIDED "AS IS"')) throw new Error('Missing or invalid MIT license in runtime')
 
 const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-pack-verify-'))
 if (process.platform !== 'win32') chmodSync(tempHome, 0o700)

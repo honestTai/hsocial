@@ -2,7 +2,7 @@
   "name": "hsocial-desktop",
   "version": "0.8.1",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/prepare-pty.mjs",
@@ -26,7 +26,7 @@
     "relay": "node bridge/relay-server.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:core": "node scripts/run-tests.mjs --core",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.bridge.json --noEmit",
     "tauri": "tauri"
   },
   "dependencies": {

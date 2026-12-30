@@ -2,7 +2,7 @@
 name = "remote-desktop-win"
 version = "0.1.0"
 edition = "2021"
-license = "AGPL-3.0-only"
+license = "MIT"
 description = "Windows helper that streams this computer's screen as low-latency H.264 and replays input"
 publish = false
 

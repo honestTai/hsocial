@@ -1,10 +1,16 @@
 import { ArrowUpCircle, CheckCircle2, Download, FolderOpen, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { isTauri, rpc, subscribeEventChannels } from '../lib/api'
+import { isTauri, openExternalUrl, rpc, subscribeEventChannels } from '../lib/api'
 import { resolveChangelogContent } from '../lib/curated-changelog'
+import {
+  HSOCIAL_GITHUB_REPO_URL,
+  shouldShowUpdateModalStarFooter,
+  useGitHubStarPromptPrefs,
+} from '../lib/github-star'
 import { useDesktopI18n, type DesktopLang } from '../lib/i18n'
 import { forgetUpdate, keepForUpdate, type UpdateView } from '../lib/update-resume'
 import type { UpdaterStatusPushEvent, UpdaterStatusSnapshot } from '../types'
+import { UpdateModalStarFooter } from './GitHubStarPrompts'
 
 type Action = 'status' | 'check' | 'download' | 'install' | 'reveal'
 const AUTO_KEY = 'hsocial-update-auto-download'
@@ -257,6 +263,9 @@ export function UpdatePanel({ updater }: { updater: Updater }) {
 export function UpdateModal({ updater }: { updater: Updater }) {
   const { t } = useDesktopI18n()
   const ref = useRef<HTMLDialogElement>(null)
+  const { prefs: starPrefs, markStarred, dismissUpdate } = useGitHubStarPromptPrefs()
+  const showStarFooter =
+    shouldShowUpdateModalStarFooter(starPrefs) && updater.status?.phase !== 'restarting'
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -271,6 +280,16 @@ export function UpdateModal({ updater }: { updater: Updater }) {
         <button className="hs-icon-btn" aria-label={t('关闭更新窗口', 'Close update dialog')} onClick={() => updater.setOpen(false)}><X size={16} /></button>
       </header>
       <div className="overflow-y-auto p-5"><UpdatePanel updater={updater} /></div>
+      {showStarFooter && (
+        <UpdateModalStarFooter
+          onOpenStar={() => {
+            markStarred()
+            void openExternalUrl(HSOCIAL_GITHUB_REPO_URL)
+            void rpc('star.record', { action: 'open_star' }).catch(() => {})
+          }}
+          onDismiss={dismissUpdate}
+        />
+      )}
     </div>
   </dialog>
 }

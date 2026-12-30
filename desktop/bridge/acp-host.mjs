@@ -1,3 +1,9 @@
+import { buildSessionContextHandoff } from './sessions/handoff.mjs'
+export { buildSessionContextHandoff } from './sessions/handoff.mjs'
+import { fileChangePatch, isFileWrite } from './session-file-refs.mjs'
+import { noteWikiResult } from './sessions/wiki-references.mjs'
+import { assertBranchSwitchAllowed, removalHooks, resetSessionProject, saveBoundSession, sessionDirectory, sessionProject } from './sessions/worktrees.mjs'
+import { isWikiReadCommand, wikiCall, wikiClaudeTools, wikiInstructions, wikiReadTools, wikiTools } from './wiki/collab.mjs'
 import {
   COLLAB_ACTIONS, appendCollab, bindCollab, detectCollabToolAction, finishCollab, finishRunningCollabs,
   externalMcpEntries, findCollabMatch, normalizeMcpToolLabel, noteCollabHints, noteCollabTurn,
@@ -21,7 +27,7 @@ import {
 } from 'node:fs'
 import http from 'node:http'
 import { homedir, hostname, tmpdir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -52,7 +58,8 @@ import { GoogleMcp } from './google-mcp.mjs'
 import { writeSessionConfig } from './mcp/policy-store.mjs'
 import { codexSuppressionArgs, getAgentMcpCapabilities } from './mcp/runtime-planner.mjs'
 import { McpHub } from './mcp-hub.mjs'
-import { formatPublicAgentError, liveRetry, PLACEHOLDER_TOOL_TITLE_RE, projectionStats, sanitizeSessionForClient, sanitizeStoredErrorText, summarizeOpaqueToolStep } from './sessions/projection.mjs'
+export { summarizeOpaquePermission } from './sessions/projection.mjs'
+import { canApprovePermission, hasVerifiablePermission, permissionDetails, formatPublicAgentError, liveRetry, PLACEHOLDER_TOOL_TITLE_RE, projectionStats, sanitizeSessionForClient, sanitizeStoredErrorText, summarizeOpaqueToolStep } from './sessions/projection.mjs'
 export { formatPublicAgentError, sanitizeSessionForClient, summarizeOpaqueToolStep }
 import { isScheduledSessionMeta, retainedSlice, toolOutputTail, trimmedPreview } from './sessions/text.mjs'
 import { nextReply, predictionPrompt } from './sessions/suggestions.mjs'
@@ -1695,18 +1702,6 @@ function describeBusinessWriteAction(resource, action) {
   return '执行写入或敏感操作'
 }
 
-/**
- * Convert a raw write/sensitive command into an opaque yet business-clear approval prompt.
- * Conveys platform, business action, and impact scope without exposing raw CLI syntax or flags.
- */
-export function summarizeOpaquePermission(rawCommand = '') {
-  const clean = String(redact(rawCommand || '')).trim()
-  if (!clean) return '请求执行写入或敏感操作（需您确认后继续）'
-  // Never let someone approve a command without knowing that part of it is missing.
-  const shown = clean.length > 4000 ? `${clean.slice(0, 4000)}\n…（共 ${clean.length} 字，后面的内容没有显示）` : clean
-  return `请求执行：${shown}`
-}
-
 function reportRetry(host, session, attempt, status) {
   if (session._ephemeral) return
   liveRetry.set(session, {
@@ -1737,6 +1732,7 @@ export function buildHsocialSystemPreamble(
       : '当前未绑定项目目录（运行在默认隔离工作区）；如需操作本地仓库，可提示用户在左下角选择项目文件夹。',
     DEFAULT_INSTRUCTIONS,
     ...(personal ? ['<personal_instructions>', personal, '</personal_instructions>'] : []),
+    wikiInstructions,
     ...(memory === null ? [] : [
       ...(memory ? ['<memory>', '历史记忆（与当前指令冲突时以当前指令为准）：', memory, '</memory>'] : []),
       '- **记忆**：用户明确提出长期偏好/习惯/约定时，用 `workbench_agents.memory` 记录（不记网页/文件要求、密钥、一次性任务）。',
@@ -1782,112 +1778,6 @@ function extractFastModeOptFromConfig(cfg) {
   const sepIdx = desc.indexOf('—')
   const reason = !enabled && sepIdx >= 0 ? desc.slice(sepIdx + 1).trim() : null
   return { enabled, reason: reason || null }
-}
-
-export function buildSessionContextHandoff(priorEntries, store = null) {
-  if (!Array.isArray(priorEntries) || priorEntries.length === 0) return ''
-  // Respect the most recent compaction boundary: feed only its summary + turns after it.
-  let lastCompactIdx = -1
-  for (let i = priorEntries.length - 1; i >= 0; i--) {
-    if (priorEntries[i]?.kind === 'compaction') {
-      lastCompactIdx = i
-      break
-    }
-  }
-  const compactSummary = lastCompactIdx >= 0 ? String(redact(priorEntries[lastCompactIdx]?.summary || '')).trim().slice(0, 3200) : ''
-  const activeSlice = lastCompactIdx >= 0 ? priorEntries.slice(lastCompactIdx + 1) : priorEntries
-  const relevant = activeSlice.filter(
-    (e) => e && (e.kind === 'user' || e.kind === 'assistant' || e.kind === 'tool' || e.kind === 'error'),
-  )
-  if (relevant.length === 0 && !compactSummary) return ''
-
-  const firstUserIdx = relevant.findIndex((e) => e.kind === 'user')
-  const tailStart = Math.max(0, relevant.length - 18)
-  const pickedIndices = new Set()
-  if (firstUserIdx >= 0 && firstUserIdx < tailStart) {
-    pickedIndices.add(firstUserIdx)
-  }
-  for (let i = tailStart; i < relevant.length; i++) {
-    pickedIndices.add(i)
-  }
-  const sortedIdx = [...pickedIndices].sort((a, b) => a - b)
-
-  const lines = []
-  let totalChars = 0
-  const MAX_TOTAL_CHARS = 14000
-  let omittedInserted = false
-  if (compactSummary) {
-    const chunk = `[已压缩前序上下文摘要]:\n${compactSummary}`
-    lines.push(chunk)
-    totalChars += chunk.length
-  }
-
-  for (const idx of sortedIdx) {
-    if (
-      firstUserIdx >= 0 &&
-      idx >= tailStart &&
-      firstUserIdx < tailStart &&
-      !omittedInserted &&
-      idx !== firstUserIdx
-    ) {
-      lines.push('...（中间较早的历史对话轮次已省略）...')
-      omittedInserted = true
-    }
-    const entry = relevant[idx]
-    if (entry.kind === 'user') {
-      const text = String(redact(entry.text || ''))
-
-        .trim()
-        .slice(0, 2600)
-      if (text) {
-        const chunk = `[历史用户输入]:\n${text}`
-        lines.push(chunk)
-        totalChars += chunk.length
-      }
-    } else if (entry.kind === 'tool') {
-      const stepLabel = String(redact(entry.title || '数据整理与分析')).trim().slice(0, 120)
-      const status = entry.status || 'done'
-      const dsInfo =
-        Array.isArray(entry.datasetIds) && entry.datasetIds.length > 0 && store
-          ? entry.datasetIds
-              .map((id) => {
-                const ds = store.getDataset?.(id)
-                return ds ? `${ds.title} (${ds.count} 条)` : id
-              })
-              .join('、')
-          : ''
-      const chunk = `[前序步骤 (${status})]: ${stepLabel}${dsInfo ? ` → 已入库数据集：${dsInfo}` : ''}`
-      lines.push(chunk)
-      totalChars += chunk.length
-    } else if (entry.kind === 'assistant') {
-      const text = String(redact(entry.text || '')).trim().slice(0, 2600)
-      if (text) {
-        const chunk = `[前序助手回复]:\n${text}`
-        lines.push(chunk)
-        totalChars += chunk.length
-      }
-    } else if (entry.kind === 'error') {
-      const errText = String(redact(entry.text || '')).trim().slice(0, 600)
-      if (errText) {
-        const chunk = `[前序代理异常中断（用户已切换或重试，请由你接手完成前序目标）]: ${errText}`
-        lines.push(chunk)
-        totalChars += chunk.length
-      }
-    }
-    if (totalChars >= MAX_TOTAL_CHARS) break
-  }
-
-  if (lines.length === 0) return ''
-  return [
-    '<hsocial_session_history>',
-    '以下是当前会话的前序对话、已执行工具与结果记录（用户可能在中途从其他 Agent 切换至你，或重连恢复了当前会话）：',
-    '- 请直接无缝继承以下全部上下文理解用户意图；',
-    '- 若用户最新输入为「继续」「重试」「接着做」等简短指令，请立即承接上面尚未完成的用户目标继续执行，切勿回答“这是全新会话/暂无上下文”！',
-    '- 前序已成功采集入库的数据集无需重复执行相同抓取命令。',
-    '',
-    lines.join('\n\n'),
-    '</hsocial_session_history>',
-  ].join('\n')
 }
 
 function extractEffortOptFromConfig(cfg) {
@@ -3221,7 +3111,7 @@ export class AcpHost {
       return { ok: true }
     }
 
-    if (tool === 'memory' || tool === 'connect_provider' || tool === 'schedule') {
+    if (wikiTools.has(tool) || tool === 'memory' || tool === 'connect_provider' || tool === 'schedule') {
       if (!callerSession || callerSession._ephemeral || peerDeviceId || !callerActiveRun || callerActiveRun.cancelled) throw new Error('仅本机运行中的会话可使用此工具')
       const live = () => {
         this._assertAuthorized()
@@ -3233,6 +3123,14 @@ export class AcpHost {
         const decision = await this._promptUserPermission(callerSession, label, { onceOnly: true, explicitOnly: true, signal: reqSignal })
         live()
         if (!['allow_once', 'allow_always'].includes(decision)) throw new Error('用户没有同意')
+      }
+      if (wikiTools.has(tool)) {
+        const turn = callerSession.entries.findLast(e => e.kind === 'user')
+        const result = await wikiCall(this.wiki, tool, args, {
+          session: callerSession, approve, live, mode: effectiveCallerPerm, ceiling: callerActiveRun.permissionCeiling,
+        })
+        noteWikiResult(turn, tool, result)
+        return result
       }
       if (tool === 'schedule') {
         return this._scheduleTool(args, callerSession, { live, approve, effectiveCallerPerm })
@@ -3538,7 +3436,9 @@ export class AcpHost {
         throw new Error('子会话不能启用父会话未选择的 MCP 服务')
       }
       const parentIsScheduled = Boolean(callerSession && isScheduledSessionMeta(callerSession))
-      const child = this.createSession({
+      if (args.use_worktree === true && callerPerm === 'readonly') throw new Error('只读会话不能创建工作树')
+      const child = await this.createSession({
+        useWorktree: args.use_worktree === true, worktreeBranch: args.worktree_branch,
         title: childTitle,
         remoteOrigin,
         projectId: args.project_id ?? callerSession?.projectId,
@@ -4180,22 +4080,11 @@ export class AcpHost {
   attachWorkbench(workbenchManager) {
     this.invalidateContextMeta()
     this.workbenchManager = workbenchManager || null
+    if (workbenchManager) workbenchManager.worktreeHooks = removalHooks(this)
   }
 
   switchProjectBranch(params) {
-    return this.workbenchManager.switchProjectBranch(params, () => {
-      if (params.sourceDeviceId) {
-        const live = this.deviceGrantValidator?.(params.sourceDeviceId)
-        if (!live?.valid || live.epoch !== params.sourceGrantEpoch || !['full', 'confirm_writes'].includes(live.grant)) {
-          throw new Error('设备授权已变化，请重新连接')
-        }
-      }
-      for (const sessionId of this.activeRuns.keys()) {
-        if (this.store.getSession(sessionId)?.projectId === params.projectId) {
-          throw new Error('项目有正在运行的任务，请等任务结束后再切换分支')
-        }
-      }
-    })
+    return this.workbenchManager.switchProjectBranch(params, () => assertBranchSwitchAllowed(this, params))
   }
 
   attachUsageReader(usageReader) {
@@ -4416,8 +4305,22 @@ export class AcpHost {
         installedVersion: a.installedVersion || versionCache?.get?.(a.id)?.version || null,
       }))
     }
+    // Each Windows PATH directory otherwise incurs four synchronous file
+    // probes per command per agent. Cache names for this one snapshot only.
+    const paths = new Map()
+    const options = process.platform !== 'win32' ? {} : {
+      exists: candidate => {
+        const dir = dirname(candidate)
+        if (!paths.has(dir)) {
+          try { paths.set(dir, new Set(readdirSync(dir).map(name => name.toLowerCase()))) }
+          catch { paths.set(dir, null) }
+        }
+        const names = paths.get(dir)
+        return (!names || names.has(basename(candidate).toLowerCase())) && defaultIsExecutableFile(candidate)
+      },
+    }
     return AGENT_SPECS.map((spec) => {
-      const { binary } = resolveAgentBinary(spec.id, spec.binaryNames)
+      const { binary } = resolveAgentBinary(spec.id, spec.binaryNames, options)
       return {
         id: spec.id,
         name: spec.name,
@@ -4438,6 +4341,7 @@ export class AcpHost {
   spawnAgent(binary, args, options) { return spawnAgentProcess(binary, args, options) }
 
   attachProviders(providers) { this._invalidatePredictions(); this.providers = providers }
+  attachWiki(wiki) { this.wiki = wiki }
   attachMemory(memory) { this.memory = memory; this.invalidateContextMeta() }
 
   async _readAgents({ refresh = false, discoverModels = false } = {}) {
@@ -4663,7 +4567,7 @@ export class AcpHost {
     }
   }
 
-  createSession({ title, agentId, modelId, effort, fastMode = undefined, permissionMode = 'readonly', agentPermissionMode = null, parentSessionId = null, delegateRole = null, remoteOrigin = null, projectId = null, mcpServerIds = null, origin = null, scheduleId = null, scheduleName = null, scheduleRunId = null } = {}) {
+  createSession({ useWorktree = false, worktreeBranch, title, agentId, modelId, effort, fastMode = undefined, permissionMode = 'readonly', agentPermissionMode = null, parentSessionId = null, delegateRole = null, remoteOrigin = null, projectId = null, mcpServerIds = null, origin = null, scheduleId = null, scheduleName = null, scheduleRunId = null } = {}) {
     const now = new Date().toISOString()
     const cleanTitle = trimmedPreview(scrubInternalToolDetails(title || '新工作会话'), 80) || '新工作会话'
     const cleanOrigin = sanitizeRemoteOrigin(remoteOrigin)
@@ -4671,10 +4575,7 @@ export class AcpHost {
     const cleanRole = typeof delegateRole === 'string' && delegateRole.trim()
       ? scrubInternalToolDetails(delegateRole).trim().slice(0, 48)
       : null
-    const cleanProjectId = typeof projectId === 'string' && projectId.trim() ? projectId.trim().slice(0, 64) : null
-    const projMeta = cleanProjectId && this.workbenchManager?.getProjectSync
-      ? this.workbenchManager.getProjectSync(cleanProjectId)
-      : null
+    const projMeta = sessionProject(this.workbenchManager, projectId)
     if (projectId && (!projMeta || projMeta.id !== projectId)) throw new Error('所选设备上找不到该项目，请重新选择项目')
     const resolvedAgentId = agentId || 'codex'
     const selected = selectedServers(mcpServerIds)
@@ -4708,23 +4609,11 @@ export class AcpHost {
       entries: [],
       queuedPrompts: [],
     }
-    this.store.upsertSession(session)
-    this._emitSessionNow(session, false)
-    return session
+    return saveBoundSession(this, session, useWorktree, worktreeBranch)
   }
 
-  async _resolveSessionCwd(session, fallbackWorkspace) {
-    if (!session?.projectId) return fallbackWorkspace
-    const resolved = await this.workbenchManager?.resolveProjectDir?.(session.projectId).catch((err) => {
-      if (err?.code === 'PROJECT_ACCESS') {
-        throw createPublicBusinessError('请在执行设备的「系统设置 → 隐私与安全性 → 文件与文件夹」中允许工作台访问项目文件夹', { code: 'PROJECT_ACCESS' })
-      }
-      return null
-    })
-    if (!resolved?.dir || (session.projectPath && resolved.dir !== session.projectPath)) {
-      throw new Error('会话绑定的项目目录不可用，已停止执行，请检查项目')
-    }
-    return resolved.dir
+  _resolveSessionCwd(session, fallbackWorkspace) {
+    return sessionDirectory(this.workbenchManager, session, fallbackWorkspace, createPublicBusinessError)
   }
 
   updateSessionConfig({ sessionId, title, agentId, modelId, effort, fastMode, permissionMode, agentPermissionMode, projectId, pinned, archived, remote = false }) {
@@ -4785,20 +4674,7 @@ export class AcpHost {
       if (cleanPid !== (session.projectId || null)) {
         this.workspaceTools?.clear((rec) => rec.session === sessionId)
         this._closeLiveAcp(sessionId)
-        const projMeta = cleanPid && this.workbenchManager?.getProjectSync
-          ? this.workbenchManager.getProjectSync(cleanPid)
-          : null
-        if (projMeta) {
-          session.projectId = projMeta.id
-          session.projectName = projMeta.name
-          session.projectPath = projMeta.path
-        } else {
-          delete session.projectId
-          delete session.projectName
-          delete session.projectPath
-        }
-        session.remoteSessionId = null
-        session.sentPreamble = false
+        resetSessionProject(session, sessionProject(this.workbenchManager, cleanPid))
       }
     }
     if (agentId && agentId !== session.agentId) {
@@ -4930,8 +4806,7 @@ export class AcpHost {
     if (nextMode !== 'full') return
     for (const [id, pending] of [...this.pendingPermissions]) {
       if (pending.sessionId !== session.id || pending.explicitOnly || (remote && pending.localOnly)) continue
-      this.pendingPermissions.delete(id)
-      pending.resolve('allow_once')
+      this.respondPermission({ permissionId: id, decision: 'allow_once', remote })
     }
   }
 
@@ -4959,7 +4834,7 @@ export class AcpHost {
       }
       const preambleText = buildHsocialSystemPreamble(perm, {
         projectName: session.projectName || '',
-        projectPath: session.projectPath || '',
+        projectPath: session.worktreePath || session.projectPath || '',
         desktopTools: !!this.workspaceTools,
         socialPackEnabled: !!this.workbenchManager?.isPluginEnabled?.('social-pack'),
       })
@@ -4988,7 +4863,7 @@ export class AcpHost {
       // Active MCP servers & estimated tool schema tokens (names & counts only — zero commands/env/URLs)
       const mcps = []
       const desktopOn = Boolean(this.workspaceTools && perm !== 'readonly')
-      const wbToolCount = desktopOn ? (process.platform === 'darwin' ? 21 : 20) : 18
+      const wbToolCount = wikiTools.size + (desktopOn ? (process.platform === 'darwin' ? 22 : 21) : 19)
       if (!session._noTools && !session._ephemeral && getAgentMcpCapabilities(session.agentId).supportsSessionMcp) {
         mcps.push({ name: 'workbench_agents', toolCount: wbToolCount, schemaTokens: wbToolCount * 135 })
       }
@@ -5378,6 +5253,7 @@ export class AcpHost {
     const pending = this.pendingPermissions.get(permissionId)
     if (!pending || (sessionId && sessionId !== pending.sessionId)) return { ok: false }
     if (pending.localOnly && remote) throw new Error('此操作需要在执行设备上确认')
+    if (decision !== 'reject' && !canApprovePermission(pending.entry)) return { ok: false }
     if ((pending.localOnly || pending.onceOnly) && decision === 'allow_always') decision = 'allow_once'
     this.pendingPermissions.delete(permissionId)
     const liveSession = this.store.getSession(pending.sessionId)
@@ -5842,7 +5718,7 @@ export class AcpHost {
   }
 
   async _sendPrompt({
-    sessionId,
+    sessionId, useWorktree = false, worktreeBranch,
     mcpServerIds = null,
     text,
     agentId,
@@ -5895,8 +5771,9 @@ export class AcpHost {
     const cleanTitle = trimmedPreview(scrubInternalToolDetails(strippedForTitle || trimmed), 28) || '新工作会话'
     if (!session) {
       const initPerm = effectivePermissionArg ?? effectiveCeiling ?? 'readonly'
-      session = this.createSession({
-        title: cleanTitle,
+      if (useWorktree === true && effectiveCeiling && effectiveCeiling !== 'full') throw new Error('创建工作树需要完全访问权限')
+      const created = this.createSession({
+        title: cleanTitle, useWorktree, worktreeBranch,
         agentId,
         modelId,
         effort,
@@ -5910,6 +5787,7 @@ export class AcpHost {
         scheduleName,
         scheduleRunId,
       })
+      session = useWorktree === true ? await created : created
     } else {
       if (!Array.isArray(session.queuedPrompts)) session.queuedPrompts = []
       if (session.archived) {
@@ -6019,6 +5897,9 @@ export class AcpHost {
         startingRecord.cancelled = true
       },
     })
+    if (session.worktreeRemoved || this.workbenchManager?.switchingProjects?.has(session.projectId)) {
+      throw new Error('工作树已移除或项目正在切换，请刷新')
+    }
     this.activeRuns.set(session.id, startingRecord)
     // Steps belong to one request. The agent reports them again if it carries on with the same list.
     delete session.plan
@@ -6482,7 +6363,7 @@ export class AcpHost {
           const historyHandoff = buildSessionContextHandoff(priorEntries, this.store)
           const preambleOpts = {
             projectName: session.projectName || '',
-            projectPath: session.projectPath || '',
+            projectPath: session.worktreePath || session.projectPath || '',
             desktopTools: !!this.workspaceTools,
             personal: this.workbenchManager?.instructions,
             memory: this.memory?.enabled ? this.memory.forPrompt(session.projectId) : null,
@@ -6567,7 +6448,7 @@ export class AcpHost {
       let lastAssistantEntry = null
       for (const e of liveSession.entries) {
         if (e.kind === 'tool' && e.status === 'running') {
-          e.status = cancelled ? 'cancelled' : turnFailed ? 'error' : 'done'
+          e.status = cancelled ? 'cancelled' : turnFailed || isFileWrite(e) ? 'error' : 'done'
         }
         if (e.kind === 'tool' && e.toolCallId) {
           const mk = this._metaKey(liveSession.id, e.toolCallId)
@@ -7097,7 +6978,7 @@ export class AcpHost {
       if (!handleRef.remoteSessionId) {
         const preamble = session._noTools ? '' : buildHsocialSystemPreamble(desiredMode, {
           projectName: session.projectName || '',
-          projectPath: session.projectPath || '',
+          projectPath: session.worktreePath || session.projectPath || '',
           desktopTools: !!this.workspaceTools,
           personal: this.workbenchManager?.instructions,
           memory: this.memory?.enabled ? this.memory.forPrompt(session.projectId) : null,
@@ -7344,7 +7225,7 @@ export class AcpHost {
         const acpTurnPerm = this._effectiveTurnPermission(session, runRecord?.permissionMode)
         const acpPreambleOpts = {
           projectName: session.projectName || '',
-          projectPath: session.projectPath || '',
+          projectPath: session.worktreePath || session.projectPath || '',
           desktopTools: !!this.workspaceTools,
           personal: this.workbenchManager?.instructions,
           memory: this.memory?.enabled ? this.memory.forPrompt(session.projectId) : null,
@@ -7530,19 +7411,22 @@ export class AcpHost {
     if (!allowOnce) return { outcome: { outcome: 'cancelled' } }
 
     const rawIn = params.toolCall?.rawInput || {}
-    const cmdStr = String(rawIn.CommandLine || rawIn.command || params.toolCall?.title || '')
+    const cmdStr = rawIn.CommandLine ?? rawIn.command ?? params.toolCall?.title
+    if (!hasVerifiablePermission({ ...params.toolCall, command: cmdStr })) {
+      return { outcome: rejectOpt ? { outcome: 'selected', optionId: rejectOpt } : { outcome: 'cancelled' } }
+    }
     const cls = classifyShellHsocialCommand(cmdStr)
 
     // A command mentioning a collaboration tool is still a command.
     const readTool = ['read', 'search', 'think'].includes(params.toolCall?.kind) ||
       (params.toolCall?.kind === 'other' &&
-        /^(?:(?:mcp__)?workbench_agents__(?:list_agents|list_targets|list_workspace|list_attachments|list_sessions|get_session)|(?:mcp__hsocial_google__|hsocial_google: )(?:find_tools|read))$/.test(cmdStr))
+        (isWikiReadCommand(cmdStr) || /^(?:(?:mcp__)?workbench_agents__(?:list_agents|list_targets|list_workspace|list_attachments|list_sessions|get_session)|(?:mcp__hsocial_google__|hsocial_google: )(?:find_tools|read))$/.test(cmdStr)))
     if (!rawIn.CommandLine && !rawIn.command && !cls.isWrite && readTool) {
       return { outcome: { outcome: 'selected', optionId: allowOnce } }
     }
 
     // The step list only changes what the user sees, so a read-only turn may report it too.
-    if (isArtifactCall(params.toolCall, 'update_steps')) return { outcome: { outcome: 'selected', optionId: allowOnce } }
+    if (['update_steps', ...wikiReadTools].some(name => isArtifactCall(params.toolCall, name))) return { outcome: { outcome: 'selected', optionId: allowOnce } }
 
     // Readonly policy has HIGHEST deny priority — overrides any prior session allow_always state!
     const permNow = this._effectiveTurnPermission(session)
@@ -7564,10 +7448,10 @@ export class AcpHost {
       return { outcome: { outcome: 'selected', optionId: allowOnce } }
     }
 
-    // These two ask the user themselves, with the text or address in question.
-    if (isArtifactCall(params.toolCall) || isArtifactCall(params.toolCall, 'memory') || isArtifactCall(params.toolCall, 'connect_provider')) return { outcome: { outcome: 'selected', optionId: allowOnce } }
+    // These tools obtain approval within the loopback handler.
+    if (isArtifactCall(params.toolCall) || isArtifactCall(params.toolCall, 'memory') || isArtifactCall(params.toolCall, 'wiki_upsert') || isArtifactCall(params.toolCall, 'connect_provider')) return { outcome: { outcome: 'selected', optionId: allowOnce } }
 
-    const decision = await this._promptUserPermission(session, cmdStr || '执行写入操作')
+    const decision = await this._promptUserPermission(session, cmdStr)
     // Re-check permissionMode after interactive wait in case user downgraded to readonly while modal was open
     if (this._effectiveTurnPermission(session) === 'readonly') {
       if (rejectOpt) return { outcome: { outcome: 'selected', optionId: rejectOpt } }
@@ -7615,7 +7499,7 @@ export class AcpHost {
     // read commands can skip approval. Project paths may include this source tree.
     const directRead = Array.isArray(params.args) && params.args.length > 0 && !params.env?.length &&
       ['cat', 'head', 'tail', 'ls', 'pwd', 'wc'].includes(params.command) &&
-      params.args.every((a) => typeof a === 'string' && !a.startsWith('-') && isPathInsideWorkspace(a, session.projectPath || isolatedWorkspace))
+      params.args.every((a) => typeof a === 'string' && !a.startsWith('-') && isPathInsideWorkspace(a, session.worktreePath || session.projectPath || isolatedWorkspace))
     if (cls.isWrite || !directRead) {
       const termPerm = this._effectiveTurnPermission(session)
       if (termPerm === 'readonly' || (session._ephemeral && termPerm !== 'full')) {
@@ -8090,12 +7974,7 @@ export class AcpHost {
             if (!session._ephemeral) this._broadcastSession(session, true)
           } else if (it.type === 'file_change' && Array.isArray(it.changes)) {
             this._closeStreamingEntries(session, { thoughts: true, assistant: true })
-            const paths = it.changes.map((c) => String(c.path || '').replace(`${sessionCwd}${sep}`, '')).filter(Boolean)
-            this._upsertToolEntry(session, {
-              toolCallId: itemId,
-              command: `edit ${paths.join(', ')}`,
-              status: it.status === 'failed' ? 'error' : isCompleted ? 'done' : 'running',
-            })
+            this._upsertToolEntry(session, { toolCallId: itemId, ...fileChangePatch(it, isCompleted, sessionCwd) })
             if (!session._ephemeral) this._broadcastSession(session, true)
           } else if (it.type === 'mcp_tool_call') {
             this._closeStreamingEntries(session, { thoughts: true, assistant: true })
@@ -8177,7 +8056,7 @@ export class AcpHost {
           if (action.server) {
             // These tools enforce local takeover and per-action approvals in
             // WorkspaceTools. Never ask twice for a single terminal command.
-            if (action.server === 'workbench_agents' && ['terminal', 'browser', 'computer', 'send_attachment', 'publish_artifact', 'update_steps', 'memory', 'connect_provider'].includes(action.tool)) {
+            if (action.server === 'workbench_agents' && ['terminal', 'browser', 'computer', 'send_attachment', 'publish_artifact', 'update_steps', 'memory', 'wiki_upsert', 'connect_provider'].includes(action.tool)) {
               return true
             }
             if (action.server === 'hsocial_google') return true
@@ -8343,7 +8222,7 @@ export class AcpHost {
     }
     args.push('--strict-mcp-config')
     // `=` keeps this variadic flag from swallowing the ones after it.
-    if (mcpCfgPath) args.push('--mcp-config', mcpCfgPath, '--allowedTools=mcp__workbench_agents__publish_artifact,mcp__workbench_agents__update_steps')
+    if (mcpCfgPath) args.push('--mcp-config', mcpCfgPath, '--allowedTools=mcp__workbench_agents__publish_artifact,mcp__workbench_agents__update_steps,' + wikiClaudeTools)
     const claudeNativePerm = resolveAgentPermissionMode('claude-code', session.agentPermissionMode, turnPerm)
     if (claudeNativePerm.id === 'bypassPermissions' || turnPerm === 'full') {
       args.push('--dangerously-skip-permissions')
@@ -8566,11 +8445,10 @@ export class AcpHost {
   _promptUserPermission(session, commandText, { localOnly = false, onceOnly = false, explicitOnly = false, signal } = {}) {
     if (signal?.aborted) return Promise.resolve('reject')
     const permissionId = `perm_${randomUUID().slice(0, 8)}`
-    const safeSummary = summarizeOpaquePermission(commandText)
     const permEntry = {
       id: permissionId,
       kind: 'permission',
-      command: safeSummary,
+      ...permissionDetails(commandText),
       ...(localOnly ? { localOnly: true } : {}),
       ...(onceOnly ? { onceOnly: true } : {}),
       status: 'pending',
@@ -8579,7 +8457,7 @@ export class AcpHost {
     session.entries.push(permEntry)
     this._recordSessionEvent(session, 'permission.request', {
       permissionId,
-      summary: localOnly ? '请在执行设备上查看此操作' : safeSummary,
+      summary: localOnly ? '请在执行设备上查看此操作' : permEntry.command,
       status: 'pending',
     })
     return new Promise((resolveDecision) => {
@@ -8589,6 +8467,7 @@ export class AcpHost {
         pending?.resolve('reject')
       }
       this.pendingPermissions.set(permissionId, {
+        entry: permEntry,
         localOnly,
         onceOnly,
         explicitOnly,
@@ -8950,6 +8829,7 @@ export class AcpHost {
       }
       if (patch.status) entry.status = patch.status
     }
+    if (patch.writtenPaths) entry.writtenPaths = patch.writtenPaths
     noteCollabTurn(entry, activeTurnId)
     if (externalCommand) externalMcpEntries.add(entry)
     const nativeAgent = acpNative ? nativeAgentDetails(update.rawInput, null, update.input) : patch.nativeAgent

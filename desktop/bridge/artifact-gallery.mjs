@@ -9,10 +9,10 @@ import { extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { hsocialHome } from '../../dist/core/paths.js'
-import { isAgentFileTarget, resolveAgentFile } from './agent-files.mjs'
+import { previewProjectsFor, isAgentFileTarget, resolveAgentFile } from './agent-files.mjs'
 import { artifactPaths } from './artifact-paths.mjs'
 import { sanitizeArtifacts } from './artifacts.mjs'
-import { classifyPreviewExtension, listPreviewableFiles, resolvePreviewTarget } from './file-preview.mjs'
+import { classifyPreviewExtension, listPreviewableFiles, pathKey, resolvePreviewTarget } from './file-preview.mjs'
 
 const run = promisify(execFile)
 /** Data and config files are working material, not something made to be looked at. */
@@ -23,18 +23,15 @@ const MAX_IMAGE_THUMB = 6 * 1024 * 1024
 const MAX_THUMB_FILES = 400
 const WRITE_RE = /^(?:write|create|edit|multiedit)\s+(.+)$/i
 
-const foldCase = process.platform === 'darwin' || process.platform === 'win32'
-const pathKey = (path) => (foldCase ? path.toLowerCase() : path)
-
 /** session id -> { stamp, refs: Map<path key, first mention> }. A session is only read again once it changed. */
 const mentions = new Map()
 
 function sessionMentions(session) {
-  const stamp = `${session.updatedAt}:${session.entries?.length || 0}`
+  const stamp = `${session.worktreePath || session.projectPath}:${session.updatedAt}:${session.entries?.length || 0}`
   const cached = mentions.get(session.id)
   if (cached?.stamp === stamp) return cached.refs
   const refs = new Map()
-  const base = session.projectId ? session.projectPath : join(hsocialHome(), 'workspace')
+  const base = session.projectId ? session.worktreePath || session.projectPath : join(hsocialHome(), 'workspace')
   const add = (raw, at) => {
     let path = raw
     if (/^file:\/\//i.test(path)) {
@@ -72,13 +69,13 @@ export async function listGallery({ manager, store, forceRefresh = false }) {
   const first = new Map()
   for (const row of sessions) {
     const session = store.listSessions ? store.getSession(row.id) : row
-    if (!session) continue
+    if (!session || session.worktreeRemoved) continue
     const source = { id: session.id, title: session.title, agentId: session.agentId }
     for (const [key, at] of sessionMentions(session)) {
       if (!first.has(key) || at < first.get(key).at) first.set(key, { at, session: source })
     }
     for (const artifact of sanitizeArtifacts(session.artifacts)) {
-      const target = artifact.projectId
+      const target = artifact.projectId && !session.worktreePath
         ? `project-files/${artifact.projectId}/${artifact.relPath}` : `session-files/${session.id}/${artifact.relPath}`
       const found = await resolveAgentFile(target, { manager, store }).catch(() => null)
       if (!found) continue
@@ -109,10 +106,10 @@ export async function listGallery({ manager, store, forceRefresh = false }) {
   }
 }
 
-export async function resolveAnyTarget(target, { manager, store }) {
+export async function resolveAnyTarget(target, context) {
   return isAgentFileTarget(target)
-    ? resolveAgentFile(target, { manager, store })
-    : resolvePreviewTarget(target, { projects: manager.projects })
+    ? resolveAgentFile(target, context)
+    : resolvePreviewTarget(target, { projects: await previewProjectsFor(context.manager, context.store, { ...context, target }) })
 }
 
 /** Which of these preview targets exist, so a reply never offers a file that is not there. */

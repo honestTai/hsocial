@@ -26,6 +26,7 @@ import {
   type CollabHostContext,
   type CollabJumpTarget,
 } from '../../../lib/collab-view'
+import { inspectPermissionDetails } from '../../../lib/approval-guard'
 import { useDesktopI18n } from '../../../lib/i18n'
 import { groupSteps, summarizeTools } from '../../../lib/step-format'
 import type { AcpEntry, AcpSessionDetail, CollabMeta } from '../../../types'
@@ -881,31 +882,38 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
                         {entry.command}
                       </code>
                     )}
-                    {pending && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handlePermission(entry.id, 'allow_once')}
-                          className="hs-btn-primary h-7 px-2.5 text-[11.5px]"
-                        >
-                          {t('允许一次', 'Allow once')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePermission(entry.id, 'allow_always')}
-                          className="hs-btn-surface h-7 px-2.5 text-[11.5px]"
-                        >
-                          {t('始终允许', 'Allow always')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePermission(entry.id, 'reject')}
-                          className="hs-btn-ghost h-7 px-2.5 text-[11.5px]"
-                        >
-                          {t('拒绝', 'Reject')}
-                        </button>
-                      </div>
-                    )}
+                    {pending && (() => {
+                      const check = inspectPermissionDetails(entry)
+                      return (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!check.verifiable}
+                            title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                            onClick={() => check.verifiable && handlePermission(entry.id, 'allow_once')}
+                            className="hs-btn-primary h-7 px-2.5 text-[11.5px] disabled:opacity-40"
+                          >
+                            {t('允许一次', 'Allow once')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!check.verifiable}
+                            title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                            onClick={() => check.verifiable && handlePermission(entry.id, 'allow_always')}
+                            className="hs-btn-surface h-7 px-2.5 text-[11.5px] disabled:opacity-40"
+                          >
+                            {t('始终允许', 'Allow always')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handlePermission(entry.id, 'reject')}
+                            className="hs-btn-ghost h-7 px-2.5 text-[11.5px]"
+                          >
+                            {t('拒绝', 'Reject')}
+                          </button>
+                        </div>
+                      )
+                    })()}
                   </div>
                 )
               }

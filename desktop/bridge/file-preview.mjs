@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
@@ -7,9 +8,12 @@ import { promisify } from 'node:util'
 import { inflateRaw } from 'node:zlib'
 import { HsocialError } from '../../dist/core/errors.js'
 import { hsocialHome } from '../../dist/core/paths.js'
+import { previewTooLarge } from './file-preview-error.mjs'
+import { contentGuard } from './file-content-guard.mjs'
 
 const inflateRawAsync = promisify(inflateRaw)
 
+export const REMOTE_PREVIEW_MAX = 8 * 1024 * 1024
 const MAX_PREVIEW_BYTES = 10 * 1024 * 1024 // 10 MiB raw (< 14 MiB Bridge frame guard)
 const MAX_XLSX_UNCOMPRESSED_BYTES = 16 * 1024 * 1024 // 16 MiB total decompressed ZIP budget
 const MAX_XLSX_SHEETS = 12
@@ -79,11 +83,26 @@ export function classifyPreviewExtension(fileName) {
   return { ext, kind: info.kind, mime: info.mime }
 }
 
+const foldCase = process.platform === 'win32' || process.platform === 'darwin'
+export const pathKey = path => foldCase ? path.toLowerCase() : path
+
+export function uniquePreviewFiles(items) {
+  const seen = new Set()
+  return items.sort((a, b) => b.mtimeMs - a.mtimeMs).filter(file => {
+    const key = pathKey(file.realPath)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 function authorizedRoots(projects = []) {
   const home = hsocialHome()
   return [
-    { prefix: 'workspace', dir: join(home, 'workspace') },
-    { prefix: 'home-exports', dir: join(home, 'exports') },
+    ...(projects.some(p => p.worktree) ? [] : [
+      { prefix: 'workspace', dir: join(home, 'workspace') },
+      { prefix: 'home-exports', dir: join(home, 'exports') },
+    ]),
     // Only the host's registry can add roots. Never accept a path from the client.
     ...projects.filter((p) => /^prj_[\w-]+$/.test(p.id) && p.path).map((p) => ({
       prefix: `project-exports/${p.id}`, dir: join(p.path, 'exports'), project: p,
@@ -132,7 +151,7 @@ async function walkAuthorizedRoot(rootEntry, outList) {
         await scanDir(fullPath, curDepth + 1)
         continue
       }
-      if (!st.isFile() || (rootEntry.project && st.nlink > 1)) continue
+      if (!st.isFile() || st.nlink !== 1) continue
       const cls = classifyPreviewExtension(entry.name)
       if (!cls) continue
       let fileReal
@@ -179,10 +198,10 @@ export async function listPreviewableFiles(options = {}) {
   for (const root of roots) {
     await walkAuthorizedRoot(root, items)
   }
-  items.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  const files = uniquePreviewFiles(items)
   for (const [key, entry] of indexes) if (now - entry.at >= FILE_INDEX_TTL_MS) indexes.delete(key)
-  indexes.set(home, { at: now, files: items })
-  return items
+  indexes.set(home, { at: now, files })
+  return files
 }
 
 function normalizePosixPath(p) {
@@ -215,7 +234,11 @@ function parseTargetQuery(rawTarget) {
 }
 
 export async function resolvePreviewTarget(rawTarget, options = {}) {
-  const { query: q, explicitDotWorkspace } = parseTargetQuery(rawTarget)
+  const parsed = parseTargetQuery(rawTarget)
+  const tree = options.projects?.find(p => p.worktree)
+  const bound = tree && /^exports\//i.test(parsed.query)
+  const q = bound ? 'project-exports/' + tree.id + '/' + parsed.query.slice(8) : parsed.query
+  const explicitDotWorkspace = !bound && parsed.explicitDotWorkspace
   if (!q) {
     throw new HsocialError('USAGE', '未指定要预览的文件名或路径')
   }
@@ -284,7 +307,7 @@ export async function resolvePreviewTarget(rawTarget, options = {}) {
 
     // 4. Bare filename match (no directory specified)
     const baseMatches = list.filter(
-      (f) => !f.projectId && (f.name === q || (caseFold && f.name.toLowerCase() === q.toLowerCase())),
+      (f) => (!f.projectId || tree) && (f.name === q || (caseFold && f.name.toLowerCase() === q.toLowerCase())),
     )
     if (baseMatches.length > 0) {
       return { item: baseMatches[0], candidates: baseMatches }
@@ -714,6 +737,10 @@ export async function readItemPayload(item, candidates = [], options = {}) {
   if (!liveStat || !liveStat.isFile() || liveStat.isSymbolicLink()) {
     throw new HsocialError('USAGE', `文件 ${item.name} 已被移除或不可读取，请刷新列表后重试`)
   }
+  if (options.remote && liveStat.size > REMOTE_PREVIEW_MAX) {
+    if (liveStat.nlink !== 1 || await realpath(item.realPath) !== item.realPath) throw new HsocialError('USAGE', '文件已变化')
+    throw previewTooLarge({ ...item, size: liveStat.size })
+  }
   const publicMeta = {
     id: item.id,
     name: item.name,
@@ -756,7 +783,7 @@ export async function readItemPayload(item, candidates = [], options = {}) {
   let buf
   try {
     const stat = await handle.stat()
-    if (!stat.isFile() || (item.relPath.startsWith('project-exports/') && stat.nlink > 1) || stat.dev !== liveStat.dev || stat.ino !== liveStat.ino ||
+    if (!stat.isFile() || ((options.remote || item.relPath.startsWith('project-exports/')) && stat.nlink > 1) || stat.dev !== liveStat.dev || stat.ino !== liveStat.ino ||
         stat.size !== liveStat.size || (await realpath(item.realPath)) !== item.realPath) {
       throw new HsocialError('USAGE', '预览文件已变更，请刷新后重试')
     }
@@ -771,6 +798,10 @@ export async function readItemPayload(item, candidates = [], options = {}) {
     await handle.close()
   }
 
+  if (options.expectedHash && createHash('sha256').update(buf).digest('hex') !== options.expectedHash) {
+    throw new HsocialError('USAGE', '预览文件校验失败')
+  }
+  const decoded = options.remote ? contentGuard(item.name)(buf, true) : undefined
   // Fetch office originals on demand, separately from parsed slides and tables.
   if (options.original && (item.kind === 'pptx' || item.kind === 'xlsx')) {
     return { file: publicMeta, encoding: 'base64', base64: buf.toString('base64') }
@@ -805,13 +836,13 @@ export async function readItemPayload(item, candidates = [], options = {}) {
     }
   }
 
-  if (buf.includes(0)) return { file: { ...publicMeta, kind: 'binary' }, encoding: 'binary' }
+  if (decoded?.includes('\0') ?? buf.includes(0)) return { file: { ...publicMeta, kind: 'binary' }, encoding: 'binary' }
 
   return {
     file: publicMeta,
     encoding: 'utf8',
     // The cut can fall inside a line or a character.
-    text: headOnly ? buf.toString('utf8', 0, buf.lastIndexOf(10) + 1 || buf.length) : buf.toString('utf8'),
+    text: headOnly ? buf.toString('utf8', 0, buf.lastIndexOf(10) + 1 || buf.length) : decoded ?? buf.toString('utf8'),
     ...(headOnly && { truncated: true }),
   }
 }

@@ -708,7 +708,7 @@ function generateMacDmgBackground(appIcon) {
   ctx.textAlign = 'right';
   ctx.fillStyle = '#71717a';
   ctx.font = `500 10.5px ${FONT_MONO}`;
-  ctx.fillText('AGPL-3.0 · hsocial.app', 624, 387);
+  ctx.fillText('MIT · hsocial.app', 624, 387);
 
   // Encode PNG with 144 DPI pHYs metadata
   const rawPng = canvas.toBuffer('image/png');

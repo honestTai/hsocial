@@ -20,7 +20,7 @@
   <a href="https://testflight.apple.com/join/FnP6fz5z"><img src="https://img.shields.io/badge/iOS-TestFlight%20%E5%85%AC%E6%B5%8B-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="iOS TestFlight" /></a>
   <a href="https://github.com/honestTai/hsocial-mobile"><img src="https://img.shields.io/badge/iOS%20%E5%BC%80%E6%BA%90-hsocial--mobile-0A84FF?style=for-the-badge&logo=github&logoColor=white" alt="iOS 开源仓库" /></a>
   <a href="https://github.com/honestTai/hsocial-android"><img src="https://img.shields.io/badge/Android%20%E5%BC%80%E6%BA%90-hsocial--android-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Android 开源仓库" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-2563EB?style=for-the-badge" alt="AGPL-3.0 许可证" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=for-the-badge" alt="MIT 许可证" /></a>
   <a href="docs/zh-CN/security.md"><img src="https://img.shields.io/badge/%E5%AE%89%E5%85%A8-Noise%20IK%20%E7%AB%AF%E5%88%B0%E7%AB%AF%E5%8A%A0%E5%AF%86-7C3AED?style=for-the-badge" alt="Noise 端到端加密" /></a>
 </p>
 
@@ -281,6 +281,6 @@ flowchart TB
 
 Copyright © 2026 **honestTai-studio**.
 
-本项目以 **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)** 开源发布，允许商用。分发修改版本或将修改版本作为网络服务提供给他人使用时，须按同一许可证提供完整的对应源代码。
+本项目以 **[MIT License](LICENSE)** 开源发布，允许自由使用、修改、分发与商用。
 
 第三方组件版权与许可说明（含参考 [CC Switch](https://github.com/farion1231/cc-switch)（MIT）的模型供应商预设与卡片设计）详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。发布包签名与验真规范见 [代码签名策略](docs/zh-CN/code-signing-policy.md)。

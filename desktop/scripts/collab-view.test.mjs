@@ -22,9 +22,12 @@ import { groupSteps } from '../src/lib/step-format.ts'
 import { describeToolRuntime, detectRuntimeFromText } from '../src/lib/tool-runtime.ts'
 import {
   buildSessionWorkflowGraph,
+  groupWorkflowWorkersByHost,
+  partitionHostGroupWorkers,
   partitionWorkflowWorkers,
   pickDefaultWorkflowNodeKey,
   resolveWorkflowVisualStatus,
+  shouldUseDirectTopology,
 } from '../src/features/sessions/workflow/workflow-model.ts'
 
 function makePeer(hostId, name, deviceId) {
@@ -1797,4 +1800,93 @@ test('same-agent sub-agent model badges, native built-in sub-agent telemetry, ar
   assert.equal(roGraph.workers[0].canFollowUp, false)
   assert.equal(roGraph.workers[0].canStop, false, 'readonly remote peer disables stop action')
   assert.equal(roGraph.workers[0].canArchive, false, 'readonly remote peer disables archive action')
+})
+
+test('workflow-model groups workers by host with urgency ranking, honest convergence, and per-host folding', () => {
+  const makeNode = (overrides) => ({
+    key: overrides.key,
+    kind: 'worker',
+    scope: overrides.scope ?? 'device',
+    hostId: overrides.hostId ?? 'host_win',
+    hostName: overrides.hostName ?? 'HONESTTAI',
+    platform: overrides.platform ?? 'win32',
+    transportLabel: overrides.transportLabel ?? 'LAN 4ms',
+    sessionId: overrides.sessionId ?? overrides.key,
+    agentId: overrides.agentId ?? 'antigravity',
+    agentLabel: overrides.agentLabel ?? 'Antigravity',
+    title: overrides.title ?? overrides.key,
+    role: overrides.role ?? overrides.key,
+    status: overrides.status ?? 'done',
+    online: overrides.online ?? true,
+    owned: true,
+    canFollowUp: true,
+    canStop: true,
+    canArchive: true,
+  })
+
+  // 1) Small single-host (<=4) triggers lightweight direct topology
+  const smallLocal = [
+    makeNode({ key: 'local:1', scope: 'local', hostId: 'local', hostName: 'MacBook Pro', status: 'done' }),
+    makeNode({ key: 'local:2', scope: 'local', hostId: 'local', hostName: 'MacBook Pro', status: 'running' }),
+    makeNode({ key: 'local:3', scope: 'local', hostId: 'local', hostName: 'MacBook Pro', status: 'done' }),
+  ]
+  const smallGroups = groupWorkflowWorkersByHost(smallLocal)
+  assert.equal(smallGroups.length, 1)
+  assert.equal(shouldUseDirectTopology(smallGroups, smallLocal), true)
+  assert.equal(smallGroups[0].aggregateStatus, 'running')
+  assert.equal(smallGroups[0].converged, false)
+
+  // 2) Screenshot-scale multi-device 12-node topology (2 local done + 10 remote: 2 running, 8 done)
+  const mixed12 = [
+    makeNode({ key: 'local:d1', scope: 'local', hostId: 'local', hostName: 'MacBook Pro', status: 'done' }),
+    makeNode({ key: 'local:d2', scope: 'local', hostId: 'local', hostName: 'MacBook Pro', status: 'done' }),
+    makeNode({ key: 'win:r1', scope: 'device', hostId: 'host_win', hostName: 'HONESTTAI', status: 'running' }),
+    makeNode({ key: 'win:r2', scope: 'device', hostId: 'host_win', hostName: 'HONESTTAI', status: 'running' }),
+    ...Array.from({ length: 8 }, (_, i) =>
+      makeNode({ key: `win:d${i + 1}`, scope: 'device', hostId: 'host_win', hostName: 'HONESTTAI', status: 'done' }),
+    ),
+  ]
+  const grouped = groupWorkflowWorkersByHost(mixed12)
+  assert.equal(grouped.length, 2)
+  assert.equal(shouldUseDirectTopology(grouped, mixed12), false)
+  // Running remote host lifts ahead of fully converged local sub-agent group
+  assert.equal(grouped[0].id, 'device:host_win')
+  assert.equal(grouped[0].runningCount, 2)
+  assert.equal(grouped[0].doneCount, 8)
+  assert.equal(grouped[0].aggregateStatus, 'running')
+  assert.equal(grouped[0].converged, false)
+  assert.equal(grouped[1].id, 'local:local')
+  assert.equal(grouped[1].doneCount, 2)
+  assert.equal(grouped[1].aggregateStatus, 'done')
+  assert.equal(grouped[1].converged, true)
+
+  // 3) Per-host folding keeps completed-only hosts visible, preserves selected done node, and honors expandedHostIds
+  const folded = partitionHostGroupWorkers(mixed12, {
+    collapseDone: true,
+    selectedKey: 'win:d5',
+  })
+  assert.equal(folded.length, 2)
+  assert.deepEqual(
+    folded[0].visible.map((w) => w.key),
+    ['win:r1', 'win:r2', 'win:d5'],
+    'folded remote host preserves active nodes plus selected done node',
+  )
+  assert.equal(folded[0].foldedDone.length, 7)
+  assert.equal(folded[1].visible.length, 2, 'completed-only host group stays visible without vanishing')
+  assert.equal(folded[1].foldedDone.length, 0)
+
+  const expanded = partitionHostGroupWorkers(mixed12, {
+    collapseDone: true,
+    selectedKey: 'win:d5',
+    expandedHostIds: new Set(['device:host_win']),
+  })
+  assert.equal(expanded[0].visible.length, 10)
+  assert.equal(expanded[0].foldedDone.length, 0)
+
+  // 4) Canvas source contract: no hardcoded 4-branch cap or stretched preserveAspectRatio="none"
+  const canvasSrc = readFileSync(new URL('../src/features/sessions/workflow/WorkflowGraphCanvas.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(canvasSrc, /preserveAspectRatio="none"/, 'topology SVG uses 1:1 pixel viewBox without stretching')
+  assert.doesNotMatch(canvasSrc, /Math\.min\(branches\.length,\s*4\)/, 'topology removes legacy 4-branch hardcoded cap')
+  assert.match(canvasSrc, /ks-wf-sq-spinner/, 'topology preserves MiniSquareSpinner loading indicator')
+  assert.match(canvasSrc, /partitionHostGroupWorkers/, 'topology renders host-grouped partitions')
 })

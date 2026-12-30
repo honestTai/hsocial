@@ -466,6 +466,80 @@ async function withTestBridge(run, preload = '') {
   }
 }
 
+test('Bridge files.list, files.open and transfers.openExport follow the selected worktree', async () => {
+  // Intercept only OS file openers in the test bridge. Git runs normally.
+  const preload = `
+    import child from 'node:child_process'
+    import { syncBuiltinESMExports } from 'node:module'
+    import { writeFileSync, readFileSync } from 'node:fs'
+    import { join } from 'node:path'
+    const spawn = child.spawn
+    child.spawn = (cmd, args, options) => {
+      if (!['open', 'rundll32.exe', 'xdg-open'].includes(cmd)) return spawn(cmd, args, options)
+      writeFileSync(join(process.env.HSOCIAL_HOME, 'opened'), readFileSync(args.at(-1)))
+      return spawn(process.execPath, ['-e', ''], options)
+    }
+    syncBuiltinESMExports()
+  `
+  await withTestBridge(async (rpc, home) => {
+    const path = join(home, 'repo')
+    mkdirSync(path)
+    const { projectGitEnv } = await import('../bridge/project-git.mjs')
+    const git = (...args) => assert.equal(spawnSync('git', ['-C', path, ...args], { env: projectGitEnv() }).status, 0)
+    git('init', '-q', '-b', 'main')
+    git('-c', 'user.name=Test', '-c', 'user.email=test`example.invalid', '-c', 'core.hooksPath=' + join(home, 'empty'),
+      'commit', '--no-gpg-sign', '--allow-empty', '-qm', 'initial')
+    const { project } = await rpc('projects.add', { path, name: 'Demo' })
+    const projectId = project.id
+    const { session } = await rpc('acp.createSession', { projectId, useWorktree: true })
+    const target = 'project-exports/' + projectId + '/result.html'
+    for (const [root, text] of [[path, 'main'], [session.worktreePath, 'isolated']]) {
+      mkdirSync(join(root, 'exports'))
+      writeFileSync(join(root, 'exports/result.html'), text)
+    }
+    writeFileSync(join(session.worktreePath, 'exports/only.html'), 'worktree')
+    const targets = [`project-exports/${projectId}/only.html`]
+    assert.deepEqual((await rpc('files.probe', { targets, sessionId: session.id, projectId: 'prj_wrong' })).missing, targets)
+    for (const scope of [{ sessionId: session.id }, { projectId, worktreePath: session.worktreePath }]) {
+      assert.deepEqual((await rpc('files.probe', { ...scope, targets })).missing, [])
+      const { files } = await rpc('files.list', { ...scope, forceRefresh: true })
+      assert.equal(files.find(f => f.relPath === target)?.size, 'isolated'.length)
+      const { id } = await rpc('transfers.openExport', { ...scope, target })
+      const { data } = await rpc('transfers.read', { id, offset: 0 })
+      assert.equal(Buffer.from(data, 'base64').toString(), 'isolated')
+      writeFileSync(join(home, 'opened'), '')
+      await rpc('files.open', { ...scope, target })
+      assert.equal(readFileSync(join(home, 'opened'), 'utf8'), 'isolated')
+    }
+    for (const method of ['files.list', 'files.open', 'transfers.openExport']) {
+      await assert.rejects(rpc(method, { target, sessionId: session.id, worktreePath: path }))
+    }
+  }, preload)
+})
+
+test('Bridge routes Wiki, worktree and local import requests through the desktop registry', async () => {
+  await withTestBridge(async (rpc, home) => {
+    const path = join(home, 'sample-project')
+    mkdirSync(path)
+    const { project } = await rpc('projects.add', { path, name: 'Example' })
+    const projectId = project.id
+    const vaultId = 'project:' + projectId
+    assert.equal((await rpc('projects.worktrees', { projectId })).isGit, false)
+    assert.ok((await rpc('wiki.listVaults')).vaults.some(v => v.id === vaultId))
+    writeFileSync(join(path, 'note.txt'), 'registered')
+    assert.equal((await rpc('projects.tree', { projectId })).entries[0].name, 'note.txt')
+    assert.equal((await rpc('projects.branches', { projectId })).isGit, false)
+    for (const method of ['projects.tree', 'projects.readFile', 'projects.branches', 'projects.switchBranch']) {
+      await assert.rejects(rpc(method, { projectId, worktreePath: home, relPath: 'note.txt' }))
+    }
+    const { page } = await rpc('wiki.savePage', { vaultId, title: 'Sample', body: '中文知识库' })
+    assert.equal((await rpc('wiki.readPage', { vaultId, slug: page.slug })).page.body, '中文知识库')
+    assert.equal((await rpc('wiki.search', { query: '中文' })).results[0].vaultId, vaultId)
+    assert.equal((await rpc('sessions.scanExternal', { sources: [] })).sessions.length, 0)
+    assert.equal((await rpc('sessions.importExternal', { externalIds: [] })).importedCount, 0)
+  })
+})
+
 test('反馈预览可在智能体目录加载前调用，版本来自运行包，关闭环境选项后立即移除', async () => {
   await withTestBridge(async (callRpc) => {
     const draft = { title: '反馈入口', description: '复现 /Users/demo/project', appVersion: 'invalid' }

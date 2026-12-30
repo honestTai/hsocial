@@ -255,3 +255,24 @@ test('Open-source device limits share capacity without reserving all seats for p
   assert.equal(link._checkPeerEligibility(peers[0]).ok, true)
   assert.equal(link._eligibleDeviceIds([...peers, phone]).size, 32)
 })
+
+test('ACP automatic approval requires complete details in full and remembered approval modes', async () => {
+  const options = [{ kind: 'allow_once', optionId: 'yes' }, { kind: 'reject_once', optionId: 'no' }]
+  for (const mode of ['full', 'confirm_writes']) {
+    const ctx = { _effectiveTurnPermission: () => mode, alwaysAllowedSessions: new Set(['s']) }
+    const ask = (toolCall, choices = options) => AcpHost.prototype._handleAcpPermissionRequest.call(
+      ctx, { id: 's' }, { toolCall, options: choices })
+    for (const toolCall of [
+      { kind: 'execute' }, { kind: 'read', title: 'Approval required' },
+      { kind: 'edit', title: 'Request to execute: Write to wiki page (requires confirmation)' },
+      { kind: 'execute', title: 'Run script', rawInput: { command: 'npm test …[truncated]' } },
+      { kind: 'execute', rawInput: { CommandLine: 'x'.repeat(4001) } },
+      { kind: 'execute', rawInput: { command: {} } },
+      { kind: 'edit', title: 'edit notes.md', commandTruncated: true },
+      { kind: 'edit', title: 'edit notes.md', detailsAvailable: false },
+    ]) assert.equal((await ask(toolCall)).outcome.optionId, 'no', mode)
+    assert.equal((await ask({ title: 'approve' }, options.slice(0, 1))).outcome.outcome, 'cancelled')
+    assert.equal((await ask({ kind: 'execute', rawInput: { command: 'npm test' } })).outcome.optionId, 'yes')
+    assert.equal((await ask({ kind: 'edit', title: 'Write notes.md' })).outcome.optionId, 'yes')
+  }
+})

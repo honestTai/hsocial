@@ -36,6 +36,7 @@ import {
   rpc,
 } from '../lib/api'
 import {
+  canonicalFileKey,
   classifyExtFrontend,
   extractPreviewableFilesFromText,
   attachmentTargetId,
@@ -53,6 +54,7 @@ import type { ChatArtifact } from '../lib/session-artifacts'
 import { HsocialMarkdownProse } from '../views/SessionView'
 import { useDesktopI18n } from '../lib/i18n'
 import { LazyPdfViewerStage } from '../app/workbench-registry'
+import { InfiniteCanvasStage, type SessionCanvasImageItem } from '../features/canvas/InfiniteCanvasStage'
 
 export {
   extractPreviewableFilesFromText,
@@ -97,11 +99,27 @@ interface PreviewFilePayload {
 const TABLE_PAGE_SIZE = 200
 
 /** Files over the size of one message arrive in pieces. */
-async function readInPieces(payload: PreviewFilePayload, signal: AbortSignal, onProgress: (ratio: number) => void): Promise<PreviewFilePayload> {
+async function readInPieces(
+  payload: PreviewFilePayload,
+  signal: AbortSignal,
+  onProgress: (ratio: number) => void,
+  context?: { sessionId?: string | null; worktreePath?: string | null; projectId?: string | null },
+): Promise<PreviewFilePayload> {
   const { file } = payload
   const parts: BlobPart[] = []
   for (let offset = 0; offset < file.size;) {
-    const res = await rpc<{ data: string }>('files.readChunk', { target: file.id, offset, version: `${file.updatedAt}:${file.size}` }, signal)
+    const res = await rpc<{ data: string }>(
+      'files.readChunk',
+      {
+        target: file.id,
+        offset,
+        version: `${file.updatedAt}:${file.size}`,
+        ...(context?.sessionId ? { sessionId: context.sessionId } : {}),
+        ...(context?.worktreePath ? { worktreePath: context.worktreePath } : {}),
+        ...(context?.projectId ? { projectId: context.projectId } : {}),
+      },
+      signal,
+    )
     const bytes = base64ToUint8Array(res.data)
     if (!bytes.length) throw new Error('文件读取不完整')
     parts.push(bytes.buffer as ArrayBuffer)
@@ -755,7 +773,11 @@ interface FilePreviewPaneProps {
   active?: boolean
   /** Only this project's exports are listed; null lists the default workspace. */
   projectId?: string | null
+  projectPath?: string | null
+  sessionId?: string | null
+  worktreePath?: string | null
   artifacts?: PanelArtifact[]
+  sessionImages?: readonly SessionCanvasImageItem[]
   remoteHostId?: string | null
   remoteHostLabel?: string | null
   onSelectPreviewTarget: (target: string) => void
@@ -770,7 +792,11 @@ export const FilePreviewPane = memo(function FilePreviewPane({
   previewTarget: requestedTarget,
   active: paneActive = true,
   projectId = null,
+  projectPath = null,
+  sessionId = null,
+  worktreePath = null,
   artifacts = NO_ARTIFACTS,
+  sessionImages = [],
   remoteHostId = null,
   remoteHostLabel = null,
   onSelectPreviewTarget,
@@ -794,6 +820,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
   const [progress, setProgress] = useState<number | null>(null)
   const mediaUrl = useMediaUrl(payload)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [errorDownloadTarget, setErrorDownloadTarget] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<'rendered' | 'source'>('rendered')
   const [zoom, setZoom] = useState(1)
   const [iframeNonce, setIframeNonce] = useState(0)
@@ -879,9 +906,15 @@ export const FilePreviewPane = memo(function FilePreviewPane({
   const refreshFileList = useCallback(async (signal?: AbortSignal, forceRefresh = false) => {
     const seq = ++listSeqRef.current
     try {
+      const scoped = {
+        projectId,
+        forceRefresh,
+        ...(sessionId ? { sessionId } : {}),
+        ...(worktreePath ? { worktreePath } : {}),
+      }
       const res = remoteHostId
-        ? await rpc<{ files: PreviewFileMeta[] }>('peers.files', { hostId: remoteHostId, projectId, forceRefresh }, signal)
-        : await rpc<{ files: PreviewFileMeta[] }>('files.list', { projectId, forceRefresh }, signal)
+        ? await rpc<{ files: PreviewFileMeta[] }>('peers.files', { hostId: remoteHostId, ...scoped }, signal)
+        : await rpc<{ files: PreviewFileMeta[] }>('files.list', scoped, signal)
       if (!mountedRef.current || signal?.aborted || seq !== listSeqRef.current) return []
       // An older paired device ignores projectId and lists every shared project.
       const list = (res.files ?? []).filter((f) => (f.projectId ?? null) === projectId)
@@ -891,7 +924,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
     } catch {
       return []
     }
-  }, [remoteHostId, projectId])
+  }, [remoteHostId, projectId, sessionId, worktreePath])
 
   // Lists the folder only. What is shown is the conversation's choice, never the newest file around.
   useEffect(() => setFiles([]), [refreshFileList])
@@ -947,17 +980,29 @@ export const FilePreviewPane = memo(function FilePreviewPane({
     setPayload(null)
     setPdfPages(null)
     setErrorMsg(null)
+    setErrorDownloadTarget(null)
     setAmbiguousCandidates(null)
     setProgress(null)
     setLoading(true)
 
     void (async () => {
       try {
-        const first = await readPreview<PreviewFilePayload>(previewTarget, remoteHostId || 'local', controller.signal, forceRefresh)
+        const first = await readPreview<PreviewFilePayload>(
+          previewTarget,
+          remoteHostId || 'local',
+          controller.signal,
+          forceRefresh,
+          { sessionId, worktreePath, projectId },
+        )
         if (!mountedRef.current || controller.signal.aborted || seq !== loadSeqRef.current) return
         if (first.encoding === 'stream') setSelectedMeta(first.file)
         const data = first.encoding === 'stream'
-          ? await readInPieces(first, controller.signal, (ratio) => { if (seq === loadSeqRef.current) setProgress(ratio) })
+          ? await readInPieces(
+              first,
+              controller.signal,
+              (ratio) => { if (seq === loadSeqRef.current) setProgress(ratio) },
+              { sessionId, worktreePath, projectId },
+            )
           : first
         if (!mountedRef.current || controller.signal.aborted || seq !== loadSeqRef.current) return
         setSelectedMeta(data.file)
@@ -973,11 +1018,14 @@ export const FilePreviewPane = memo(function FilePreviewPane({
         if (!mountedRef.current || controller.signal.aborted || seq !== loadSeqRef.current) return
         const detailObj =
           err instanceof BridgeError && err.detail && typeof err.detail === 'object'
-            ? (err.detail as { file?: PreviewFileMeta; candidates?: string[] })
+            ? (err.detail as { file?: PreviewFileMeta; candidates?: string[]; downloadTarget?: string })
             : null
         if (detailObj?.file) {
           setSelectedMeta(detailObj.file)
           setAmbiguousCandidates(detailObj.file.ambiguousCandidates ?? null)
+        }
+        if (typeof detailObj?.downloadTarget === 'string' && detailObj.downloadTarget.trim()) {
+          setErrorDownloadTarget(detailObj.downloadTarget.trim())
         }
         if (Array.isArray(detailObj?.candidates) && detailObj.candidates.length > 1) {
           setAmbiguousCandidates(detailObj.candidates)
@@ -991,7 +1039,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
     return () => {
       controller.abort()
     }
-  }, [previewTarget, reloadNonce, refreshFileList])
+  }, [previewTarget, reloadNonce, refreshFileList, sessionId, worktreePath, projectId])
 
   // Poll only while the preview is visible, and only what is on screen: the open file, or the
   // folder when it is being browsed. A new publish is picked up at once.
@@ -1010,7 +1058,12 @@ export const FilePreviewPane = memo(function FilePreviewPane({
           if (previewTarget && isAgentFileTarget(previewTarget) && payload) {
             const { id, updatedAt, size } = payload.file
             const next = await workspaceRpc<PreviewFilePayload & { unchanged?: boolean }>(remoteHostId || 'local', 'files.readAgent', {
-              target: isAgentFileTarget(id) ? id : previewTarget, known: `${updatedAt}:${size}`, stream: !remoteHostId,
+              target: isAgentFileTarget(id) ? id : previewTarget,
+              known: `${updatedAt}:${size}`,
+              stream: !remoteHostId,
+              ...(sessionId ? { sessionId } : {}),
+              ...(worktreePath ? { worktreePath } : {}),
+              ...(projectId ? { projectId } : {}),
             }).catch(() => null)
             if (controller.signal.aborted) return
             if (next?.encoding === 'stream') setReloadNonce((value) => value + 1)
@@ -1035,7 +1088,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [paneActive, revision, fileMenuOpen, remoteHostId, loading, payload, previewTarget, refreshFileList, onSelectPreviewTarget])
+  }, [paneActive, revision, fileMenuOpen, remoteHostId, loading, payload, previewTarget, refreshFileList, onSelectPreviewTarget, sessionId, worktreePath, projectId])
 
   async function ingestLocalPickedFile(
     picked: LocalPickedPreviewFile,
@@ -1156,6 +1209,9 @@ export const FilePreviewPane = memo(function FilePreviewPane({
     try {
       await rpc(reveal ? 'files.reveal' : 'files.openExternal', {
         target: targetFile.id || targetFile.relPath,
+        ...(sessionId ? { sessionId } : {}),
+        ...(worktreePath ? { worktreePath } : {}),
+        ...(projectId ? { projectId } : {}),
       })
       onToast?.(
         'info',
@@ -1167,10 +1223,28 @@ export const FilePreviewPane = memo(function FilePreviewPane({
     }
   }
 
+  const MAX_REMOTE_DOWNLOAD_BYTES = 64 * 1024 * 1024
+  const isDownloadableRemoteTarget = (t?: string | null) =>
+    Boolean(t && /^(?:workspace|home-exports|project-exports|session-files)\//.test(t))
+
+  const resolveRemoteDownloadTarget = (file?: PreviewFileMeta | null): string | null => {
+    if (file && typeof file.size === 'number' && file.size > MAX_REMOTE_DOWNLOAD_BYTES) return null
+    for (const cand of [errorDownloadTarget, file?.id, previewTarget]) {
+      if (isDownloadableRemoteTarget(cand)) return cand!
+    }
+    return null
+  }
+
   async function handleDownloadRemoteCopy(file: PreviewFileMeta) {
     if (!remoteHostId) return
+    const target = resolveRemoteDownloadTarget(file)
+    if (!target) return
     try {
-      await downloadFile(remoteHostId, file, file.relPath)
+      await downloadFile(remoteHostId, file, target, {
+        sessionId,
+        worktreePath,
+        projectId,
+      })
       onToast?.('success', '已校验原文件并开始保存', file.name)
     } catch (err) { notifyError('无法获取原文件', err) }
   }
@@ -1221,11 +1295,33 @@ export const FilePreviewPane = memo(function FilePreviewPane({
   }, [payload])
 
   const combinedStripFiles = useMemo(() => {
-    // An artifact of this conversation has its own row above; the folder listing would repeat it.
-    const own = new Set(artifacts.map((a) => (a.projectId ? `project-exports/${a.projectId}/${a.relPath.replace(/^exports\//, '')}` : `workspace/${a.relPath}`)))
-    const rest = files.filter((f) => !own.has(f.relPath))
-    return isRemoteFile ? rest : [...localFiles, ...rest]
-  }, [isRemoteFile, localFiles, files, artifacts])
+    // An artifact of this conversation has its own row above; canonicalize paths so
+    // the folder listing or local files never duplicate the same physical file.
+    const proj = projectId ? { id: projectId, path: projectPath, worktreePath } : null
+    const seen = new Set<string>()
+    for (const a of artifacts) {
+      for (const raw of [
+        a.target,
+        a.relPath,
+        a.projectId ? `project-exports/${a.projectId}/${a.relPath.replace(/^exports\//, '')}` : `workspace/${a.relPath.replace(/^workspace\//, '')}`,
+      ]) {
+        const k = canonicalFileKey(raw, proj)
+        if (k) seen.add(k)
+      }
+    }
+    const dedup = (list: PreviewFileMeta[]) => {
+      const out: PreviewFileMeta[] = []
+      for (const f of list) {
+        const k = canonicalFileKey(f.relPath || f.id, proj)
+        if (k && seen.has(k)) continue
+        if (k) seen.add(k)
+        out.push(f)
+      }
+      return out
+    }
+    const rest = dedup(files)
+    return isRemoteFile ? rest : [...dedup(localFiles), ...rest]
+  }, [isRemoteFile, localFiles, files, artifacts, projectId, projectPath, worktreePath])
   const duplicateNames = useMemo(() => {
     const seen = new Set<string>()
     const duplicates = new Set<string>()
@@ -1267,14 +1363,26 @@ export const FilePreviewPane = memo(function FilePreviewPane({
           {toolbarFile && !toolbarFile.isLocalExternal && (
             <div className="flex items-center gap-2">
               {isRemoteFile ? (
-                <button
-                  type="button"
-                  onClick={() => void handleReloadCurrentDocument()}
-                  className="hs-btn-surface flex h-8 items-center gap-1.5 px-3 text-[12px]"
-                >
-                  <RefreshCw size={13} />
-                  <span>重新加载远端文档</span>
-                </button>
+                <>
+                  {!isAttachment && resolveRemoteDownloadTarget(toolbarFile) && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadRemoteCopy(toolbarFile)}
+                      className="hs-btn-primary flex h-8 items-center gap-1.5 px-3 text-[12px]"
+                    >
+                      <Download size={13} />
+                      <span>{t('保存到本机', 'Download')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleReloadCurrentDocument()}
+                    className="hs-btn-surface flex h-8 items-center gap-1.5 px-3 text-[12px]"
+                  >
+                    <RefreshCw size={13} />
+                    <span>重新加载远端文档</span>
+                  </button>
+                </>
               ) : (
                 <>
                   {!toolbarFile.revealOnly && <button
@@ -1472,27 +1580,56 @@ export const FilePreviewPane = memo(function FilePreviewPane({
       )
     }
     if (activeFile.kind === 'image') {
+      if (!mediaUrl) {
+        return (
+          <div className="flex h-full items-center justify-center text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
+            {t('正在加载图片…', 'Loading image…')}
+          </div>
+        )
+      }
       return (
-        <div className="flex h-full w-full items-center justify-center overflow-auto p-4" style={{ background: 'var(--bg-subtle)' }}>
-          <img
-            src={mediaUrl ?? undefined}
-            alt={activeFile.name}
-            style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-            className="max-h-full max-w-full rounded-lg object-contain shadow-md transition-transform"
-          />
-        </div>
+        <InfiniteCanvasStage
+          src={mediaUrl}
+          name={activeFile.name}
+          target={previewTarget || activeFile.relPath || activeFile.id}
+          active={paneActive}
+          hostId={remoteHostId || 'local'}
+          sessionId={sessionId}
+          project={projectId ? { id: projectId, path: projectPath, worktreePath } : null}
+          sessionImages={sessionImages}
+          onSelectImageTarget={onSelectPreviewTarget}
+          onQuoted={
+            onToast
+              ? (label, status) =>
+                  status === 'no_target'
+                    ? onToast('info', t('请先打开或新建一个会话后再引用', 'Open or start a session before quoting'))
+                    : onToast('info', t(`已引用「${label}」`, `Quoted "${label}"`))
+              : undefined
+          }
+        />
       )
     }
     if (activeFile.kind === 'svg' && payload.text) {
       return (
-        <div className="flex h-full w-full items-center justify-center overflow-auto p-4" style={{ background: 'var(--bg-subtle)' }}>
-          <img
-            src={`data:image/svg+xml;utf8,${encodeURIComponent(payload.text)}`}
-            alt={activeFile.name}
-            style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-            className="max-h-full max-w-full object-contain transition-transform"
-          />
-        </div>
+        <InfiniteCanvasStage
+          src={`data:image/svg+xml;utf8,${encodeURIComponent(payload.text)}`}
+          name={activeFile.name}
+          target={previewTarget || activeFile.relPath || activeFile.id}
+          active={paneActive}
+          hostId={remoteHostId || 'local'}
+          sessionId={sessionId}
+          project={projectId ? { id: projectId, path: projectPath, worktreePath } : null}
+          sessionImages={sessionImages}
+          onSelectImageTarget={onSelectPreviewTarget}
+          onQuoted={
+            onToast
+              ? (label, status) =>
+                  status === 'no_target'
+                    ? onToast('info', t('请先打开或新建一个会话后再引用', 'Open or start a session before quoting'))
+                    : onToast('info', t(`已引用「${label}」`, `Quoted "${label}"`))
+              : undefined
+          }
+        />
       )
     }
     return (
@@ -1686,7 +1823,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
 
             {payload &&
               viewMode === 'rendered' &&
-              ['html', 'docx', 'pdf', 'image', 'svg'].includes(toolbarFile.kind) && (
+              ['html', 'docx', 'pdf'].includes(toolbarFile.kind) && (
                 <div className="flex items-center gap-0.5">
                   <button
                     type="button"
@@ -1768,7 +1905,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
               </button>
             )}
 
-            {isRemoteFile && !isAttachment && !isAgentFileTarget(toolbarFile.id) && !(previewTarget && isAgentFileTarget(previewTarget)) && (
+            {isRemoteFile && !isAttachment && Boolean(resolveRemoteDownloadTarget(toolbarFile)) && (
               <button
                 type="button"
                 onClick={() => void handleDownloadRemoteCopy(toolbarFile)}
@@ -1821,8 +1958,10 @@ export const FilePreviewPane = memo(function FilePreviewPane({
       {/* Main Document Rendering Stage (guaranteed full flex height) */}
       <div
         data-quotable-source={toolbarFile?.name || '预览产物'}
-        data-quotable-kind="artifact"
+        data-quotable-kind={toolbarFile?.kind === 'image' || toolbarFile?.kind === 'svg' ? 'image' : 'artifact'}
         data-quotable-path={toolbarFile?.relPath || toolbarFile?.name || ''}
+        data-quotable-file={previewTarget || toolbarFile?.relPath || undefined}
+        data-quotable-label={toolbarFile?.name || undefined}
         className="relative min-h-0 flex-1 overflow-hidden"
       >
         {!fullscreen ? renderStageBody() : (

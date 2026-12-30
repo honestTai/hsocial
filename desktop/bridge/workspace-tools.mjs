@@ -84,6 +84,7 @@ export class WorkspaceTools {
       owner: 'local', project, session, agent, permissionMode, check,
       cwd: async () => {
         if (!project) return ensureIsolatedAgentWorkspace()
+        if (current?.worktreePath) return this.host._resolveSessionCwd(current)
         const resolved = await this.host.workbenchManager.resolveProjectDir(project)
         if (!resolved) throw new Error('项目目录不存在')
         return resolved.dir

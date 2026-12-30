@@ -1,4 +1,3 @@
-import { GitBranchPicker } from '../components/GitBranchPicker'
 import type { SendPrompt } from '../lib/execution'
 import {
   AlertCircle,
@@ -16,13 +15,11 @@ import {
   GitBranch,
   Link2,
   Folder,
-  Monitor,
   Paperclip,
   LayoutGrid,
   Layers,
   Loader2,
   PanelRightOpen,
-  Send,
   ShieldAlert,
   Table,
   Clock,
@@ -71,7 +68,6 @@ import {
 } from '../lib/collab-view'
 import {
   CHAT_TAB_ID,
-  closeAllWorkspaceTabs,
   closeWorkspaceTab,
   cycleWorkspaceTab,
   EMPTY_SESSION_TAB_STATE,
@@ -83,19 +79,20 @@ import {
   updateWorkspaceTabTarget,
   type SessionWorkspaceTabState,
 } from '../features/sessions/tabs/session-tabs'
-import { SessionWorkspaceTabBar } from '../features/sessions/tabs/SessionWorkspaceTabBar'
 import { SessionArtifactPane } from '../features/sessions/tabs/SessionArtifactPane'
+import { SessionRightSplitPane, type RightSplitMode } from '../features/sessions/split-pane/SessionRightSplitPane'
 import { SessionSubagentBar } from '../features/sessions/subagents/SessionSubagentBar'
 import { SubAgentDelegateComposer } from '../features/sessions/subagents/SubAgentDelegateComposer'
 import { WorkflowCollabPane } from '../features/sessions/workflow/WorkflowCollabPane'
 import { buildSessionWorkflowGraph, pickDefaultWorkflowNodeKey } from '../features/sessions/workflow/workflow-model'
 import { SmoothCollapse } from '../components/SmoothCollapse'
-import { indexTurnArtifacts, publishedFile, type ChatArtifact } from '../lib/session-artifacts'
+import { collectSessionImages, indexTurnArtifacts, publishedFile, type ChatArtifact } from '../lib/session-artifacts'
 import type { SidePanelTab } from '../components/SidePanel'
 import { AgentMark } from '../components/AgentMark'
 import { getModelEffortInfo } from '../components/AgentModelPicker'
 import {
   attachmentTarget,
+  extractPreviewableFilesFromText,
   isDeliverableArtifactReference,
   isImageFile,
   isPreviewableFileReference,
@@ -112,11 +109,13 @@ import {
 } from '../lib/session-telemetry'
 import { stripBotActionTags, stripBotContextHeader } from '../lib/bot-text'
 import { HsocialComposer } from '../components/HsocialComposer'
+import { SessionComposerFooterLeft, SessionComposerFooterRight } from '../features/sessions/composer/SessionComposerFooter'
 import { isHistorySafePrompt } from '../features/sessions/composer/composer-tab'
 import { draftKey } from '../lib/composer-drafts'
 import { HsocialMarkdownProse } from '../features/sessions/markdown/MarkdownDocument'
 import { AssistantMessageCard, ReplyFiles } from '../features/sessions/thread/AssistantMessageCard'
 import { LiveTurnElapsed } from '../features/sessions/thread/LiveTurnElapsed'
+import { PermissionCard } from '../features/sessions/thread/PermissionCard'
 import {
   computeThreadWindow,
   INITIAL_VISIBLE_TURNS,
@@ -200,6 +199,7 @@ interface SessionViewProps {
   onCopyInstallCmd: (cmd: string) => void
   onCopyText: (text: string, label: string) => void
   onCompactContext?: () => Promise<void> | void
+  onDistillToWiki?: () => void
   compacting?: boolean
   loadingDetail?: boolean
   telemetry?: SessionTelemetrySnapshot | null
@@ -1065,6 +1065,7 @@ export function SessionView({
   onCopyInstallCmd,
   onCopyText,
   onCompactContext,
+  onDistillToWiki,
   compacting = false,
   loadingDetail = false,
   telemetry = null,
@@ -1114,17 +1115,17 @@ export function SessionView({
     }
   }, [session.entries])
 
+  const project = useMemo(
+    () => (session.projectId ? { id: session.projectId, path: session.projectPath, worktreePath: session.worktreePath ?? null } : null),
+    [session.projectId, session.projectPath, session.worktreePath],
+  )
   const turnPhase = useMemo(() => deriveTurnPhase(activeEntries, running), [activeEntries, running])
   const blocks = useMemo(() => groupEntriesIntoBlocks(activeEntries, running), [activeEntries, running])
-  const turns = useMemo(() => indexTurnArtifacts(blocks, artifacts), [blocks, artifacts])
+  const turns = useMemo(() => indexTurnArtifacts(blocks, artifacts, project), [blocks, artifacts, project])
   const windowInfo = useMemo(() => computeThreadWindow(blocks, visibleTurns), [blocks, visibleTurns])
   const visibleBlocks = useMemo(
     () => (windowInfo.startBlockIndex > 0 ? blocks.slice(windowInfo.startBlockIndex) : blocks),
     [blocks, windowInfo.startBlockIndex],
-  )
-  const project = useMemo(
-    () => (session.projectId ? { id: session.projectId, path: session.projectPath } : null),
-    [session.projectId, session.projectPath],
   )
   const pending = running && Boolean(session.artifactPending)
   const sessionTabKey = `${executionHostId}:${session.id}`
@@ -1152,8 +1153,12 @@ export function SessionView({
     [],
   )
 
+  const [rightSplitMode, setRightSplitMode] = useState<RightSplitMode>('preview')
+  const [rightSplitMaximized, setRightSplitMaximized] = useState(false)
+
   const openPreview = useCallback(
     (target: string, meta?: { title?: string; fileKind?: string }) => {
+      setRightSplitMode('preview')
       updateCurrentTabState(sessionTabKey, (cur) =>
         openArtifactTab(cur, { target, title: meta?.title, fileKind: meta?.fileKind, artifacts: artifactsRef.current }),
       )
@@ -1163,6 +1168,7 @@ export function SessionView({
 
   const openPendingArtifact = useCallback(
     (after: number) => {
+      setRightSplitMode('preview')
       updateCurrentTabState(sessionTabKey, (cur) =>
         openPendingArtifactTab(cur, after, tRef.current('正在生成 Artifact…', 'Generating artifact…')),
       )
@@ -1172,6 +1178,8 @@ export function SessionView({
 
   const handleSelectWorkspaceTab = useCallback(
     (tabId: string) => {
+      if (tabId !== CHAT_TAB_ID) setRightSplitMode('preview')
+      else setRightSplitMaximized(false)
       updateCurrentTabState(sessionTabKey, (cur) => selectWorkspaceTab(cur, tabId))
     },
     [sessionTabKey, updateCurrentTabState],
@@ -1263,10 +1271,6 @@ export function SessionView({
     [sessionTabKey, updateCurrentTabState],
   )
 
-  const handleCloseAllWorkspaceTabs = useCallback(() => {
-    updateCurrentTabState(sessionTabKey, (cur) => closeAllWorkspaceTabs(cur))
-  }, [sessionTabKey, updateCurrentTabState])
-
   const handleUpdateWorkspaceTabTarget = useCallback(
     (tabId: string, nextTarget: string) => {
       updateCurrentTabState(sessionTabKey, (cur) =>
@@ -1282,6 +1286,7 @@ export function SessionView({
     const ctx = previewCtxRef.current
     const file = publishedFile(ref, ctx.artifacts, ctx.project, ctx.sessionId)
     if (file) {
+      setRightSplitMode('preview')
       updateCurrentTabState(ctx.sessionTabKey, (cur) =>
         openArtifactTab(cur, { target: file.target, title: file.title, fileKind: file.kind, artifacts: ctx.artifacts }),
       )
@@ -1289,6 +1294,7 @@ export function SessionView({
     }
     const resolved = resolveChatFileTarget(ref, ctx.project, ctx.sessionId)
     if (resolved.mode === 'preview' && isDeliverableArtifactReference(ref)) {
+      setRightSplitMode('preview')
       updateCurrentTabState(ctx.sessionTabKey, (cur) =>
         openArtifactTab(cur, { target: resolved.target, artifacts: ctx.artifacts }),
       )
@@ -1550,16 +1556,29 @@ export function SessionView({
   }
   const retry = running && turnPhase !== 'approval' ? session.retry : undefined
   const retryCode = retry?.status ? ` (HTTP ${retry.status})` : ''
-  /** Files the same turn already lists above its reply. */
+  /** Files the same turn already lists above/below its reply (prevents duplicate cards). */
   const listedFiles = (at: number) => {
-    const paths = turns[at].files.map((file) => file.relPath)
+    const paths: string[] = []
+    for (const file of turns[at].files) {
+      if (file.relPath) paths.push(file.relPath)
+      if (file.target) paths.push(file.target)
+    }
     for (let i = at - 1; i >= 0; i--) {
       const block = blocks[i]
-      if (block.kind === 'steps') paths.push(...touchedFilesFromSteps(block.entries).map((f) => f.path))
-      else if (block.entry.kind === 'user') break
+      if (block.kind === 'steps') {
+        paths.push(...touchedFilesFromSteps(block.entries).map((f) => f.path))
+      } else if (block.entry.kind === 'assistant' && block.entry.text) {
+        paths.push(...extractPreviewableFilesFromText(stripBotActionTags(block.entry.text)))
+      } else if (block.entry.kind === 'user') {
+        break
+      }
     }
     return paths
   }
+  const sessionImages = useMemo(
+    () => collectSessionImages(session, artifacts),
+    [session, artifacts],
+  )
   // The newest steps block carries the status itself; a second line below would say the same.
   const lastBlock = blocks[blocks.length - 1]
   const stepsAreLive = lastBlock?.kind === 'steps' && turnPhase !== 'writing'
@@ -1719,6 +1738,7 @@ export function SessionView({
       }
       dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
       setSelectedWorkflowNodeKey(matched.key)
+      setRightSplitMode('workflow')
       setWorkflowSplitOpen(true)
     },
     [executionHostId, onOpenHostSession, onSelectSession, sessionCompositeKey, workflowGraph.workers],
@@ -1730,6 +1750,7 @@ export function SessionView({
       if (!workflowGraph.workers.some((w) => w.key === nodeKey)) return
       dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
       setSelectedWorkflowNodeKey(nodeKey)
+      setRightSplitMode('workflow')
       setWorkflowSplitOpen(true)
     },
     [sessionCompositeKey, workflowGraph.workers],
@@ -1746,6 +1767,7 @@ export function SessionView({
         if (matched) {
           dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
           handleUserSelectWorkflowNode(matched.key)
+          setRightSplitMode('workflow')
           setWorkflowSplitOpen(true)
           return
         }
@@ -1789,36 +1811,25 @@ export function SessionView({
   )
 
   const showWorkflowSplit = hasWorkflowNodes && workflowSplitOpen
+  const showPreviewSplit = workspaceTabState.activeTabId !== CHAT_TAB_ID && workspaceTabState.tabs.length > 0
+  const showRightSplit = showWorkflowSplit || showPreviewSplit
+  const activeRightMode: RightSplitMode =
+    rightSplitMode === 'workflow' && showWorkflowSplit
+      ? 'workflow'
+      : showPreviewSplit
+        ? 'preview'
+        : 'workflow'
   const workflowRightPaneWidth = Math.max(
-    360,
+    380,
     Math.min(
       Math.round(splitContainerWidth * workflowSplitRatio),
-      Math.max(360, splitContainerWidth - 380),
+      Math.max(380, splitContainerWidth - 360),
     ),
   )
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <SessionWorkspaceTabBar
-        tabs={workspaceTabState.tabs}
-        activeTabId={workspaceTabState.activeTabId}
-        chatRunning={running}
-        onSelectTab={handleSelectWorkspaceTab}
-        onCloseTab={handleCloseWorkspaceTab}
-        onCloseAllTabs={handleCloseAllWorkspaceTabs}
-      />
-      <SessionArtifactPane
-        tabs={workspaceTabState.tabs}
-        activeTabId={workspaceTabState.activeTabId}
-        artifacts={artifacts}
-        projectId={session.projectId}
-        hostId={executionHostId}
-        hostName={executionHostName}
-        onUpdateTabTarget={handleUpdateWorkspaceTabTarget}
-        onBackToChat={() => handleSelectWorkspaceTab(CHAT_TAB_ID)}
-        onCloseTab={handleCloseWorkspaceTab}
-      />
-      <div className={workspaceTabState.activeTabId === CHAT_TAB_ID ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+      <div className="flex min-h-0 flex-1 flex-col">
       {/* Cross-device jump arrival transition banner */}
       {deviceHopNotice && deviceHopNotice.toHostId === executionHostId && (
         <DeviceHopBanner
@@ -1867,7 +1878,7 @@ export function SessionView({
         onSelectWorkflowNodeKey={hasWorkflowNodes ? handleSelectWorkflowNodeKey : undefined}
       />
       <div ref={splitContainerRef} className="flex min-h-0 flex-1 overflow-hidden">
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={showRightSplit && rightSplitMaximized ? 'hidden' : 'relative flex min-h-0 min-w-0 flex-1 flex-col'}>
       {currentPlan && <PlanBar key={session.id} plan={currentPlan} running={running} />}
       <div
         ref={scrollRef}
@@ -2016,7 +2027,7 @@ export function SessionView({
                         onCopyCode={handleCopyCode}
                         onRunCommand={onRunCommand}
                       />
-                      {otherFiles.length > 0 && <TurnFilesCard files={otherFiles} projectPath={session.projectPath} onOpen={previewFile} />}
+                      {otherFiles.length > 0 && <TurnFilesCard files={otherFiles} projectPath={session.worktreePath || session.projectPath} onOpen={previewFile} />}
                       {images.length > 0 && <ReplyFiles files={images.map((f) => f.path)} session={session} hostId={executionHostId}
                         settled={block.turnFinished} listed={[]} onOpen={previewFile} />}
                     </div>
@@ -2043,20 +2054,24 @@ export function SessionView({
                         {userAttachments.map((att) => {
                           const target = attachmentTarget(att)
                           if (target && isImageFile(att.name)) {
-                            return <ChatImage key={att.id} small name={att.name} target={target} hostId={executionHostId} onOpen={openPreview} />
+                            return <ChatImage key={att.id} small name={att.name} target={target} hostId={executionHostId} sessionId={session.id} worktreePath={session.worktreePath ?? null} projectId={session.projectId ?? null} onOpen={openPreview} />
                           }
                           return (
                             <button
                               key={att.id}
                               type="button"
-                              onClick={() => { if (target) onPreviewFile?.(target) }}
+                              onClick={() => { if (target) openPreview(target, { title: att.name }) }}
+                              data-quotable-file={target || att.name}
+                              data-quotable-label={att.name}
+                              data-quotable-kind="file"
+                              data-quotable-open-target={target || undefined}
                               className="inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
                               style={{
                                 background: 'var(--bg-surface)',
                                 borderColor: 'var(--border-default)',
                                 color: 'var(--text-primary)',
                               }}
-                              title={t(`预览「${att.name}」`, `Preview ${att.name}`)}
+                              title={t(`预览「${att.name}」（右键可引用）`, `Preview ${att.name} (right-click to quote)`)}
                             >
                               <Paperclip size={12.5} style={{ color: 'var(--accent)' }} />
                               <span className="max-w-[180px] truncate">{att.name}</span>
@@ -2066,7 +2081,11 @@ export function SessionView({
                       </div>
                     )}
                     {displayUserText && (
-                      <div className="ks-user-bubble whitespace-pre-wrap">
+                      <div
+                        data-quotable-source={t('我的消息', 'My message')}
+                        data-quotable-kind="user"
+                        className="ks-user-bubble whitespace-pre-wrap"
+                      >
                         {parsedQuoteMsg.quotes.length > 0 && (
                           <div className="mb-2 space-y-1.5">
                             {parsedQuoteMsg.quotes.map((q, qi) => (
@@ -2164,95 +2183,13 @@ export function SessionView({
               }
 
               if (entry.kind === 'permission') {
-                const isPending = entry.status === 'pending'
-                const isApproved = entry.status === 'approved'
                 return (
-                  <div
+                  <PermissionCard
                     key={entry.id}
-                    className="ks-stream-card p-3.5"
-                    style={isPending ? undefined : { borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2 text-[12.8px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {isPending ? (
-                          <span className="ks-live-orb ks-live-orb-warm shrink-0" aria-hidden="true" />
-                        ) : isApproved ? (
-                          <span
-                            className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full"
-                            style={{ background: 'var(--success-soft)', color: 'var(--success)' }}
-                          >
-                            <Check size={9.5} strokeWidth={2.75} />
-                          </span>
-                        ) : (
-                          <ShieldAlert size={14} className="shrink-0" style={{ color: 'var(--danger)' }} />
-                        )}
-                        <span className="truncate">
-                          {entry.localOnly && executionHostId !== 'local'
-                            ? t('需要执行设备确认', 'Approval on the execution device')
-                            : t('请求确认敏感操作', 'Confirm sensitive action')}
-                        </span>
-                      </div>
-                      <span
-                        className="shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-medium"
-                        style={{
-                          background: 'var(--bg-card-soft)',
-                          borderColor: 'var(--border-subtle)',
-                          color: isPending
-                            ? 'var(--text-secondary)'
-                            : isApproved
-                              ? 'var(--success)'
-                              : 'var(--danger)',
-                        }}
-                      >
-                        {isPending
-                          ? t('待审批', 'Pending')
-                          : isApproved
-                            ? t('已授权', 'Approved')
-                            : t('已拒绝', 'Rejected')}
-                      </span>
-                    </div>
-
-                    <div
-                      className="font-mono-code mt-2.5 whitespace-pre-wrap break-words rounded-[8px] border px-3 py-2 text-[12px] leading-relaxed [overflow-wrap:anywhere]"
-                      style={{
-                        background: 'var(--bg-code-block)',
-                        borderColor: 'var(--border-subtle)',
-                        color: isPending ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                      }}
-                    >
-                      {entry.command || t('需要您确认后才能继续执行写入或互动操作', 'Approval required to continue this write action')}
-                    </div>
-
-                    {isPending && !(entry.localOnly && executionHostId !== 'local') && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onRespondPermission(entry.id, 'allow_once')}
-                          className="inline-flex h-[30px] items-center rounded-[8px] px-3 text-[12px] font-medium transition hover:opacity-90"
-                          style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
-                        >
-                          {t('允许本次执行', 'Allow once')}
-                        </button>
-                        {!entry.localOnly && !entry.onceOnly && (
-                          <button
-                            type="button"
-                            onClick={() => onRespondPermission(entry.id, 'allow_always')}
-                            className="hs-btn-surface h-[30px] px-3 text-[12px]"
-                          >
-                            {t('本会话始终允许', 'Always in session')}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onRespondPermission(entry.id, 'reject')}
-                          className="inline-flex h-[30px] items-center rounded-[8px] px-2.5 text-[12px] font-medium transition hover:bg-[var(--bg-hover)]"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {t('拒绝', 'Reject')}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                    entry={entry}
+                    executionHostId={executionHostId}
+                    onRespondPermission={onRespondPermission}
+                  />
                 )
               }
 
@@ -2317,7 +2254,7 @@ export function SessionView({
               return [message, (
                 <div key={`artifacts-${turn.start}`} className="flex flex-col items-start gap-2.5" data-select-none>
                   {turn.files.map((file) => file.kind === 'image' || file.kind === 'svg'
-                    ? <ChatImage key={`${file.id}:${file.updatedAt}`} name={file.title} target={file.target} hostId={executionHostId} onOpen={(target) => openPreview(target, { title: file.title, fileKind: file.kind })} />
+                    ? <ChatImage key={`${file.id}:${file.updatedAt}`} name={file.title} target={file.target} hostId={executionHostId} sessionId={session.id} worktreePath={session.worktreePath ?? null} projectId={session.projectId ?? null} onOpen={(target) => openPreview(target, { title: file.title, fileKind: file.kind })} />
                     : <ArtifactCard key={file.id} file={file} onOpen={() => openPreview(file.target, { title: file.title, fileKind: file.kind })} />)}
                   {generating && <ArtifactCard onOpen={() => openPendingArtifact(artifacts[0]?.updatedAt ?? 0)} />}
                 </div>
@@ -2473,53 +2410,31 @@ export function SessionView({
             <HsocialComposer
               key={session.id}
               variant="thread"
-              footerLeft={<>
-                <span className="inline-flex items-center gap-1.5 px-1 text-[var(--text-secondary)]" title={executionHostName}>
-                  <Monitor size={13} /><span className="hidden max-w-[140px] truncate @[460px]:inline">{executionHostName}</span>
-                </span>
-                <span className="inline-flex min-w-0 items-center gap-1.5 px-1 text-[var(--text-secondary)]" title={session.projectName || ''}>
-                  <Folder size={13} className="shrink-0 text-[var(--accent)]" />
-                  <span className="max-w-[140px] truncate">{session.projectName || t('默认工作区', 'Default workspace')}</span>
-                </span>
-                {session.projectId && !deniedFolder && <GitBranchPicker hostId={executionHostId} projectId={session.projectId}
-                  projectName={session.projectName ?? ''} hostName={executionHostName} running={running}
-                  readOnly={permissionCeiling === 'readonly'} offline={executionOffline} />}
-              </>}
+              footerLeft={
+                <SessionComposerFooterLeft
+                  session={session}
+                  executionHostId={executionHostId}
+                  executionHostName={executionHostName}
+                  permissionCeiling={permissionCeiling}
+                  executionOffline={executionOffline}
+                  deniedFolder={deniedFolder}
+                  running={running}
+                />
+              }
               footerRight={
-                (onDelegateSubAgent || (parentSession && onReportToParentSession && latestAssistantText && !running)) ? (
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
-                    {parentSession && onReportToParentSession && latestAssistantText && !running && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void onReportToParentSession(
-                            parentSession.id,
-                            `【子 Agent 汇报 · ${session.title}】\n${latestAssistantText.slice(0, 4000)}`,
-                          )
-                        }
-                        title={t(`将本会话最新结论汇入父会话「${parentSession.title}」`, `Send latest reply back to parent "${parentSession.title}"`)}
-                        className="inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <Send size={11} className="shrink-0" />
-                        <span>{t('汇入父会话', 'Report to parent')}</span>
-                      </button>
-                    )}
-                    {onDelegateSubAgent && (
-                      <button
-                        type="button"
-                        onClick={openDelegateDrawer}
-                        title={t('派生一个或多个子 Agent 并行处理任务（不打断主对话）', 'Delegate task to one or more parallel sub-agent sessions')}
-                        className="inline-flex h-[24px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <GitBranch size={12} className="shrink-0" style={{ color: 'var(--send)' }} />
-                        <span className="hidden @[500px]:inline">{t('委派子 Agent', 'Delegate')}</span>
-                        <span className="@[500px]:hidden">{t('委派', 'Delegate')}</span>
-                      </button>
-                    )}
-                  </div>
-                ) : undefined
+                <SessionComposerFooterRight
+                  session={session}
+                  permissionMode={permissionMode}
+                  permissionCeiling={permissionCeiling}
+                  executionOffline={executionOffline}
+                  running={running}
+                  latestAssistantText={latestAssistantText}
+                  parentSession={parentSession}
+                  onDistillToWiki={onDistillToWiki}
+                  onReportToParentSession={onReportToParentSession}
+                  onDelegateSubAgent={onDelegateSubAgent}
+                  onOpenDelegate={openDelegateDrawer}
+                />
               }
               onOpenDelegate={onDelegateSubAgent ? openDelegateDrawer : undefined}
               draftId={draftKey(executionHostId, 'session', session.id)}
@@ -2566,6 +2481,7 @@ export function SessionView({
               awaitingApproval={turnPhase === 'approval'}
               nextReplySuggestions={nextReplySuggestions}
               recentPrompts={recentSessionPrompts}
+              projectId={session.projectId ?? null}
               projectName={session.projectName ?? null}
               onCompactContext={onCompactContext}
               compacting={compacting}
@@ -2575,40 +2491,84 @@ export function SessionView({
       </div>
       </div>
 
-      {showWorkflowSplit && (
+      {showRightSplit && (
         <>
+          {!rightSplitMaximized && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('调整右侧分栏宽度', 'Resize right split pane')}
+              data-dragging={draggingWorkflowSplit ? 'true' : undefined}
+              onPointerDown={handleStartWorkflowSplitDrag}
+              className="ks-split-handle"
+            />
+          )}
           <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t('调整工作流分栏宽度', 'Resize workflow split pane')}
-            data-dragging={draggingWorkflowSplit ? 'true' : undefined}
-            onPointerDown={handleStartWorkflowSplitDrag}
-            className="ks-split-handle"
-          />
-          <div style={{ width: `${workflowRightPaneWidth}px` }} className="flex min-h-0 shrink-0">
-            <WorkflowCollabPane
-              key={sessionCompositeKey}
-              graph={workflowGraph}
-              selectedNodeKey={selectedWorkflowNodeKey}
-              activeSessionHostId={executionHostId}
-              hostCtx={effectiveCollabHostCtx}
-              onSelectNode={handleUserSelectWorkflowNode}
-              onClose={handleCloseWorkflowSplit}
-              onDelegateSubAgent={onDelegateSubAgent ? openDelegateDrawer : undefined}
-              onArchiveNode={
-                onArchiveWorkflowNode
-                  ? (node) =>
-                      !node.native && node.canArchive && node.sessionId
-                        ? onArchiveWorkflowNode(node.hostId, node.sessionId)
-                        : undefined
-                  : undefined
+            style={rightSplitMaximized ? undefined : { width: `${workflowRightPaneWidth}px` }}
+            className={rightSplitMaximized ? 'flex min-h-0 min-w-0 flex-1' : 'flex min-h-0 shrink-0'}
+          >
+            <SessionRightSplitPane
+              mode={activeRightMode}
+              hasWorkflow={hasWorkflowNodes}
+              hasPreviewTabs={showPreviewSplit}
+              tabs={workspaceTabState.tabs}
+              activeTabId={workspaceTabState.activeTabId}
+              maximized={rightSplitMaximized}
+              onSelectMode={(next) => {
+                setRightSplitMode(next)
+                if (next === 'workflow') setWorkflowSplitOpen(true)
+              }}
+              onSelectTab={handleSelectWorkspaceTab}
+              onCloseTab={handleCloseWorkspaceTab}
+              onToggleMaximize={() => setRightSplitMaximized((v) => !v)}
+              onClosePane={() => {
+                setRightSplitMaximized(false)
+                if (activeRightMode === 'preview') handleSelectWorkspaceTab(CHAT_TAB_ID)
+                else handleCloseWorkflowSplit()
+              }}
+              workflowContent={
+                <WorkflowCollabPane
+                  key={sessionCompositeKey}
+                  graph={workflowGraph}
+                  selectedNodeKey={selectedWorkflowNodeKey}
+                  activeSessionHostId={executionHostId}
+                  hostCtx={effectiveCollabHostCtx}
+                  onSelectNode={handleUserSelectWorkflowNode}
+                  onClose={handleCloseWorkflowSplit}
+                  onDelegateSubAgent={onDelegateSubAgent ? openDelegateDrawer : undefined}
+                  onArchiveNode={
+                    onArchiveWorkflowNode
+                      ? (node) =>
+                          !node.native && node.canArchive && node.sessionId
+                            ? onArchiveWorkflowNode(node.hostId, node.sessionId)
+                            : undefined
+                      : undefined
+                  }
+                  onOpenFullSession={onOpenHostSession}
+                  onSelectChildNode={handleInspectWorkflowNode}
+                  onJumpCollabTarget={handleCollabCardJump}
+                  onPreviewFile={previewFile}
+                  onCopyText={onCopyText}
+                  onRunCommand={onRunCommand}
+                />
               }
-              onOpenFullSession={onOpenHostSession}
-              onSelectChildNode={handleInspectWorkflowNode}
-              onJumpCollabTarget={handleCollabCardJump}
-              onPreviewFile={previewFile}
-              onCopyText={onCopyText}
-              onRunCommand={onRunCommand}
+              previewContent={
+                <SessionArtifactPane
+                  tabs={workspaceTabState.tabs}
+                  activeTabId={workspaceTabState.activeTabId}
+                  artifacts={artifacts}
+                  sessionImages={sessionImages}
+                  projectId={session.projectId}
+                  projectPath={session.projectPath ?? null}
+                  sessionId={session.id}
+                  worktreePath={session.worktreePath ?? null}
+                  hostId={executionHostId}
+                  hostName={executionHostName}
+                  onUpdateTabTarget={handleUpdateWorkspaceTabTarget}
+                  onBackToChat={() => handleSelectWorkspaceTab(CHAT_TAB_ID)}
+                  onCloseTab={handleCloseWorkspaceTab}
+                />
+              }
             />
           </div>
         </>

@@ -260,6 +260,12 @@ export function useInboxFileStatus(hostId: string, file: InboxFile): InboxFileSt
   return getInboxFileStatus(hostId, file)
 }
 
+export interface ExportTransferContext {
+  sessionId?: string | null
+  worktreePath?: string | null
+  projectId?: string | null
+}
+
 // A paused job retains only the browser chunks or the opaque native handle.
 // Rust keeps the running digest, enforces the next offset and commits atomically.
 class Download {
@@ -275,7 +281,13 @@ class Download {
   private destination?: FileSystemFileHandle
   private committing = false
 
-  constructor(readonly key: string, hostId: string, name: string, readonly exportPath?: string) {
+  constructor(
+    readonly key: string,
+    hostId: string,
+    name: string,
+    readonly exportPath?: string,
+    readonly exportContext?: ExportTransferContext,
+  ) {
     this.task = { id: crypto.randomUUID(), hostId, name, action: 'download', state: 'running', progress: 0,
       cancel: () => {
         if (this.committing || downloads.get(key) !== this) return
@@ -304,11 +316,24 @@ class Download {
     this.expiry = undefined
     const { hostId } = this.task
     const path = this.exportPath
-    const retry = () => { void downloadFile(hostId, file, path).catch(() => {}) }
+    const ctx = this.exportContext
+    const retry = () => { void downloadFile(hostId, file, path, ctx).catch(() => {}) }
     this.running = track(this.task, this.abort.signal, async (signal, progress) => {
       try {
         if (!this.source) {
-          const source = path ? await workspaceRpc<InboxFile>(hostId, 'transfers.openExport', { target: path }, signal) : file
+          const source = path
+            ? await workspaceRpc<InboxFile>(
+                hostId,
+                'transfers.openExport',
+                {
+                  target: path,
+                  ...(ctx?.sessionId ? { sessionId: ctx.sessionId } : {}),
+                  ...(ctx?.worktreePath ? { worktreePath: ctx.worktreePath } : {}),
+                  ...(ctx?.projectId ? { projectId: ctx.projectId } : {}),
+                },
+                signal,
+              )
+            : file
           if (!source.id || !validContent(source) || !source.sha256) throw new Error('无效的文件信息')
           this.source = { ...source, sha256: source.sha256 }
           signal.throwIfAborted()
@@ -399,12 +424,18 @@ class Download {
   }
 }
 
-export function downloadFile(hostId: string, file: PromptAttachment, exportPath?: string): Promise<void> {
+export function downloadFile(
+  hostId: string,
+  file: PromptAttachment,
+  exportPath?: string,
+  exportContext?: ExportTransferContext,
+): Promise<void> {
   if (file.hostId && file.hostId !== hostId) return Promise.reject(new Error('文件所属设备与下载目标不一致'))
-  const key = downloadKey(hostId, file, exportPath)
+  const ctxKey = exportContext?.worktreePath || exportContext?.sessionId || ''
+  const key = ctxKey ? `${downloadKey(hostId, file, exportPath)}:${ctxKey}` : downloadKey(hostId, file, exportPath)
   const prior = downloads.get(key)
   if (prior?.expiry && Date.now() >= prior.expiresAt) prior.task.cancel()
-  const job = downloads.get(key) ?? new Download(key, hostId, file.name, exportPath)
+  const job = downloads.get(key) ?? new Download(key, hostId, file.name, exportPath, exportContext)
   downloads.set(key, job)
   return job.start(file)
 }

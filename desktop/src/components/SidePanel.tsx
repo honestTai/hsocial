@@ -42,6 +42,7 @@ import {
   type ToolAvailability,
 } from '../lib/panel-tools'
 import type { AcpSessionDetail, WorkbenchProject } from '../types'
+import type { ConfirmRequest } from './ConfirmModal'
 import type { PanelArtifact } from './FilePreviewPane'
 import { GitBranchPicker } from './GitBranchPicker'
 
@@ -309,6 +310,8 @@ interface SidePanelProps {
   /** Keep the terminal pinned under whichever tool is open. */
   terminalSplit?: boolean
   onUnpinTerminal?: () => void
+  onRequestConfirm?: (req: ConfirmRequest) => void
+  onWorktreeRemoved?: (ctx: { hostId: string; sessionId: string | null; projectId: string; worktreePath: string }) => void
   onToast?: (kind: 'success' | 'error' | 'info', title: string, detail?: string) => void
 }
 
@@ -348,6 +351,8 @@ export const SidePanel = memo(function SidePanel({
   activity,
   terminalSplit = false,
   onUnpinTerminal,
+  onRequestConfirm,
+  onWorktreeRemoved,
   onToast,
 }: SidePanelProps) {
   const { t } = useDesktopI18n()
@@ -607,14 +612,26 @@ export const SidePanel = memo(function SidePanel({
             {project?.isGit && canInspect && (
               <>
                 <ChevronRight size={11} className="shrink-0" style={{ color: 'var(--text-disabled)' }} />
-                <GitBranchPicker
-                  hostId={hostId}
-                  hostName={hostName}
-                  projectId={project.id}
-                  projectName={project.name}
-                  branch={project.branch ?? null}
-                  running={agentRunning}
-                />
+                {agentSession?.worktreePath ? (
+                  <span
+                    className="font-mono-code max-w-[140px] truncate rounded px-1.5 py-0.5 text-[11px]"
+                    style={{ background: 'var(--bg-subtle)', color: agentSession.worktreeRemoved ? 'var(--text-tertiary)' : 'var(--text-secondary)' }}
+                    title={agentSession.worktreeBranch || agentSession.worktreePath}
+                  >
+                    {agentSession.worktreeRemoved
+                      ? t('Worktree 已移除', 'Worktree removed')
+                      : agentSession.worktreeBranch || 'worktree'}
+                  </span>
+                ) : (
+                  <GitBranchPicker
+                    hostId={hostId}
+                    hostName={hostName}
+                    projectId={project.id}
+                    projectName={project.name}
+                    branch={project.branch ?? null}
+                    running={agentRunning}
+                  />
+                )}
               </>
             )}
             <span className="flex-1" />
@@ -660,14 +677,20 @@ export const SidePanel = memo(function SidePanel({
             {canInspect && project && hasInspector && (
               <div className={showCode ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
                 <LazyProjectInspectorPane
+                  key={`${hostId}:${project.id}:${agentSession?.worktreePath ?? ''}`}
                   projects={projects}
                   hostId={hostId}
                   mode={inspectorMode}
                   sessionId={sessionId}
+                  worktreePath={agentSession?.worktreePath ?? null}
+                  worktreeBranch={agentSession?.worktreeBranch ?? null}
+                  worktreeRemoved={Boolean(agentSession?.worktreeRemoved)}
                   activeProjectId={project.id}
                   openFileRequest={inspectorFileRequest}
                   onPreviewFile={onPreviewProjectFile}
                   onGitChangedCount={handleChangedCount}
+                  onRequestConfirm={onRequestConfirm}
+                  onWorktreeRemoved={onWorktreeRemoved}
                   onToast={onToast}
                 />
               </div>
@@ -712,6 +735,8 @@ export const SidePanel = memo(function SidePanel({
                   remoteHostLabel={hostName}
                   previewTarget={previewTarget ?? null}
                   active={activeTab === 'preview'}
+                  sessionId={sessionId}
+                  worktreePath={agentSession?.worktreePath ?? null}
                   projectId={previewOnly ? null : activeProjectId}
                   artifacts={artifacts}
                   onSelectPreviewTarget={onSelectPreviewTarget}

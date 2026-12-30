@@ -14,6 +14,7 @@ import { desktopEndedPacket } from './remote-desktop.mjs'
 import { projectSchedulesSnapshotForGrant } from './remote-manage.mjs'
 
 const RETRYABLE_READS = new Set([
+  'sync.manifest', 'sync.pull',
   'mobile.sessions', 'mobile.resume', 'mobile.dashboard', 'mobile.files.list', 'mobile.files.read',
   'files.list', 'files.read', 'acp.agents', 'acp.workspace', 'acp.getSession', 'bots.list', 'bots.templates',
   'bots.targets', 'peer.info', 'system.stats', 'usage.quotas', 'projects.gitBranches', 'dashboard.dataset',
@@ -106,7 +107,7 @@ function b64u(buf) {
   return Buffer.from(buf).toString('base64url')
 }
 
-function normalizePeerRecord(item) {
+function normalizePeerRecord(item, fromDisk = false) {
   if (!item || typeof item.hostId !== 'string' || !item.hostStatic) return null
   const pub = Buffer.from(String(item.hostStatic), 'base64url')
   if (pub.length !== 32) return null
@@ -118,6 +119,7 @@ function normalizePeerRecord(item) {
     arch: String(item.arch || '').slice(0, 24),
     version: String(item.version || '').slice(0, 32),
     headless: Boolean(item.headless),
+    ...(fromDisk && item.headless && ['readonly', 'confirm_writes', 'full'].includes(item.syncGrant) && { syncGrant: item.syncGrant }),
     grant: ['readonly', 'confirm_writes', 'full'].includes(item.grant) ? item.grant : 'confirm_writes',
     addresses: Array.isArray(item.addresses) ? item.addresses.filter((a) => typeof a === 'string' && a.trim()).slice(0, 8) : [],
     relays: publicRelayOrigins(item.relays),
@@ -223,7 +225,7 @@ export class PeerMesh {
     const list = Array.isArray(raw?.peers) ? raw.peers : []
     this.saved.clear()
     for (const item of list) {
-      const norm = normalizePeerRecord(item)
+      const norm = normalizePeerRecord(item, true)
       if (norm) this.saved.set(norm.hostId, norm)
     }
     if (this.saved.size > 0 && !this.suspendedByLicense) {
@@ -260,7 +262,7 @@ export class PeerMesh {
         const currentMap = new Map()
         if (Array.isArray(disk?.peers)) {
           for (const item of disk.peers) {
-            const norm = normalizePeerRecord(item)
+            const norm = normalizePeerRecord(item, true)
             if (norm) currentMap.set(norm.hostId, norm)
           }
         } else {
@@ -1123,6 +1125,7 @@ export class PeerMesh {
           addresses: snap.addresses,
           relays: snap.relays,
           pairedAt: new Date().toISOString(),
+          ...(snap.headless && reciprocalIntent.allow && rawWelcome?.reciprocal?.requested && { syncGrant: reciprocalIntent.grant }),
           lastConnectedAt: new Date().toISOString(),
           revoked: false,
         }

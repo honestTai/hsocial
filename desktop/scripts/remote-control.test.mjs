@@ -1,6 +1,7 @@
+import { rm } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AcpHost } from '../bridge/acp-host.mjs'
@@ -56,7 +57,7 @@ function setup(t) {
     store.saveNow()
     if (previous === undefined) delete process.env.HSOCIAL_HOME
     else process.env.HSOCIAL_HOME = previous
-    rmSync(home, { recursive: true, force: true })
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
   return { agent, call, driven, host, link, phone, session, tools }
 }

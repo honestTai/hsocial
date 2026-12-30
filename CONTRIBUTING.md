@@ -70,4 +70,4 @@ Please read [AGENTS.md](AGENTS.md) and [SECURITY.md](SECURITY.md) before changin
 - Keep PRs focused on one clear change.
 - Include offline tests covering new behavior or bug fixes.
 - Ensure all checks in the verification checklist pass locally.
-- By submitting a PR, you agree that your contributions will be licensed under the project's [GNU AGPL-3.0](LICENSE) license.
+- By submitting a PR, you agree that your contributions will be licensed under the project's [MIT](LICENSE) license.

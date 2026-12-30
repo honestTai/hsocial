@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { LazyFilePreviewPane } from '../app/workbench-registry'
 import { rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
-import { readPreview } from '../lib/preview-read'
+import { readPreview, type PreviewReadContext } from '../lib/preview-read'
 import type { ChatArtifact } from '../lib/session-artifacts'
 
 interface ImagePayload {
@@ -14,8 +14,13 @@ interface ImagePayload {
   encoding: string
 }
 
-async function imageSource(target: string, hostId: string, signal: AbortSignal) {
-  const data = await readPreview<ImagePayload>(target, hostId, signal)
+async function imageSource(
+  target: string,
+  hostId: string,
+  signal: AbortSignal,
+  context?: PreviewReadContext,
+) {
+  const data = await readPreview<ImagePayload>(target, hostId, signal, false, context)
   if (data.file.kind === 'svg' && data.text) return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.text)}`
   if (data.file.kind === 'image') {
     if (data.base64 && /^image\/[a-z0-9.+-]+$/i.test(data.file.mime)) return `data:${data.file.mime};base64,${data.base64}`
@@ -30,8 +35,24 @@ async function imageSource(target: string, hostId: string, signal: AbortSignal) 
 
 /** Keep the same frame when loading, displaying or releasing a preview. Changing even
  * just its width can re-wrap all the following images and move the reader's position. */
-export function ChatImage({ name, target, hostId, onOpen, small = false }: {
-  name: string; target: string; hostId: string; onOpen: (target: string) => void; small?: boolean
+export function ChatImage({
+  name,
+  target,
+  hostId,
+  sessionId,
+  worktreePath,
+  projectId,
+  onOpen,
+  small = false,
+}: {
+  name: string
+  target: string
+  hostId: string
+  sessionId?: string | null
+  worktreePath?: string | null
+  projectId?: string | null
+  onOpen: (target: string) => void
+  small?: boolean
 }) {
   const { t } = useDesktopI18n()
   const ref = useRef<HTMLButtonElement>(null)
@@ -48,18 +69,23 @@ export function ChatImage({ name, target, hostId, onOpen, small = false }: {
       }
       controller = new AbortController()
       const { signal } = controller
-      void imageSource(target, hostId, signal).catch(() => null).then((url) => {
+      void imageSource(target, hostId, signal, { sessionId, worktreePath, projectId }).catch(() => null).then((url) => {
         if (!signal.aborted) setSrc(url)
       })
     }, { root: el.closest('[data-select-scope="thread"]'), rootMargin: '320px 0px' })
     observer.observe(el)
     return () => { observer.disconnect(); controller?.abort() }
-  }, [hostId, target])
+  }, [hostId, target, sessionId, worktreePath, projectId])
 
   const unavailable = src === null
   return (
-    <button ref={ref} type="button" onClick={() => onOpen(target)} aria-label={t(`全屏预览 ${name}`, `Preview ${name} full screen`)}
-      title={name} data-small={small || undefined}
+    <button ref={ref} type="button" onClick={() => onOpen(target)} aria-label={t(`在右侧画布查看 ${name}`, `Preview ${name} in right canvas`)}
+      title={name}
+      data-small={small || undefined}
+      data-quotable-file={target}
+      data-quotable-label={name}
+      data-quotable-kind="image"
+      data-quotable-open-target={target}
       className="hs-chat-image group/image relative flex max-w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border transition hover:brightness-95"
       style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}>
       {src ? (
@@ -84,6 +110,10 @@ export function ArtifactCard({ file, onOpen }: { file?: ChatArtifact; onOpen: ()
   const Icon = file?.kind === 'html' ? LayoutGrid : FileText
   return (
     <button type="button" onClick={onOpen}
+      data-quotable-file={file?.target || undefined}
+      data-quotable-label={file?.title || undefined}
+      data-quotable-kind={file?.kind === 'image' || file?.kind === 'svg' ? 'image' : file ? 'artifact' : undefined}
+      data-quotable-open-target={file?.target || undefined}
       className="flex w-full max-w-[460px] cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition hover:shadow-sm"
       style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px]" style={{ background: 'var(--fox-soft)', color: 'var(--fox-ink)' }}>
@@ -94,7 +124,7 @@ export function ArtifactCard({ file, onOpen }: { file?: ChatArtifact; onOpen: ()
           {file?.title ?? t('正在生成 Artifact…', 'Generating artifact…')}
         </span>
         <span className="truncate text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
-          {file ? `${file.kind.toUpperCase()} · ${t('在工作区标签页打开', 'Open in workspace tab')}` : t('完成后会自动在标签页显示', 'Opens in a tab when ready')}
+          {file ? `${file.kind.toUpperCase()} · ${t('在右侧画布打开 · 右键可引用', 'Open in right canvas · right-click to quote')}` : t('完成后会自动在右侧显示', 'Opens in right pane when ready')}
         </span>
       </span>
       <ArrowUpRight size={15} className="mr-1 shrink-0" style={{ color: 'var(--text-tertiary)' }} />

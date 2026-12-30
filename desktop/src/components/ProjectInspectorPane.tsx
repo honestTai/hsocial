@@ -1,7 +1,16 @@
 import { ProjectAccessNotice } from './ProjectAccessNotice'
 import { branchChangeEvent, notifyProjectChange } from '../lib/execution'
+import { ProjectGitActionsFooter } from '../features/projects/ProjectGitActionsFooter'
+import {
+  useProjectGitActions,
+  type GitChangedFile,
+  type GitStatusResp,
+  type WorktreeRemovedContext,
+} from '../features/projects/useProjectGitActions'
+import { WorktreeBanner } from '../features/projects/WorktreeBanner'
 import {
   ArrowLeft,
+  ArrowUpFromLine,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -10,10 +19,14 @@ import {
   Folder,
   FolderOpen,
   GitCompare,
+  GitPullRequest,
   Loader2,
+  Minus,
+  Plus,
   Search,
 } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ConfirmRequest } from './ConfirmModal'
 import { workspaceRpc, type ExecutionProject } from '../lib/execution'
 import { copyText, isMacDesktop } from '../lib/api'
 import { rendersInPreview } from '../lib/file-preview-utils'
@@ -36,22 +49,6 @@ interface ProjectFileContent {
   truncated: boolean
 }
 
-interface GitChangedFile {
-  path: string
-  code: string
-  staged: boolean
-  unstaged: boolean
-  untracked: boolean
-}
-
-interface GitStatusResp {
-  projectId: string
-  projectName?: string
-  isGit: boolean
-  branch: string | null
-  changedFiles: GitChangedFile[]
-}
-
 interface Props {
   /** Projects on this host (the side panel loads remote lists). */
   projects: ExecutionProject[]
@@ -61,9 +58,14 @@ interface Props {
   activeProjectId: string | null
   /** The tree is shared by the project; the open file and diff belong to the conversation. */
   sessionId?: string | null
+  worktreePath?: string | null
+  worktreeBranch?: string | null
+  worktreeRemoved?: boolean
   openFileRequest?: { projectId?: string | null; sessionId?: string | null; relPath: string; seq: number } | null
   onPreviewFile?: (relPath: string) => void
   onGitChangedCount?: (count: number) => void
+  onRequestConfirm?: (req: ConfirmRequest) => void
+  onWorktreeRemoved?: (ctx: WorktreeRemovedContext) => void
   onToast?: (kind: 'success' | 'error' | 'info', title: string, detail?: string) => void
 }
 
@@ -89,9 +91,14 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
   mode,
   activeProjectId,
   sessionId = null,
+  worktreePath = null,
+  worktreeBranch = null,
+  worktreeRemoved = false,
   openFileRequest = null,
   onPreviewFile,
   onGitChangedCount,
+  onRequestConfirm,
+  onWorktreeRemoved,
   onToast,
 }: Props) {
   const { t } = useDesktopI18n()
@@ -129,6 +136,11 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
   const [gitError, setGitError] = useState('')
   const [diffError, setDiffError] = useState('')
   const gitRequest = useRef(0)
+  const contextKey = `${hostId}:${pickedId}:${worktreePath ?? ''}`
+  useEffect(() => {
+    setDiffText('')
+    setDiffError('')
+  }, [contextKey])
   useEffect(() => {
     if (!loading) { setSlow(false); return }
     const timer = window.setTimeout(() => setSlow(true), 2800)
@@ -154,6 +166,7 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
       const res = await workspaceRpc<{ relDir: string; entries: ProjectFileEntry[] }>(hostId, 'projects.files', {
         projectId: pid,
         relDir: dir,
+        ...(worktreePath ? { worktreePath } : {}),
       })
       if (generation === fileGeneration.current) setChildrenByDir((prev) => ({ ...prev, [dir]: res.entries || [] }))
     } catch (err) {
@@ -173,7 +186,7 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
         if (dir === '') setLoading(false)
       }
     }
-  }, [hostId, onToast, t])
+  }, [hostId, onToast, t, worktreePath])
 
   // The file this conversation has open, set as soon as it starts loading.
   const wantedFileRef = useRef('')
@@ -184,7 +197,11 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
     setLoading(true)
     setOpenFileError(null)
     try {
-      const res = await workspaceRpc<ProjectFileContent>(hostId, 'projects.readFile', { projectId: pid, relPath })
+      const res = await workspaceRpc<ProjectFileContent>(hostId, 'projects.readFile', {
+        projectId: pid,
+        relPath,
+        ...(worktreePath ? { worktreePath } : {}),
+      })
       if (reqSeq !== readFileSeqRef.current) return
       // Images, PDFs, office files…: nothing to show as source, so render them instead.
       if (res.binary && onPreviewFile) {
@@ -202,13 +219,13 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
     } finally {
       if (reqSeq === readFileSeqRef.current) setLoading(false)
     }
-  }, [hostId, onPreviewFile, onToast, t])
+  }, [hostId, onPreviewFile, onToast, t, worktreePath])
 
   const diffViewRef = useRef({ diff: '', staged: false })
   diffViewRef.current = { diff: selectedDiffPath, staged: diffStaged }
   const loadFileRef = useRef(loadFileContent)
   loadFileRef.current = loadFileContent
-  const viewKey = `${hostId}:${pickedId}:${sessionId ?? 'new'}`
+  const viewKey = `${hostId}:${pickedId}:${worktreePath ?? ''}:${sessionId ?? 'new'}`
   useEffect(() => {
     const saved = savedViews.get(viewKey)
     readFileSeqRef.current++
@@ -242,7 +259,10 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
     setDiffText('')
     setDiffError('')
     void workspaceRpc<{ diff: string; truncated: boolean }>(hostId, 'projects.gitDiff', {
-      projectId: pickedId, relPath: selectedDiffPath, staged: diffStaged,
+      projectId: pickedId,
+      relPath: selectedDiffPath,
+      staged: diffStaged,
+      ...(worktreePath ? { worktreePath } : {}),
     }).then((res) => {
       if (!live) return
       setDiffText(res.diff)
@@ -251,18 +271,21 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
       if (live) setDiffError(t('无法读取差异，请刷新后重试。', 'Unable to load this diff. Refresh to retry.'))
     }).finally(() => { if (live) setLoadingDiff(false) })
     return () => { live = false }
-  }, [mode, pickedId, hostId, selectedDiffPath, diffStaged, gitStatus, t])
+  }, [mode, pickedId, hostId, worktreePath, selectedDiffPath, diffStaged, gitStatus, t])
 
   const loadGit = useCallback(async (pid: string, withDiff = true, silent = false) => {
     if (!pid) return
     const seq = ++gitRequest.current
     if (withDiff && !silent) setLoading(true)
     try {
-      const st = await workspaceRpc<GitStatusResp>(hostId, 'projects.gitStatus', { projectId: pid })
+      const st = await workspaceRpc<GitStatusResp>(hostId, 'projects.gitStatus', {
+        projectId: pid,
+        ...(worktreePath ? { worktreePath } : {}),
+      })
       if (seq !== gitRequest.current) return
       setGitError('')
       setGitStatus(st)
-      onGitChangedCount?.(st.changedFiles?.length ?? 0)
+      onGitChangedCount?.(st.totalChangedCount ?? st.changedFiles?.length ?? 0)
       if (withDiff) {
         const firstPath = st.changedFiles[0]?.path || ''
         setSelectedDiffPath((cur) => (cur && st.changedFiles.some((f) => f.path === cur) ? cur : firstPath))
@@ -276,16 +299,49 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
     } finally {
       if (withDiff && !silent && seq === gitRequest.current) setLoading(false)
     }
-  }, [hostId, onGitChangedCount, t])
+  }, [hostId, onGitChangedCount, t, worktreePath])
 
-  // Same project re-announced (project list refresh, branch change, tab switch):
+  const {
+    commitMessage,
+    setCommitMessage,
+    gitActionBusy,
+    gitWriteDisabled,
+    prFormOpen,
+    setPrFormOpen,
+    prTitle,
+    setPrTitle,
+    prBody,
+    setPrBody,
+    handleStageToggle,
+    handleCommit,
+    handlePush,
+    handleCreatePr,
+    handleRemoveWorktree,
+  } = useProjectGitActions({
+    hostId,
+    pickedId,
+    sessionId,
+    worktreePath,
+    worktreeBranch,
+    worktreeRemoved,
+    gitStatus,
+    loading,
+    onGitStatusChange: setGitStatus,
+    onGitChangedCount,
+    onReloadGit: loadGit,
+    onRequestConfirm,
+    onWorktreeRemoved,
+    onToast,
+  })
+
+  // Same project + worktree re-announced (project list refresh, branch change, tab switch):
   // keep what is on screen and refresh it quietly instead of blanking the tree.
-  const loadedPidRef = useRef('')
+  const loadedContextRef = useRef('')
   useEffect(() => {
     if (!pickedId || !activeProjObj) return
-    const sameProject = loadedPidRef.current === pickedId
-    loadedPidRef.current = pickedId
-    if (!sameProject) {
+    const sameContext = loadedContextRef.current === contextKey
+    loadedContextRef.current = contextKey
+    if (!sameContext) {
       if (!openFileRequest || (openFileRequest.projectId && openFileRequest.projectId !== pickedId)) {
         setOpenFile(null)
         setOpenFileError(null)
@@ -298,21 +354,18 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
       setChildrenByDir({})
       setExpandedDirs(new Set())
     }
-    // The app already checked this folder. On return from System Settings
-    // its project list changes, triggering just one file and Git refresh.
-    if (deniedFolder) {
+    if (deniedFolder || worktreeRemoved) {
       setLoading(false)
       onGitChangedCount?.(0)
       return
     }
     if (mode === 'files') {
-      void fetchDirEntries(pickedId, '', sameProject)
-      // Re-read folders the user had open so the tree stays as they left it.
-      if (sameProject) for (const dir of expandedDirsRef.current) void fetchDirEntries(pickedId, dir, true)
+      void fetchDirEntries(pickedId, '', sameContext)
+      if (sameContext) for (const dir of expandedDirsRef.current) void fetchDirEntries(pickedId, dir, true)
     }
-    void loadGit(pickedId, mode === 'changes', sameProject && gitStatusRef.current?.projectId === pickedId)
+    void loadGit(pickedId, mode === 'changes', sameContext && gitStatusRef.current?.projectId === pickedId)
     return () => { gitRequest.current++; fileGeneration.current++ }
-  }, [pickedId, activeProjObj?.id, deniedFolder, branchRevision, mode, loadGit, fetchDirEntries, onGitChangedCount])
+  }, [pickedId, activeProjObj?.id, contextKey, deniedFolder, worktreeRemoved, branchRevision, mode, loadGit, fetchDirEntries, onGitChangedCount])
 
   const retry = () => notifyProjectChange(hostId, pickedId)
   const accessHint = macProject && loading
@@ -381,6 +434,9 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
         <div key={entry.relPath}>
           <div
             style={{ paddingLeft: `${10 + depth * 14}px` }}
+            data-quotable-file={!entry.isDir ? entry.relPath : undefined}
+            data-quotable-label={!entry.isDir ? entry.name : undefined}
+            data-quotable-kind={!entry.isDir ? 'file' : undefined}
             className="group flex h-[28px] w-full items-center justify-between gap-1.5 pr-2.5 text-[12.2px] transition hover:bg-[var(--bg-hover)]"
           >
             <button
@@ -613,10 +669,53 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
             </div>
           ) : (
             <>
+              {worktreePath && (
+                <WorktreeBanner
+                  branch={gitStatus.branch || worktreeBranch}
+                  removed={worktreeRemoved}
+                  busy={gitActionBusy !== null}
+                  onRemove={handleRemoveWorktree}
+                />
+              )}
+
               <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11.5px]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}>
-                <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {t('Diff 视图', 'Diff View')}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {t('Diff 视图', 'Diff View')}
+                  </span>
+                  {gitStatus.truncated && (
+                    <span className="text-[10px]" style={{ color: 'var(--text-tertiary)' }}>
+                      {t(
+                        `前 ${gitStatus.changedFiles.length}/${gitStatus.totalChangedCount ?? '?'}`,
+                        `${gitStatus.changedFiles.length}/${gitStatus.totalChangedCount ?? '?'}`,
+                      )}
+                    </span>
+                  )}
+                  {gitStatus.changedFiles.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={gitWriteDisabled}
+                        onClick={() => void handleStageToggle([], true, true)}
+                        className="rounded border px-1.5 py-0.2 text-[10px] transition hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                        style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
+                        title={t('暂存全部改动', 'Stage all changes')}
+                      >
+                        {t('全暂存', 'Stage all')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={gitWriteDisabled}
+                        onClick={() => void handleStageToggle([], false, true)}
+                        className="rounded border px-1.5 py-0.2 text-[10px] transition hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                        style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
+                        title={t('取消全部暂存', 'Unstage all changes')}
+                      >
+                        {t('取消暂存', 'Unstage')}
+                      </button>
+                    </>
+                  )}
+                </div>
                 <div className="hs-seg inline-flex">
                   <button
                     type="button"
@@ -636,8 +735,30 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
               </div>
 
               {gitStatus.changedFiles.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center p-6 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                  {t('工作区干净，没有未提交的改动', 'Working tree clean — no changes')}
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                  <span>{t('工作区干净，没有未提交的改动', 'Working tree clean — no changes')}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={gitWriteDisabled}
+                      onClick={handlePush}
+                      className="inline-flex items-center gap-1 rounded-[7px] border px-2.5 py-1 text-[11.5px] transition hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                      style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' }}
+                    >
+                      <ArrowUpFromLine size={11.5} />
+                      <span>{t('推送分支', 'Push')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={gitWriteDisabled}
+                      onClick={() => setPrFormOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-[7px] border px-2.5 py-1 text-[11.5px] transition hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                      style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' }}
+                    >
+                      <GitPullRequest size={11.5} />
+                      <span>{t('创建 PR', 'Create PR')}</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -645,29 +766,57 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
                     {gitStatus.changedFiles.map((f) => {
                       const active = selectedDiffPath === f.path
                       return (
-                        <button
+                        <div
                           key={f.path}
-                          type="button"
-                          onClick={() => {
-                            setSelectedDiffPath(f.path)
-                            if (!f.unstaged || !f.staged) setDiffStaged(f.staged)
-                          }}
-                          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11.5px] transition hover:bg-[var(--bg-hover)]"
+                          className="flex w-full items-center justify-between gap-1.5 px-3 py-1.5 text-[11.5px] transition hover:bg-[var(--bg-hover)]"
                           style={{ background: active ? 'var(--bg-selected)' : undefined }}
                         >
-                          <span className="truncate font-mono-code" style={{ color: 'var(--text-primary)' }}>
-                            {f.path}
-                          </span>
-                          <span
-                            className="font-mono-code shrink-0 rounded px-1.5 py-0.2 text-[10px] font-semibold"
-                            style={{
-                              background: f.untracked ? 'var(--success-tint)' : f.code.includes('D') ? 'var(--danger-tint)' : 'var(--warning-tint)',
-                              color: f.untracked ? 'var(--success)' : f.code.includes('D') ? 'var(--danger)' : 'var(--warning)',
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedDiffPath(f.path)
+                              if (!f.unstaged || !f.staged) setDiffStaged(f.staged)
                             }}
+                            className="min-w-0 flex-1 truncate text-left font-mono-code"
+                            style={{ color: 'var(--text-primary)' }}
                           >
-                            {f.untracked ? 'NEW' : f.code}
-                          </span>
-                        </button>
+                            {f.displayPath || f.path}
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {f.staged && (
+                              <span
+                                className="rounded px-1 text-[9.5px] font-semibold"
+                                style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+                              >
+                                S
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              disabled={gitWriteDisabled}
+                              onClick={() =>
+                                void handleStageToggle(
+                                  f.oldPath ? [f.path, f.oldPath] : [f.path],
+                                  !f.staged,
+                                )
+                              }
+                              title={f.staged ? t('取消暂存此文件', 'Unstage file') : t('暂存此文件', 'Stage file')}
+                              className="flex h-5 w-5 items-center justify-center rounded border transition hover:bg-[var(--bg-card)] disabled:opacity-40"
+                              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                            >
+                              {f.staged ? <Minus size={10.5} /> : <Plus size={10.5} />}
+                            </button>
+                            <span
+                              className="font-mono-code shrink-0 rounded px-1.5 py-0.2 text-[10px] font-semibold"
+                              style={{
+                                background: f.untracked ? 'var(--success-tint)' : f.code.includes('D') ? 'var(--danger-tint)' : 'var(--warning-tint)',
+                                color: f.untracked ? 'var(--success)' : f.code.includes('D') ? 'var(--danger)' : 'var(--warning)',
+                              }}
+                            >
+                              {f.untracked ? 'NEW' : f.code}
+                            </span>
+                          </div>
+                        </div>
                       )
                     })}
                   </div>
@@ -729,6 +878,22 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
                   </div>
                 </div>
               )}
+
+              <ProjectGitActionsFooter
+                hasChanges={gitStatus.changedFiles.length > 0}
+                disabled={gitWriteDisabled}
+                commitMessage={commitMessage}
+                prFormOpen={prFormOpen}
+                prTitle={prTitle}
+                prBody={prBody}
+                onChangeCommitMessage={setCommitMessage}
+                onCommit={handleCommit}
+                onPush={handlePush}
+                onTogglePrForm={() => setPrFormOpen((v) => !v)}
+                onChangePrTitle={setPrTitle}
+                onChangePrBody={setPrBody}
+                onSubmitPr={handleCreatePr}
+              />
             </>
           )}
         </div>

@@ -7,6 +7,7 @@ import {
   ArchiveRestore,
   BarChart3,
   Blocks,
+  BookOpen,
   Bug,
   CalendarClock,
   ChevronDown,
@@ -14,7 +15,9 @@ import {
   ChevronRight,
   ChevronUp,
   Clapperboard,
+  Columns2,
   CornerDownRight,
+  Download,
   ExternalLink,
   Film,
   FolderKanban,
@@ -52,8 +55,14 @@ import {
 } from 'lucide-react'
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ConfirmRequest } from './ConfirmModal'
-import { isMacDesktop } from '../lib/api'
+import { isMacDesktop, openExternalUrl } from '../lib/api'
+import {
+  HSOCIAL_GITHUB_REPO_URL,
+  shouldShowSidebarStarEntry,
+  useGitHubStarPromptPrefs,
+} from '../lib/github-star'
 import { useDesktopI18n } from '../lib/i18n'
+import { SidebarGitHubStarEntry } from './GitHubStarPrompts'
 import {
   filterEnabledSidebarWorkspaceApps,
   resolveWorkspaceAppSidebarMode,
@@ -173,6 +182,9 @@ interface SidebarProps {
   onOpenWorkspaceAppsMarketplace?: () => void
   starStatus?: StarPromptStatus | null
   onStarAction?: (action: 'open_star' | 'mark_starred' | 'dismiss') => void
+  onOpenImportSessions?: () => void
+  splitLayout?: 1 | 2 | 4
+  onToggleSplitMonitor?: () => void
 }
 
 function WorkspaceAppIcon({ name, size = 14, color }: { name?: string | null; size?: number; color?: string }) {
@@ -366,8 +378,23 @@ export const Sidebar = memo(function Sidebar({
   onOpenWorkspaceAppsMarketplace,
   starStatus = null,
   onStarAction,
+  onOpenImportSessions,
+  splitLayout = 1,
+  onToggleSplitMonitor,
 }: SidebarProps) {
   const { isEn, toggleLang, t } = useDesktopI18n()
+  const { prefs: starPrefs, markStarred: markLocalStarred, dismissSidebar: dismissLocalSidebarStar } =
+    useGitHubStarPromptPrefs()
+  const showSidebarStar = shouldShowSidebarStarEntry(starPrefs, starStatus?.state)
+  const handleSidebarStarOpen = () => {
+    markLocalStarred()
+    if (onStarAction) onStarAction('open_star')
+    else void openExternalUrl(starStatus?.repoUrl || HSOCIAL_GITHUB_REPO_URL)
+  }
+  const handleSidebarStarDismiss = () => {
+    dismissLocalSidebarStar()
+    onStarAction?.('dismiss')
+  }
   const [workspaceAppsExpanded, setWorkspaceAppsExpanded] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hsocial-sidebar-workspace-apps-folded') !== '1'
@@ -739,19 +766,48 @@ export const Sidebar = memo(function Sidebar({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            onNewAcpSession(contextHost)
-            autoHideIfOverlay()
-          }}
-          title={`${t('新建会话', 'New session')} (${formatShortcut('mod+n')})`}
-          className="flex h-7 items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition hover:bg-[var(--bg-hover)]"
-          style={{ color: 'var(--text-primary)' }}
-        >
-          <SquarePen size={14} style={{ color: 'var(--fox)' }} />
-          <span>{t('新建', 'New')}</span>
-        </button>
+        <div className="flex items-center gap-0.5">
+          {onToggleSplitMonitor && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleSplitMonitor()
+                autoHideIfOverlay()
+              }}
+              title={splitLayout > 1 ? t('返回单窗会话', 'Back to single session') : t('多会话并排监控 (2/4 宫格)', 'Multi-session split monitor (2/4 grid)')}
+              className="hs-icon-btn !h-7 !w-7"
+              style={splitLayout > 1 ? { background: 'var(--bg-selected)', color: 'var(--fox)' } : undefined}
+            >
+              <Columns2 size={14} />
+            </button>
+          )}
+          {onOpenImportSessions && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenImportSessions()
+                autoHideIfOverlay()
+              }}
+              title={t('一键导入 Claude Code / Codex / T3 Code 历史会话', 'Import Claude Code / Codex / T3 Code sessions')}
+              className="hs-icon-btn !h-7 !w-7"
+            >
+              <Download size={13.5} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onNewAcpSession(contextHost)
+              autoHideIfOverlay()
+            }}
+            title={`${t('新建会话', 'New session')} (${formatShortcut('mod+n')})`}
+            className="flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium transition hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <SquarePen size={14} style={{ color: 'var(--fox)' }} />
+            <span>{t('新建', 'New')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Optional compact Sessions / Devices pill switcher when user has paired devices or opens devices */}
@@ -784,6 +840,7 @@ export const Sidebar = memo(function Sidebar({
         {([
           { id: 'bots', label: t('助理', 'Assistant'), Icon: Sparkles, alertBadge: 0, countBadge: 0 },
           { id: 'schedules', label: t('定时', 'Schedules'), Icon: CalendarClock, alertBadge: scheduleAttentionCount, countBadge: scheduleActiveCount },
+          { id: 'wiki', label: t('知识库', 'Wiki'), Icon: BookOpen, alertBadge: 0, countBadge: 0 },
           { id: 'artifacts', label: 'Artifact', Icon: LayoutGrid, alertBadge: 0, countBadge: 0 },
           { id: 'mcp', label: 'MCP', Icon: PlugZap, alertBadge: 0, countBadge: 0 },
         ] as const).map(({ id, label, Icon, alertBadge, countBadge }) => (
@@ -2530,7 +2587,7 @@ export const Sidebar = memo(function Sidebar({
 
       {updateNotice}
 
-      {!updateNotice && starStatus?.eligible && onStarAction && (
+      {!updateNotice && starStatus?.eligible && onStarAction && showSidebarStar && (
         <div
           role="region"
           aria-label={t('支持开源项目', 'Support open source')}
@@ -2548,7 +2605,7 @@ export const Sidebar = memo(function Sidebar({
             </p>
             <button
               type="button"
-              onClick={() => onStarAction('dismiss')}
+              onClick={handleSidebarStarDismiss}
               title={t('不再提示', 'Dismiss permanently')}
               aria-label={t('不再提示', 'Dismiss permanently')}
               className="hs-icon-btn -mt-0.5 -mr-1 !h-5 !w-5 shrink-0"
@@ -2559,7 +2616,7 @@ export const Sidebar = memo(function Sidebar({
           <div className="mt-2 flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onStarAction('open_star')}
+              onClick={handleSidebarStarOpen}
               className="hs-btn-primary flex h-[25px] items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium"
             >
               <Star size={11} />
@@ -2572,7 +2629,10 @@ export const Sidebar = memo(function Sidebar({
             </button>
             <button
               type="button"
-              onClick={() => onStarAction('mark_starred')}
+              onClick={() => {
+                markLocalStarred()
+                onStarAction('mark_starred')
+              }}
               className="rounded-[6px] px-1.5 py-0.5 text-[11px] transition hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-tertiary)' }}
             >
@@ -2580,6 +2640,15 @@ export const Sidebar = memo(function Sidebar({
             </button>
           </div>
         </div>
+      )}
+
+      {showSidebarStar && !(!updateNotice && starStatus?.eligible && onStarAction) && (
+        <SidebarGitHubStarEntry
+          compact={collapsed}
+          starCount={starStatus?.starCount ?? null}
+          onOpenStar={handleSidebarStarOpen}
+          onDismiss={handleSidebarStarDismiss}
+        />
       )}
 
       {/* Single footer row: destinations + settings. Theme, language, guide and version live in

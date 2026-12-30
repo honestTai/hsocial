@@ -194,6 +194,7 @@ test('Only collaboration queries are advertised as read-only', () => {
   const { tools } = JSON.parse(result).result
   assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort(), [
     'get_session', 'list_agents', 'list_attachments', 'list_sessions', 'list_skills', 'list_targets', 'list_workspace', 'read_skill',
+    'wiki_list', 'wiki_read', 'wiki_read_raw', 'wiki_search',
   ])
 })
 

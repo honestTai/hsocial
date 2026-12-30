@@ -1046,6 +1046,29 @@ test('P0-05 / P1-10 / P1-11 / P2-06：Linux 守护进程真实业务 RPC、单�
   const created = await mesh.callPeer(hid, 'acp.createSession', { title: 'Initial Title', permissionMode: 'confirm_writes' })
   assert.equal(created.session.title, 'Initial Title')
 
+  // Real daemon dispatch and Noise frames, with project-wide sharing left off.
+  const deliveryRoot = join(peerHome, 'deliverables')
+  mkdirSync(join(deliveryRoot, 'exports'), { recursive: true })
+  writeFileSync(join(deliveryRoot, 'exports/result.html'), 'published')
+  writeFileSync(join(deliveryRoot, 'exports/other.html'), 'unshared')
+  const deliveryProject = await daemon1.handleControl('project-add', { path: deliveryRoot })
+  const deliveryScope = { expectedHostId: hid, sessionId: 'sess_delivery', projectId: deliveryProject.id }
+  store.upsertSession({ id: deliveryScope.sessionId, projectId: deliveryProject.id, projectPath: deliveryRoot, entries: [],
+    artifacts: [{ id: 'art_1234', relPath: 'exports/result.html', projectId: deliveryProject.id }] })
+  const deliveries = await mesh.callPeer(hid, 'mobile.files.list', deliveryScope)
+  const delivery = { ...deliveryScope, target: 'session-files/sess_delivery/exports/result.html' }
+  assert.deepEqual(deliveries.files.map(f => f.relPath), [delivery.target])
+  assert.equal((await mesh.callPeer(hid, 'mobile.files.read', delivery)).text, 'published')
+  await assert.rejects(mesh.callPeer(hid, 'files.readAgent', { ...deliveryScope, _grant: 'full',
+    target: `project-files/${deliveryProject.id}/exports/other.html` }))
+  const opened = await mesh.callPeer(hid, 'transfers.openExport', delivery)
+  const chunk = await mesh.callPeer(hid, 'transfers.read', { ...deliveryScope, id: opened.id, offset: 0 })
+  assert.equal(Buffer.from(chunk.data, 'base64').toString(), 'published')
+
+  writeFileSync(join(deliveryRoot, 'exports/result.html'), Buffer.alloc(8 * 1024 * 1024 + 1, 65))
+  await assert.rejects(mesh.callPeer(hid, 'mobile.files.read', delivery), err =>
+    err.code === 'too_large' && err.detail?.downloadTarget === delivery.target && err.detail.file.name === 'result.html')
+
   // acp.updateSession -> calls acpHost.updateSessionConfig
   const updated = await mesh.callPeer(hid, 'acp.updateSession', { sessionId: created.session.id, title: 'Updated Title' })
   assert.equal(updated.session.title, 'Updated Title')

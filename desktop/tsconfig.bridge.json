@@ -1,0 +1,19 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "rootDir": ".."
+  },
+  "include": [
+    "bridge/wiki-store.mjs", "bridge/rpc/wiki.mjs", "bridge/session-importer.mjs",
+    "bridge/rpc/session-import.mjs", "bridge/project-git.mjs", "bridge/safe-local.mjs",
+    "bridge/importers/**/*.mjs", "bridge/wiki/**/*.mjs", "bridge/secret-guard.mjs",
+    "bridge/rpc/project-git.mjs", "bridge/sessions/metadata.mjs", "bridge/sessions/worktrees.mjs",
+    "bridge/sync/**/*.mjs", "bridge/rpc/sync.mjs", "bridge/session-file-refs.mjs",
+    "bridge/project-files.mjs", "bridge/sessions/handoff.mjs", "bridge/sessions/wiki-references.mjs",
+    "bridge/agent-files.mjs", "bridge/file-transfers.mjs",
+    "bridge/wiki/search.mjs", "bridge/file-content-guard.mjs", "bridge/file-preview-error.mjs"
+  ]
+}

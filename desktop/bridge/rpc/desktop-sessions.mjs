@@ -35,7 +35,8 @@ export const desktopSessionsRpc = {
       const childMode =
         (modeRank[requestedMode] ?? 0) <= (modeRank[parentMode] ?? 0) ? requestedMode : parentMode
       const parentIsScheduled = isScheduledSessionMeta(parent)
-      const child = acpHost.createSession({
+      const child = await acpHost.createSession({
+        useWorktree: params.useWorktree === true, worktreeBranch: params.worktreeBranch,
         title: String(params.title || '').trim() || prompt.slice(0, 42),
         agentId: String(params.agentId || parent.agentId || 'codex'),
         modelId: params.modelId !== undefined ? String(params.modelId) : '',

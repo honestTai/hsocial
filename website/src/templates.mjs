@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.1-1';
+export const ASSET_VER = '0.8.1-2';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -60,6 +60,7 @@ export const SVG = {
   chrome: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.2M8.9 13.7L4.8 6.6M15.1 13.7L11 20.8"/></svg>',
   masks: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 5.5c0-.8.7-1.5 1.5-1.5h8c.8 0 1.5.7 1.5 1.5v5.2c0 3.2-2.5 5.8-5.5 5.8S3 13.9 3 10.7V5.5z"/><path d="M14 9h5.5c.8 0 1.5.7 1.5 1.5v4.2c0 2.9-2.2 5.3-5 5.3-1.4 0-2.6-.5-3.5-1.4"/></svg>',
   gh: '<svg width="21" height="21" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>',
+  star: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 15.09 8.76 22 9.77 17 14.64 18.18 21.52 12 18.27 5.82 21.52 7 14.64 2 9.77 8.91 8.76 12 2.5"/></svg>',
   shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2.5l7.5 3v6.2c0 4.6-3.2 8.7-7.5 9.8-4.3-1.1-7.5-5.2-7.5-9.8V5.5l7.5-3z"/><path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   link: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.4 4.5M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07l1.43-1.43" stroke-linecap="round"/></svg>',
   key: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-2 2l2 2m-4-1l2 2" stroke-linecap="round"/></svg>',
@@ -132,7 +133,7 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
       applicationCategory: 'DeveloperApplication',
       applicationSubCategory: 'AI Agent Workbench & Multi-Device Remote Workspace',
       operatingSystem: 'macOS 14+, Windows 10/11, Linux, iOS, Android',
-      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+      license: 'https://opensource.org/licenses/MIT',
       isAccessibleForFree: true,
       image: `${siteUrl}/media/og-cover.jpg`,
       screenshot: `${siteUrl}/media/desktop-session.webp`,
@@ -1238,6 +1239,10 @@ function renderDownloadMain(copy, locale = 'zh') {
             <div>
               <a class="btn btn-white-out" id="dl-win-exe" style="width:100%" href="/dl/win-x64?src=download">${SVG.dl} <span data-i18n="download.winBtn">${esc(d.winBtn)}</span></a>
               <div class="center mono" id="dl-win-meta" style="margin-top:8px;font-size:11.5px;color:var(--ink-3)"></div>
+              <div class="win-formats-strip">
+                <span class="win-formats-label" data-i18n="download.winFormatsLabel">${esc(d.winFormatsLabel)}</span>
+                <span class="win-formats-pills mono"><code>.exe</code><code>.msi</code><code>.msix</code></span>
+              </div>
               <div class="center" style="margin-top:8px;font-size:12px;color:var(--ink-3);line-height:1.5">
                 <span data-i18n="download.winSigningNote">${esc(d.winSigningNote)}</span> ·
                 <a id="dl-win-signing-policy" style="color:var(--ink-2);text-decoration:underline" href="${esc(signingHref)}" data-repo-path-zh="/blob/master/docs/zh-CN/code-signing-policy.md" data-repo-path-en="/blob/master/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener noreferrer"><span data-i18n="download.winSigningPolicy">${esc(d.winSigningPolicy)}</span> ↗</a>
@@ -1288,6 +1293,17 @@ function renderDownloadMain(copy, locale = 'zh') {
               )
               .join('')}
           </div>
+        </div>
+
+        <div class="dl-oss-bar" data-reveal>
+          <div class="dl-oss-left">
+            <span class="dl-oss-ic">${SVG.gh}</span>
+            <span class="dl-oss-text" data-i18n="download.ossLead">${esc(d.ossLead)}</span>
+          </div>
+          <a class="dl-oss-link" href="${esc(gh)}" data-github-link target="_blank" rel="noopener noreferrer">
+            <span data-i18n="download.ossCta">${esc(d.ossCta)}</span>
+            <span class="mono dl-oss-stars" data-gh-stars-pill hidden></span>
+          </a>
         </div>
       </div>
     </section>
@@ -1601,7 +1617,7 @@ export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = '
           <h4 data-i18n="footer.cols.dev">${esc(dict.footer.cols.dev)}</h4>
           <ul>
             <li><a href="${esc(gh)}" data-github-link target="_blank" rel="noopener noreferrer">GitHub ↗ <span class="mono" data-gh-stars style="font-size:11px;opacity:0.75"></span></a></li>
-            <li><a href="${esc(gh)}/blob/master/LICENSE" data-repo-path="/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">GNU AGPL-3.0</a></li>
+            <li><a href="${esc(gh)}/blob/master/LICENSE" data-repo-path="/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
             <li><a href="${esc(quickStartHref)}" data-repo-path-zh="/blob/master/docs/zh-CN/quick-start.md" data-repo-path-en="/blob/master/docs/en/quick-start.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.links.quickstart">${esc(dict.footer.links.quickstart)}</a></li>
             <li><a href="${esc(mcpHref)}" data-repo-path-zh="/blob/master/docs/zh-CN/mcp.md" data-repo-path-en="/blob/master/docs/en/mcp.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.links.mcp">${esc(dict.footer.links.mcp)}</a></li>
           </ul>
@@ -1674,6 +1690,25 @@ export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = '
   </div>`
       : ''
   }
+
+  <!-- Post-Download Lightweight GitHub Star Toast -->
+  <aside class="dl-star-toast" id="dl-star-toast" role="status" aria-live="polite" aria-labelledby="dl-star-toast-title" hidden>
+    <div class="dl-star-toast-head">
+      <div class="dl-star-toast-title-row">
+        <span class="dl-star-toast-dot" aria-hidden="true"></span>
+        <strong class="dl-star-toast-title" id="dl-star-toast-title" data-i18n="downloadToast.title">${esc(dict.downloadToast.title)}</strong>
+      </div>
+      <button type="button" class="dl-star-toast-close" id="dl-star-toast-close" aria-label="${esc(dict.downloadToast.closeAria)}" data-i18n-aria="downloadToast.closeAria">×</button>
+    </div>
+    <p class="dl-star-toast-body" data-i18n="downloadToast.body">${esc(dict.downloadToast.body)}</p>
+    <div class="dl-star-toast-foot">
+      <a class="dl-star-toast-cta" id="dl-star-toast-cta" href="${esc(gh)}" data-github-link target="_blank" rel="noopener noreferrer">
+        ${SVG.star}
+        <span data-i18n="downloadToast.cta">${esc(dict.downloadToast.cta)}</span>
+      </a>
+      <span class="dl-star-toast-count mono" id="dl-star-toast-count" hidden></span>
+    </div>
+  </aside>
 
   <script>window.__HSOCIAL_SITE__=${safeSiteDataJson};</script>
   <script defer src="/app.js?v=${ASSET_VER}"></script>

@@ -1,8 +1,10 @@
+import { defer, removeTemp } from './test-teardown.mjs'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { manageSpec } from '../bridge/remote-manage.mjs'
 import { MobileLink } from '../bridge/mobile-link.mjs'
 import { PROVIDER_METHODS } from '../bridge/provider-switch.mjs'
 import { WorkbenchManager } from '../bridge/workbench-manager.mjs'
@@ -23,7 +25,7 @@ function makeLink(t, grant, { role = 'mobile', dispatch, ...options } = {}) {
   }
   const peer = { role, grant, deviceId: 'phone', stage: 'open' }
   link.devices = [{ role, grant, deviceId: 'phone', name: 'iPhone' }]
-  t.after(() => link.dispose())
+  defer(t, () => link.dispose())
   return { link, peer, calls, call: (method, params = {}) => link.handleMethod(peer, method, { expectedHostId: hostId, ...params }) }
 }
 
@@ -77,8 +79,10 @@ test('Only named parameters reach this computer', async (t) => {
   await call('browser.captureOneClick', { platform: 'x', cdpUrl: 'http://127.0.0.1:1', profile: 'p', overwrite: true })
   assert.deepEqual(calls.at(-1).params, { platform: 'x', openLoginIfNeeded: false, accountMode: 'auto', confirm: true })
   await assert.rejects(call('browser.close', { sessionId: 'default' }), { code: 'restricted' })
-  await call('files.readAgent', { target: 'project-files/p/a', remote: false })
+  await call('files.readAgent', { target: 'project-files/p/a', projectId: 'p', remote: false, extra: true })
   assert.equal(calls.at(-1).params.remote, true)
+  assert.equal(calls.at(-1).params.projectId, 'p')
+  assert.ok(!('extra' in calls.at(-1).params))
   await assert.rejects(call('plugins.list', { expectedHostId: 'b'.repeat(26) }), { code: 'invalid_target' })
 })
 
@@ -176,12 +180,13 @@ test('Devices are told to re-read agents, without the job details', (t) => {
 
 test('The marketplace page can add a catalog server and a pasted configuration', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hsocial-manage-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  defer(t, () => removeTemp(dir))
   const manager = new WorkbenchManager({ homeDir: dir, skillRoots: [] })
+  defer(t, async () => {
+    try { await manager.saveChain } finally { await manager.dispose() }
+  })
   assert.equal((await manager.addMcpServer({ catalogId: 'io.github.modelcontextprotocol/memory' })).name, 'Memory Graph')
   assert.equal((await manager.addMcpServer({ rawInput: 'npx -y demo-mcp', name: 'demo' })).command.includes('npx'), true)
-  await manager.saveChain
-  manager.dispose()
 })
 
 test('MCP v2 preserves scope, host and revision while filtering private fields on every hop', async t => {
@@ -243,4 +248,61 @@ test('a second hop filters MCP arguments, snapshots and events even from an olde
   link.forwardEvent({ channel: 'peer:event', hostId: target, event: { channel: 'mcp:changed', revision: 6, command: 'private' } })
   assert.deepEqual(sent, [{ channel: 'peer:event', hostId: target, event: { channel: 'mcp:changed', hostId: target, revision: 6 } }])
   link.peers.clear()
+})
+
+test('paired Wiki strips local paths and Git isolation requires full access, including first prompts', async t => {
+  const vaults = [{ id: 'global', path: '/local/wiki', kind: 'global', exists: true }]
+  const reader = makeLink(t, 'readonly', { dispatch: () => ({ vaults }) })
+  assert.deepEqual((await reader.call('wiki.listVaults')).vaults, [{ id: 'global', kind: 'global', exists: true }])
+  await assert.rejects(reader.call('wiki.savePage', { body: 'text' }), { code: 'grant_required' })
+  const writer = makeLink(t, 'confirm_writes')
+  await writer.call('wiki.ingestRaw', { name: 'ok', content: 'text', sourcePath: '/private' })
+  assert.deepEqual(writer.calls[0].params, { name: 'ok', content: 'text' })
+  for (const method of ['acp.prompt', 'acp.createSession']) {
+    await assert.rejects(writer.call(method, { useWorktree: true, projectId: 'x' }), { code: 'restricted' })
+  }
+  await assert.rejects(writer.call('projects.createWorktree', { projectId: 'x' }), { code: 'grant_required' })
+  const full = makeLink(t, 'full')
+  await full.call('projects.gitCommit', { projectId: 'x', message: 'ok', confirm: true })
+  assert.deepEqual(full.calls[0].params, { projectId: 'x', message: 'ok' })
+  for (const method of ['projects.gitCommit', 'projects.gitPush', 'projects.gitCreatePr']) {
+    const approved = { projectId: 'x', worktreePath: '/tree', confirmed: true, expectedBranch: 'topic', expectedHead: 'head' }
+    await full.call(method, { ...approved, force: true, env: {} })
+    assert.deepEqual(full.calls.at(-1).params, approved)
+    if (method !== 'projects.gitCommit') assert.equal(manageSpec(method).timeoutMs, 180_000)
+  }
+  await reader.call('wiki.readRaw', { name: 'note.md', sourcePath: '/private' })
+  assert.deepEqual(reader.calls.at(-1).params, { name: 'note.md' })
+  await assert.rejects(full.call('wiki.mountVault', { path: '/private' }), { code: 'restricted' })
+  await assert.rejects(full.call('sessions.scanExternal'), { code: 'restricted' })
+})
+
+test('Git push and PR keep their full time budget through a paired hub', async t => {
+  const target = 'b'.repeat(26)
+  const deadlines = []
+  const hub = makeLink(t, 'full', {
+    callMeshPeer(id, method, params, timeout) {
+      assert.equal(id, target)
+      assert.equal(params.confirmed, true)
+      deadlines.push(timeout)
+      return {}
+    },
+  })
+  for (const method of ['projects.gitPush', 'projects.gitCreatePr']) {
+    await hub.call('mobile.peers.call', { hostId: target, method, params: { projectId: 'x', confirmed: true } })
+  }
+  assert.deepEqual(deadlines, [180_000, 180_000])
+})
+
+test('transfers.openExport allows project scope while preserving authenticated transfer routing', async t => {
+  const { link, call, calls } = makeLink(t, 'readonly')
+  link.transfers = { dispatch: (method, params) => ({ method, params }), dispose() {} }
+  const scope = { projectId: 'prj_demo', sessionId: 'acp_demo', worktreePath: '/tree', target: 'project-exports/prj_demo/a.html' }
+  const { method, params } = await call('transfers.openExport', { ...scope, remote: false, sourceDeviceId: 'fake', extra: 'drop' })
+  assert.equal(method, 'transfers.openExport')
+  assert.equal(calls.length, 0)
+  assert.equal(params.sourceDeviceId, 'phone')
+  assert.equal(params.permissionCeiling, 'readonly')
+  for (const [key, value] of Object.entries(scope)) assert.equal(params[key], value)
+  assert.ok(!('extra' in params) && !('remote' in params))
 })

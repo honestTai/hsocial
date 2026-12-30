@@ -1,3 +1,4 @@
+import { inspectPermissionDetails } from '../lib/approval-guard'
 import { uploadFile, useTransfers } from '../lib/transfers'
 import {
   AlertTriangle,
@@ -796,19 +797,36 @@ export function BotsView({
                 </div>
                 {entry.status === 'pending' && entry.localOnly ? (
                   <div className="mt-1.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>{t('只能在那台设备上确认', 'Can only be approved on that device')}</div>
-                ) : entry.status === 'pending' ? (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void handleRespondPermission(entry.id, 'allow_once')} className="hs-btn-primary h-7 px-3 text-[11.5px]">
-                      {t('允许一次', 'Allow Once')}
-                    </button>
-                    {!entry.localOnly && !entry.onceOnly && <button type="button" onClick={() => void handleRespondPermission(entry.id, 'allow_always')} className="hs-btn-surface h-7 px-3 text-[11.5px]">
-                      {t('始终允许', 'Always Allow')}
-                    </button>}
-                    <button type="button" onClick={() => void handleRespondPermission(entry.id, 'reject')} className="hs-btn-danger h-7 px-3 text-[11.5px]">
-                      {t('拒绝', 'Reject')}
-                    </button>
-                  </div>
-                ) : (
+                ) : entry.status === 'pending' ? (() => {
+                  const check = inspectPermissionDetails(entry)
+                  return (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={!check.verifiable}
+                        title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                        onClick={() => check.verifiable && void handleRespondPermission(entry.id, 'allow_once')}
+                        className="hs-btn-primary h-7 px-3 text-[11.5px] disabled:opacity-40"
+                      >
+                        {t('允许一次', 'Allow Once')}
+                      </button>
+                      {!entry.localOnly && !entry.onceOnly && (
+                        <button
+                          type="button"
+                          disabled={!check.verifiable}
+                          title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                          onClick={() => check.verifiable && void handleRespondPermission(entry.id, 'allow_always')}
+                          className="hs-btn-surface h-7 px-3 text-[11.5px] disabled:opacity-40"
+                        >
+                          {t('始终允许', 'Always Allow')}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => void handleRespondPermission(entry.id, 'reject')} className="hs-btn-danger h-7 px-3 text-[11.5px]">
+                        {t('拒绝', 'Reject')}
+                      </button>
+                    </div>
+                  )
+                })() : (
                   <div className="mt-1.5 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
                     {entry.status === 'approved' ? t('已允许', 'Approved') : t('已拒绝', 'Rejected')}
                   </div>

@@ -2,7 +2,7 @@ import { Check, Copy, CornerDownRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDesktopI18n } from '../lib/i18n'
-import { pushSelectionQuote, type QuoteSourceKind } from '../lib/selection-quote'
+import { pushSelectionQuote, type QuoteDeliveryStatus, type QuoteSourceKind } from '../lib/selection-quote'
 
 interface FloatingSelectionState {
   text: string
@@ -15,7 +15,7 @@ interface FloatingSelectionState {
 }
 
 interface SelectionQuotePopoverProps {
-  onQuoteAdded?: (sourceLabel: string) => void
+  onQuoteAdded?: (sourceLabel: string, deliveryStatus?: QuoteDeliveryStatus) => void
 }
 
 function isEditableElement(node: Node | null): boolean {
@@ -243,13 +243,13 @@ export function SelectionQuotePopover({ onQuoteAdded }: SelectionQuotePopoverPro
   if (!floating) return null
 
   const handleAddQuote = () => {
-    pushSelectionQuote({
+    const quote = pushSelectionQuote({
       text: floating.text,
       sourceLabel: floating.sourceLabel,
       sourceKind: floating.sourceKind,
       sourcePath: floating.sourcePath,
     })
-    onQuoteAdded?.(floating.sourceLabel)
+    onQuoteAdded?.(floating.sourceLabel, quote.deliveryStatus)
     try {
       lastSelectionRef.current?.removeAllRanges()
       window.getSelection()?.removeAllRanges()

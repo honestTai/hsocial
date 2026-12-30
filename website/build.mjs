@@ -194,7 +194,7 @@ ${sitemapEntries}
 
 const llmsTxt = `# hsocial
 
-> Open-source (GNU AGPL-3.0) local-first multi-device AI Agent workbench by honestTai-studio — where your agents and devices socialize. Orchestrate 29 ACP engines (Claude Code, Codex, Antigravity, Gemini, Kimi Code, Qwen Code, OpenCode, Cursor, Copilot CLI) across macOS, Windows, 24/7 headless Linux servers, iOS, and Android with live split multi-device DAG topology, standalone MCP Control Center v2, sandboxed Workspace-App plugins, 4K/60fps hardware Remote Desktop, local privacy-first Voice Input, silent macOS background Computer Control, 26-tool stdio MCP, and Noise IK end-to-end encryption — zero cloud accounts, zero license keys.
+> Open-source (MIT) local-first multi-device AI Agent workbench by honestTai-studio — where your agents and devices socialize. Orchestrate 29 ACP engines (Claude Code, Codex, Antigravity, Gemini, Kimi Code, Qwen Code, OpenCode, Cursor, Copilot CLI) across macOS, Windows, 24/7 headless Linux servers, iOS, and Android with live split multi-device DAG topology, standalone MCP Control Center v2, sandboxed Workspace-App plugins, 4K/60fps hardware Remote Desktop, local privacy-first Voice Input, silent macOS background Computer Control, 26-tool stdio MCP, and Noise IK end-to-end encryption — zero cloud accounts, zero license keys.
 
 ## Site Map (English SSR · Chinese at root \`/\`)
 - Overview & Live Multi-Device Topology: ${SITE_URL}/en (ZH: ${SITE_URL}/)
@@ -233,7 +233,7 @@ const llmsFullTxt = `# hsocial — Complete Product & Technical Reference (v${co
 
 Canonical URL: ${SITE_URL}/en (Chinese: ${SITE_URL}/)
 Repository: ${GH}
-License: GNU AGPL-3.0
+License: MIT
 Latest Version: v${copy.version}
 ${sponsorsEnabled ? `Contact & Sponsorship: ${copy.sponsorEmail}` : `Contact: ${copy.sponsorEmail}`}
 

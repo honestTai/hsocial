@@ -20,7 +20,7 @@ approve writes from your phone, or take over your desktop in **4K / 60fps** when
   <a href="https://testflight.apple.com/join/FnP6fz5z"><img src="https://img.shields.io/badge/iOS-TestFlight%20Beta-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="iOS TestFlight" /></a>
   <a href="https://github.com/honestTai/hsocial-mobile"><img src="https://img.shields.io/badge/iOS%20Repo-hsocial--mobile-0A84FF?style=for-the-badge&logo=github&logoColor=white" alt="iOS Open-Source Repo" /></a>
   <a href="https://github.com/honestTai/hsocial-android"><img src="https://img.shields.io/badge/Android%20Repo-hsocial--android-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Android Open-Source Repo" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-2563EB?style=for-the-badge" alt="AGPL-3.0 License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=for-the-badge" alt="MIT License" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Crypto-Noise%20IK%20E2EE-7C3AED?style=for-the-badge" alt="Noise E2EE" /></a>
 </p>
 
@@ -281,6 +281,6 @@ Contributions of all kinds — bug reports, desktop features, docs improvements,
 
 Copyright © 2026 **honestTai-studio**.
 
-Licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)**. Commercial use is permitted under AGPL-3.0 terms: if you distribute modified versions or offer a modified version over a network, you must provide the complete corresponding source code under the same license.
+Licensed under the **[MIT License](LICENSE)**. Commercial use, modification, and distribution are permitted under the terms of the MIT License.
 
 Third-party attributions (including model provider presets and card design inspired by [CC Switch](https://github.com/farion1231/cc-switch) under MIT) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See [Code signing policy](CODE_SIGNING_POLICY.md) for release signing & verification details.

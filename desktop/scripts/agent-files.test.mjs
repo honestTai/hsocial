@@ -25,7 +25,7 @@ async function setup(t) {
   })
   await manager.init()
   const project = await manager.addProject({ path: join(root, 'proj') })
-  const session = { entries: [] }
+  const session = { id: 'sess_1', entries: [] }
   const context = { manager, store: { getSession: (id) => (id === 'sess_1' ? session : null) } }
   const say = (text) => session.entries.push({ kind: 'assistant', text })
   return { root, project, session, context, say, read: (target, extra) => readAgentFile({ target, ...extra }, context) }
@@ -74,7 +74,7 @@ test('Files outside the project need a reference from the same session', async (
   await assert.rejects(read(`session-files/sess_1/${file}`), /只能预览/)
   session.entries.push({ kind: 'user', text: file }, { kind: 'tool', category: 'shell', command: `cat ${file}` })
   await assert.rejects(read(`session-files/sess_1/${file}`), /只能预览/)
-  session.entries.push({ kind: 'tool', category: 'write', command: `Write ${file}` })
+  session.entries.push({ kind: 'tool', category: 'write', status: 'done', command: `Write ${file}` })
   assert.equal((await read(`session-files/sess_1/${file}`)).file.kind, 'image')
   await assert.rejects(read(`session-files/sess_2/${file}`), /只能预览/)
   await assert.rejects(read(`session-files/sess_1/${join(root, 'out', 'secret.txt')}`), /只能预览/)
@@ -88,6 +88,8 @@ test('Files outside the project need a reference from the same session', async (
   assert.equal((await read(`session-files/sess_1/${hidden}`)).text, 'text')
   const remote = (target) => readAgentFile({ target }, { ...context, remote: true })
   await assert.rejects(remote(`session-files/sess_1/${hidden}`), /隐藏目录/)
+  await assert.rejects(remote('session-files/sess_1/workspace/tool.py'), /只能预览/)
+  say('`tool.py`')
   assert.equal((await remote('session-files/sess_1/workspace/tool.py')).text, 'text')
   await assert.rejects(read('session-files/sess_1/../auth/account.json'))
 })
@@ -105,18 +107,21 @@ test('A mention must be the whole path', () => {
   for (const text of ['/x/a/b 1.png', '/a/b 1.png.key', '/a/b 1.pngx', '~/a/b 1.png']) assert.equal(says(text), false, text)
 })
 
-test('Only a fully authorized device can read agent files remotely', async (t) => {
+test('Agent file reads pass the verified grant and force remote checks', async (t) => {
   const calls = []
   const link = new MobileLink({ dispatch: async (...args) => { calls.push(args); return { file: { size: 1 } } }, subscribeEvents: () => () => {} })
   t.after(() => link.dispose())
   const call = (role, grant) => {
     link.devices = [{ deviceId: 'd', role, grant }]
-    return link.handleMethod({ role, grant, deviceId: 'd' }, 'files.readAgent', { target: 't', remote: false })
+    return link.handleMethod({ role, grant, deviceId: 'd' }, 'files.readAgent', { target: 'session-files/sess_1/doc.pdf', remote: false, _grant: 'full' })
   }
   for (const role of ['mobile', 'peer']) {
-    await assert.rejects(call(role, 'confirm_writes'), { code: 'grant_required' })
-    await call(role, 'full')
-    assert.equal(calls.pop()[1].remote, true)
+    for (const grant of ['readonly', 'confirm_writes', 'full']) {
+      await call(role, grant)
+      const [, params] = calls.pop()
+      assert.equal(params.remote, true)
+      assert.equal(params._grant, grant)
+    }
   }
   assert.equal(calls.length, 0)
 })

@@ -160,6 +160,10 @@ export function sessionSummariesEqual(a: AcpSessionSummary, b: AcpSessionSummary
     a.permissionMode === b.permissionMode &&
     (a.projectId ?? null) === (b.projectId ?? null) &&
     (a.projectName ?? null) === (b.projectName ?? null) &&
+    (a.worktreePath ?? null) === (b.worktreePath ?? null) &&
+    (a.worktreeBranch ?? null) === (b.worktreeBranch ?? null) &&
+    Boolean(a.worktreeRemoved) === Boolean(b.worktreeRemoved) &&
+    (a.importedExternalId ?? null) === (b.importedExternalId ?? null) &&
     (a.parentSessionId ?? null) === (b.parentSessionId ?? null) &&
     (a.delegateRole ?? null) === (b.delegateRole ?? null) &&
     Boolean(a.pinned) === Boolean(b.pinned) &&

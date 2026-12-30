@@ -24,9 +24,10 @@ export const sessionsRpc = {
         ...(target === 'desktop' && { latestEventSeq: acpHost.getSessionLatestEventSeq(sid) }),
       }
     }),
-    'acp.createSession': paired('write', (params, { acpHost }, target) => {
+    'acp.createSession': paired('write', async (params, { acpHost }, target) => {
       const daemon = target === 'daemon'
-      const session = acpHost.createSession(daemon ? {
+      const session = await acpHost.createSession(daemon ? {
+        useWorktree: params.useWorktree, worktreeBranch: params.worktreeBranch,
         title: params.title, projectId: params.projectId, mcpServerIds: params.mcpServerIds,
         agentId: params.agentId, modelId: params.modelId, effort: params.effort,
         fastMode: typeof params.fastMode === 'boolean' ? params.fastMode : undefined,

@@ -36,8 +36,11 @@ export const ReplyFiles = memo(function ReplyFiles({
 }) {
   const { t } = useDesktopI18n()
   const project = useMemo(
-    () => (session.projectId ? { id: session.projectId, path: session.projectPath } : null),
-    [session.projectId, session.projectPath],
+    () =>
+      session.projectId
+        ? { id: session.projectId, path: session.projectPath, worktreePath: session.worktreePath ?? null }
+        : null,
+    [session.projectId, session.projectPath, session.worktreePath],
   )
   const unique = useMemo(
     () => uniqueFileTargets(files, project, session.id, listed),
@@ -49,7 +52,13 @@ export const ReplyFiles = memo(function ReplyFiles({
   useEffect(() => {
     if (hostId !== 'local' || !settled || !key) return
     let live = true
-    void probeReplyFilesBatched(key.split('\n'))
+    void probeReplyFilesBatched(key.split('\n'), {
+      hostId,
+      sessionId: session.id,
+      worktreePath: session.worktreePath ?? null,
+      projectId: session.projectId ?? null,
+      revision: session.updatedAt,
+    })
       .then((res) => {
         if (live) setMissing(res)
       })
@@ -57,7 +66,7 @@ export const ReplyFiles = memo(function ReplyFiles({
     return () => {
       live = false
     }
-  }, [key, hostId, settled])
+  }, [key, hostId, settled, session.id, session.worktreePath, session.projectId, session.updatedAt])
 
   const shown = useMemo(
     () => (missing.length === 0 ? unique : unique.filter((f) => !missing.includes(f.target))),
@@ -69,14 +78,29 @@ export const ReplyFiles = memo(function ReplyFiles({
       {shown.map(({ ref, target }) => {
         const name = target.split('/').pop() || target
         if (isImageFile(name)) {
-          return <ChatImage key={target} name={name} target={target} hostId={hostId} onOpen={() => onOpen(ref)} />
+          return (
+            <ChatImage
+              key={target}
+              name={name}
+              target={target}
+              hostId={hostId}
+              sessionId={session.id}
+              worktreePath={session.worktreePath ?? null}
+              projectId={session.projectId ?? null}
+              onOpen={() => onOpen(ref)}
+            />
+          )
         }
         return (
           <button
             key={target}
             type="button"
             onClick={() => onOpen(ref)}
-            title={t('全屏预览', 'Preview full screen')}
+            data-quotable-file={target}
+            data-quotable-label={name}
+            data-quotable-kind="file"
+            data-quotable-open-target={target}
+            title={t('点击在右侧预览，右键可引用到回复', 'Preview in right pane, right-click to quote')}
             className="flex max-w-full cursor-pointer items-center gap-2 rounded-[10px] border px-3 py-1.5 text-left text-[12px] transition hover:bg-[var(--bg-hover)]"
             style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
           >

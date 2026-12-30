@@ -1,39 +1,52 @@
+/** @import { Download, Inbox, Relay, Source, TransferFile, TransferOptions, TransferRequest } from './file-types.mjs' */
+/** @import { FileItem, MediaUrl } from './file-preview.mjs' */
+/** @import { Stats } from 'node:fs' */
+/** @import { FileHandle } from 'node:fs/promises' */
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, lstatSync, readdirSync, realpathSync, unlinkSync } from 'node:fs'
 import { link, open, realpath, unlink } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { ensureSecureDir, readPrivateText, writeJsonAtomic } from './dashboard-store.mjs'
-import { toItem } from './agent-files.mjs'
-import { openFileInOs, readItemPayload, resolvePreviewTarget } from './file-preview.mjs'
+import { ensureSecureDir, readPrivateText, writeJsonAtomic } from './sessions/file-store.mjs'
+import { contentGuard } from './file-content-guard.mjs'
+import { sessionExportTarget, toItem } from './agent-files.mjs'
+import { openFileInOs, readItemPayload, REMOTE_PREVIEW_MAX, resolvePreviewTarget } from './file-preview.mjs'
 
 export const TRANSFER_WRITES = ['transfers.begin', 'transfers.write', 'transfers.finish', 'transfers.cancel', 'transfers.remove']
 export const TRANSFER_METHODS = [...TRANSFER_WRITES, 'transfers.list', 'transfers.read', 'transfers.preview', 'transfers.openExport']
 const CHUNK = 64 * 1024
 const MAX = 64 * 1024 * 1024
 export const TRANSFER_PROTOCOL = { version: 1, chunkBytes: CHUNK, maxBytes: MAX, hash: 'sha256' }
-const REMOTE_PREVIEW_MAX = 8 * 1024 * 1024 // Same frame budget as other cross-device previews.
 const TTL = 30 * 60_000
 const FILE_ID = /^ft_[a-f0-9-]{36}$/
 const noFollow = constants.O_NOFOLLOW || 0
 // Match `fs/promises.realpath` (uv_fs_realpath / GetFinalPathNameByHandleW) so
 // Windows 8.3 short paths (e.g. RUNNER~1) canonicalize identically in init() and checkedFile().
 const realpathNativeSync = realpathSync.native ?? realpathSync
+/** @param {string} message */
 const fault = (message) => Object.assign(new Error(message), { code: 'TRANSFER' })
 const unavailable = () => fault('文件不存在、已变化或当前设备无权访问')
+/** @param {unknown} value */
 const safeName = (value) => String(value || '').normalize('NFC')
   .replace(/[\x00-\x1f\x7f/\\:*?"<>|\u202a-\u202e\u2066-\u2069]/g, '_').trim().slice(0, 120).replace(/^\.+|[. ]+$/g, '') || 'file'
+/** @param {unknown} value */
 const safeMime = (value) => typeof value === 'string' && /^[\w.+-]{1,40}\/[\w.+-]{1,80}$/.test(value) ? value : 'application/octet-stream'
+/** @param {unknown} value */
 const validPurpose = (value) => value === 'inbox' || value === 'attachment'
+/** @param {TransferFile} file */
 const publicFile = ({ id, name, mime, size, sha256, createdAt, sender, purpose }) => ({
   id, name, mime, size, sha256, createdAt, sender, purpose: purpose === 'attachment' ? 'attachment' : 'inbox',
 })
+/** @param {Source} source */
 const ownerOf = ({ sourceDeviceId, viaDeviceId }) => sourceDeviceId ? `${sourceDeviceId}${viaDeviceId ? `:${viaDeviceId}` : ''}` : 'local'
+/** @param {Inbox} f */
 const dataName = (f) => {
   const ext = extname(f.name).match(/^\.[a-zA-Z0-9]{1,12}$/)?.[0] || '.bin'
   return f.id + (/^\.(part|json)$/i.test(ext) ? '.data' : '') + ext
 }
+/** @param {Stats} s */
 const stamp = (s) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`
 
+/** @template T @param {string} path @param {number} flags @param {(handle:FileHandle, stat:Stats)=>T|Promise<T>} work */
 async function checkedFile(path, flags, work) {
   const handle = await open(path, flags | noFollow)
   try {
@@ -42,13 +55,17 @@ async function checkedFile(path, flags, work) {
     return await work(handle, stat)
   } finally { await handle.close() }
 }
-async function digest(handle, stat) {
+/** @param {FileHandle} handle @param {Stats} stat @param {string|false} [remoteName] */
+async function digest(handle, stat, remoteName) {
+  const scan = remoteName ? contentGuard(remoteName) : null
   const hash = createHash('sha256')
   const buf = Buffer.alloc(CHUNK)
   for (let offset = 0; offset < stat.size;) {
     const { bytesRead } = await handle.read(buf, 0, Math.min(buf.length, stat.size - offset), offset)
     if (!bytesRead) throw unavailable()
-    hash.update(buf.subarray(0, bytesRead))
+    const part = buf.subarray(0, bytesRead)
+    hash.update(part)
+    scan?.(part, offset + bytesRead === stat.size)
     offset += bytesRead
   }
   if (stamp(await handle.stat()) !== stamp(stat)) throw unavailable()
@@ -58,31 +75,42 @@ async function digest(handle, stat) {
 // One private spool per execution host. Serializing spool mutations also makes a
 // lost acknowledgement safe to retry. Other session/network RPCs stay independent.
 /** Preview target of a file the user attached: `attachment/<transfer id>`. */
+/** @param {unknown} target */
 export const attachmentTargetId = (target) => /^attachment\/(ft_[a-f0-9-]{36})$/.exec(String(target || ''))?.[1] || null
 
 export class FileTransfers {
-  constructor(dir, { validate, projects, recipients, onChange } = {}) {
+  /** @param {string} dir @param {TransferOptions} [options] */
+  constructor(dir, { validate, projects, scopedProjects, sessionExport, isSessionAttachment, recipients, onChange } = {}) {
     this.dir = dir
     this.validate = validate
     this.projects = projects
+    this.scopedProjects = scopedProjects
+    this.sessionExport = sessionExport
+    this.isSessionAttachment = isSessionAttachment
     this.recipients = recipients
     this.onChange = onChange
+    this.root = ''
+    /** @type {MediaUrl|undefined} */
+    this.mediaUrl = undefined
+    /** @type {Map<string,Inbox>} */
     this.files = new Map()
+    /** @type {Map<string,Download>} */
     this.exports = new Map()
     this.tail = Promise.resolve()
   }
 
+  /** @template T @param {()=>T|Promise<T>} operation */
   run(operation) {
     const result = this.tail.then(async () => {
       try {
         this.init()
         return await operation()
       } catch (err) {
-        if (err.code === 'TRANSFER') throw err
+        if (err instanceof Error && 'code' in err && err.code === 'TRANSFER') throw err
         throw fault('文件不可用，请刷新列表或检查设备存储空间')
       }
     })
-    this.tail = result.catch(() => {})
+    this.tail = result.then(() => {}, () => {})
     return result
   }
 
@@ -131,11 +159,14 @@ export class FileTransfers {
   }
   dispose() { this.disposed = true; clearInterval(this.cleanup); this.exports.clear() }
 
+  /** @param {Inbox} f */
   path(f) { return join(this.root, f.complete ? dataName(f) : `${f.id}.part`) }
+  /** @param {Inbox} f */
   manifest(f) { return join(this.root, `${f.id}.json`) }
+  /** @param {Inbox} f */
   drop(f) {
     for (const path of [this.path(f), this.manifest(f)]) {
-      try { unlinkSync(path) } catch (err) { if (err.code !== 'ENOENT') throw err }
+      try { unlinkSync(path) } catch (err) { if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err }
     }
     this.files.delete(f.id)
   }
@@ -144,6 +175,7 @@ export class FileTransfers {
     for (const f of this.files.values()) if (!f.complete && f.touched < expired) this.drop(f)
     for (const [id, f] of this.exports) if (f.touched < expired) this.exports.delete(id)
   }
+  /** @param {Source} p */
   check(p, write = false) {
     if (!p.sourceDeviceId) return
     const grant = this.validate?.(p.sourceDeviceId)
@@ -151,7 +183,20 @@ export class FileTransfers {
       throw fault('设备权限已变化，请重新连接')
     }
   }
+  /** @param {Inbox} f @param {string} owner */
   visible(f, owner) { return owner === 'local' || owner === f.owner || owner === f.recipient }
+  // Only non-owners without direct recipient access depend on a posted attachment.
+  // The lookup may itself await cold session storage. Recheck the live record last.
+  /** @param {Inbox} file @param {Source} source */
+  async #requireSessionAttachment(file, source) {
+    if (file.purpose !== 'attachment') throw unavailable()
+    let posted
+    try { posted = await this.isSessionAttachment?.(file.id, source.sessionId) }
+    catch { throw unavailable() }
+    if (posted !== true || this.files.get(file.id) !== file || !file.complete || file.purpose !== 'attachment') throw unavailable()
+  }
+
+  /** @param {Source} source */
   summary(source) {
     return this.run(() => {
       this.check(source)
@@ -163,21 +208,24 @@ export class FileTransfers {
         total++
         if (f.owner === owner) continue
         incoming++
-        if (!latest || f.createdAt > latest.createdAt) latest = f
+        if (!latest || (f.createdAt ?? '') > (latest.createdAt ?? '')) latest = f
       }
       return { total, incoming, latestId: latest?.id ?? null, latestCreatedAt: latest?.createdAt ?? null }
     })
   }
+  /** @param {Inbox} f @param {boolean} added */
   changed(f, added) {
     // A failed notification must never turn a committed transfer into a retry.
     try { this.onChange?.({ added, recipient: f.recipient, incoming: f.owner !== 'local' && f.purpose !== 'attachment' }) } catch {}
   }
 
+  /** @param {Inbox} f */
   #markChatAttachment(f) {
     writeJsonAtomic(this.manifest(f), { ...f, purpose: 'attachment' })
     f.purpose = 'attachment'
   }
 
+  /** @param {Set<string>} referencedIds */
   reconcileReferencedAttachments(referencedIds) {
     return this.run(() => {
       // A history scan can repair many manifests. Refresh each recipient just once.
@@ -193,6 +241,7 @@ export class FileTransfers {
     })
   }
 
+  /** @param {{referencedAttachmentIds:(ids:Set<string>)=>Promise<Set<string>>}} store @param {{workLedger?:{targetHostId?:string,attachmentIds?:string[]}[]}[]} [bots] */
   async reconcileHistory(store, bots = []) {
     // Snapshot legacy IDs, then leave the transfer queue free while reading history.
     const candidates = await this.run(() => new Set([...this.files.values()]
@@ -208,6 +257,7 @@ export class FileTransfers {
     if (!this.disposed && referencedIds.size) await this.reconcileReferencedAttachments(referencedIds)
   }
   // Agent inputs are resolved afresh on dequeue. A client path is never accepted.
+  /** @param {string[]} ids @param {Source} source @param {{preview?:boolean,markChatAttachment?:boolean}} [options] */
   attachments(ids, source, options = {}) {
     return this.run(async () => {
       this.check(source)
@@ -216,7 +266,12 @@ export class FileTransfers {
       const files = []
       for (const id of ids) {
         const f = this.files.get(id)
-        if (!f?.complete || !this.visible(f, owner)) throw unavailable()
+        if (!f?.complete) throw unavailable()
+        if (!this.visible(f, owner)) {
+          if (!options.preview) throw unavailable()
+          await this.#requireSessionAttachment(f, source)
+        }
+        if (options.preview && source.sourceDeviceId && f.size > REMOTE_PREVIEW_MAX) throw fault('文件超过跨设备预览上限 8 MB，请保存到本机查看')
         const path = this.path(f)
         await checkedFile(path, constants.O_RDONLY, async (handle, stat) => {
           if (stat.size !== f.size || await digest(handle, stat) !== f.sha256) throw unavailable()
@@ -236,29 +291,37 @@ export class FileTransfers {
     })
   }
 
+  /** @param {string} id @param {Source} source */
   async previewItem(id, source) {
-    const [file] = await this.attachments([id], source)
+    const [file] = await this.attachments([id], source, { preview: true })
     const item = await toItem({ id: `attachment/${id}`, relPath: file.name, realPath: file.path, stat: lstatSync(file.path) })
-    return { ...item, name: file.name }
+    return { ...item, name: file.name, sha256: file.sha256 }
   }
   // Parsing stays outside the queue so a large document never holds up a transfer.
+  /** @param {TransferRequest} p */
   async preview(p) {
-    const item = await this.previewItem(p.id, p)
-    if (p.sourceDeviceId && item.size > REMOTE_PREVIEW_MAX) throw fault('文件超过跨设备预览上限 8 MB，请保存到本机查看')
+    if (!p.id) throw unavailable()
+    const id = p.id
+    const item = await this.previewItem(id, p)
     const localStream = p.stream === true && !p.sourceDeviceId
     const payload = await readItemPayload(item, [], {
-      stream: localStream,
+      stream: localStream, remote: Boolean(p.sourceDeviceId), expectedHash: p.sourceDeviceId ? item.sha256 : undefined,
       mediaUrl: localStream ? this.mediaUrl : undefined,
     })
+    const live = this.files.get(id)
+    if (!live?.complete || live.sha256 !== item.sha256) throw unavailable()
+    if (!this.visible(live, ownerOf(p))) await this.#requireSessionAttachment(live, p)
     this.check(p)
     return payload
   }
+  /** @param {string} id @param {boolean} reveal */
   async openInOs(id, reveal) {
     const item = await this.previewItem(id, {})
     if (!reveal && item.revealOnly) throw fault('此类文件只能在文件夹中定位，不直接打开')
     return openFileInOs(item, reveal)
   }
 
+  /** @param {string} method @param {TransferRequest} [p] */
   dispatch(method, p = {}) {
     if (method === 'transfers.preview') return this.preview(p)
     return this.run(async () => {
@@ -268,7 +331,7 @@ export class FileTransfers {
       if (method === 'transfers.list') {
         this.sweep()
         const files = [...this.files.values()].filter((f) => f.complete && this.visible(f, owner))
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
           .map((f) => ({ ...publicFile(f), canRemove: owner === 'local' || owner === f.owner, incoming: f.owner !== owner && f.purpose !== 'attachment' }))
         return { ...TRANSFER_PROTOCOL, files,
           ...(owner === 'local' && { recipients: this.recipients?.() || [] }) }
@@ -276,6 +339,7 @@ export class FileTransfers {
       if (method === 'transfers.begin') return this.begin(p, owner)
       if (method === 'transfers.openExport') return this.openExport(p, owner)
       if (method === 'transfers.read') return this.read(p, owner)
+      if (!p.id) throw unavailable()
       const f = this.files.get(p.id)
       if (!f || (owner !== f.owner && !(method === 'transfers.remove' && owner === 'local'))) throw unavailable()
       if (method === 'transfers.remove' && f.complete && p.confirmed === true) {
@@ -326,12 +390,13 @@ export class FileTransfers {
     })
   }
 
+  /** @param {TransferRequest} p @param {string} owner */
   async begin(p, owner) {
     this.sweep()
     const { size, sha256, requestId, purpose } = p
     if (purpose !== undefined && !validPurpose(purpose)) throw fault('无效的传输用途')
     if (p.recipientDeviceId && purpose === 'attachment') throw fault('投递给手机的文件不能标记为聊天附件')
-    if (!Number.isSafeInteger(size) || size < 0 || size > MAX || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) ||
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > MAX || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) ||
         typeof requestId !== 'string' || !/^[\w-]{8,96}$/.test(requestId)) throw fault('请检查文件信息，单文件上限为 64 MiB')
     const name = safeName(p.name)
     const recipient = p.recipientDeviceId || null
@@ -356,56 +421,101 @@ export class FileTransfers {
     return { id: f.id, offset: 0, chunkBytes: CHUNK, complete: false }
   }
 
+  /** @param {TransferRequest} p @param {string} owner */
   async openExport(p, owner) {
     this.sweep()
-    if (this.exports.size >= 128) this.exports.delete(this.exports.keys().next().value)
-    if (typeof p.target !== 'string' || !/^(workspace|home-exports|project-exports)\//.test(p.target)) throw unavailable()
-    const projects = this.projects?.(owner !== 'local') || []
-    const { item } = await resolvePreviewTarget(p.target, { projects, forceRefresh: true })
-    if (item.relPath !== p.target) throw unavailable()
+    if (typeof p.target !== 'string') throw unavailable()
+    const remote = owner !== 'local'
+    const { target, sessionId, worktreePath, projectId } = p
+    const registered = this.projects?.(remote) || []
+    const alias = remote ? sessionExportTarget({ target, sessionId, projectId }, registered) : null
+    /** @type {FileItem} */
+    let item
+    /** @type {string|undefined} */
+    let projectPath
+    /** @type {(()=>boolean)|undefined} */
+    let authorized
+    if (target.startsWith('session-files/') || alias) {
+      if (!this.sessionExport) throw unavailable()
+      const resolved = await this.sessionExport({ remote, target, sessionId, worktreePath, projectId, ...alias })
+      item = resolved.item
+      authorized = resolved.authorized
+      if (!authorized) throw unavailable()
+    } else {
+      if (!/^(workspace|home-exports|project-exports)\//.test(target)) throw unavailable()
+      const scoped = sessionId != null || worktreePath != null || projectId != null
+      let projects = registered
+      if (scoped) {
+        if (!this.scopedProjects) throw unavailable()
+        projects = await this.scopedProjects({ remote, target, sessionId, worktreePath, projectId })
+      }
+      item = (await resolvePreviewTarget(target, { projects, forceRefresh: true })).item
+      if (item.relPath !== target || (projectId && item.projectId !== projectId)) throw unavailable()
+      // Sharing belongs to the registered checkout, not its worktree.
+      projectPath = item.projectId && registered.find(prj => prj.id === item.projectId)?.path
+      if (item.projectId && !projectPath) throw unavailable()
+    }
     const f = await checkedFile(item.realPath, constants.O_RDONLY, async (handle, stat) => {
       if (stat.size > MAX) throw fault('单文件上限为 64 MiB')
       return { ...item, name: safeName(item.name), id: `export_${randomUUID()}`, owner, touched: Date.now(), size: stat.size,
-        projectPath: projects.find((prj) => prj.id === item.projectId)?.path, stamp: stamp(stat), sha256: await digest(handle, stat) }
+        projectPath, authorized, stamp: stamp(stat), sha256: await digest(handle, stat, remote && item.name) }
     })
     this.check(p)
+    if (authorized && !authorized()) throw unavailable()
+    const oldest = this.exports.keys().next().value
+    if (this.exports.size >= 128 && oldest) this.exports.delete(oldest)
     this.exports.set(f.id, f)
     return publicFile(f)
   }
 
+  /** @param {TransferRequest} p @param {string} owner */
   async read(p, owner) {
-    const f = this.files.get(p.id) || this.exports.get(p.id)
-    if (!f || !Number.isSafeInteger(p.offset) || p.offset < 0 || p.offset > f.size) throw unavailable()
-    if (f.realPath) {
-      if (f.owner !== owner || Date.now() - f.touched > TTL || (f.projectId && !this.projects?.(owner !== 'local')
-        .some((prj) => prj.id === f.projectId && prj.path === f.projectPath))) throw unavailable()
-      f.touched = Date.now()
-    } else if (!f.complete || !this.visible(f, owner)) throw unavailable()
-    return checkedFile(f.realPath || this.path(f), constants.O_RDONLY, async (handle, stat) => {
-      if (stat.size !== f.size || (f.stamp && stamp(stat) !== f.stamp)) throw unavailable()
-      const buf = Buffer.alloc(Math.min(CHUNK, f.size - p.offset))
-      const { bytesRead } = await handle.read(buf, 0, buf.length, p.offset)
-      if (bytesRead !== buf.length) throw unavailable()
+    const { id, offset } = p
+    if (!id || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) throw unavailable()
+    const f = this.files.get(id) || this.exports.get(id)
+    if (!f || offset > f.size) throw unavailable()
+    const authorize = () => {
       this.check(p)
-      return { offset: p.offset + bytesRead, data: buf.toString('base64'), eof: p.offset + bytesRead === f.size }
+      if ('realPath' in f) {
+        if (f.owner !== owner || Date.now() - f.touched > TTL) throw unavailable()
+        if (f.authorized) {
+          if (!f.authorized()) throw unavailable()
+        } else if (f.projectId && !this.projects?.(owner !== 'local')
+          .some(prj => prj.id === f.projectId && prj.path === f.projectPath)) throw unavailable()
+      } else if (!f.complete || !this.visible(f, owner)) throw unavailable()
+    }
+    authorize()
+    const path = 'realPath' in f ? f.realPath : this.path(f)
+    const chunk = await checkedFile(path, constants.O_RDONLY, async (handle, stat) => {
+      if (stat.size !== f.size || ('stamp' in f && stamp(stat) !== f.stamp)) throw unavailable()
+      const buf = Buffer.alloc(Math.min(CHUNK, f.size - offset))
+      const { bytesRead } = await handle.read(buf, 0, buf.length, offset)
+      if (bytesRead !== buf.length) throw unavailable()
+      return { offset: offset + bytesRead, data: buf.toString('base64'), eof: offset + bytesRead === f.size }
     })
+    authorize()
+    if ('realPath' in f) f.touched = Date.now()
+    return chunk
   }
 }
 
 // Delegation copies exactly the user-attached object. The initiating host's
 // filesystem path and the local inbox manifest never travel to the other host.
+/** @param {Relay} request */
 export async function forwardAttachment({ transfers, source, id, hostId, callPeer, check }) {
   const [file] = await transfers.attachments([id], source)
+  /** @param {string} op @param {object} params */
   const rpc = (op, params) => callPeer(hostId, `transfers.${op}`, { expectedHostId: hostId, ...params }, 30_000)
   check()
   const begin = await rpc('begin', { requestId: randomUUID(), purpose: 'attachment', name: file.name, mime: file.mime, size: file.size, sha256: file.sha256 })
-  if (!FILE_ID.test(begin?.id) || begin.offset !== 0 || begin.chunkBytes !== CHUNK) throw fault('目标设备不支持此传输协议')
+  if (!begin?.id || !FILE_ID.test(begin.id) || begin.offset !== 0 || begin.chunkBytes !== CHUNK) throw fault('目标设备不支持此传输协议')
   try {
     let offset = 0
     while (offset < file.size) {
       check()
       const part = await transfers.dispatch('transfers.read', { ...source, id, offset })
       check()
+      if (!('data' in part) || typeof part.data !== 'string' || !('offset' in part) || part.offset <= offset) throw unavailable()
       const ack = await rpc('write', { id: begin.id, offset, data: part.data })
       if (ack?.offset !== part.offset) throw fault('目标设备返回了错误的偏移')
       offset = part.offset

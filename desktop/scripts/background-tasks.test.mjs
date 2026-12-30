@@ -1,5 +1,6 @@
+import { rm } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -63,7 +64,7 @@ function setup(t, { acpIdleMs, acpOtherIdleMs, canLoad = false, rejectLoad = fal
   t.after(async () => {
     await host.dispose()
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value }
-    rmSync(home, { recursive: true, force: true })
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
   const send = async (text, extra = {}) => {
     const { sessionId } = await host.sendPrompt({ agentId: 'claude-code', text, permissionMode: 'confirm_writes', ...extra })

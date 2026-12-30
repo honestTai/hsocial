@@ -1,7 +1,8 @@
+import { sessionMetadata } from './metadata.mjs'
 import { detectCollabToolAction, normalizeMcpToolLabel, sanitizeCollabMeta, sessionCollabFields } from './collab.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { redact } from '../../../dist/core/log.js'
-import { sanitizeArtifacts } from '../artifacts.mjs'
+import { clientArtifacts } from '../artifacts.mjs'
 import { backgroundTasks } from '../background-tasks.mjs'
 import { sanitizePlan, sanitizeSessionUsage, sanitizeTurnUsage } from '../agent-telemetry.mjs'
 import { scrubInternalToolDetails, toolOutputTail, trimmedPreview } from './text.mjs'
@@ -199,6 +200,64 @@ export function projectPublicEntry(entry, versions = null) {
   return copyFields(value)
 }
 
+const permissionLimit = 4000
+const emptyPermission = '请求执行写入或敏感操作（需您确认后继续）'
+// Keep these checks aligned with src/lib/approval-guard.ts, including old saved prompts.
+const approvalPrefixes = /^(?:(?:请求执行|request(?:\s+to)?\s+execute|execute)\s*[：:]\s*)+/i
+const confirmationNote = /[（(]\s*(?:需(?:要)?您确认后继续|需确认后继续|requires?\s+confirmation|confirm\s+to\s+continue|approval\s+required)\s*[）)]$/i
+const genericEnglish = /^(?:approval required(?: to continue(?: this write action)?)?|approve to continue|action approval|confirm (?:sensitive|write) action|permission request|(?:allow writing|write) to wiki(?: page)?|allow|confirm|write|approve)$/i
+const genericChinese = /^(?:(?:请|是否)?(?:请求|确认|允许)?(?:执行)?(?:写入或敏感|写入|敏感)?操作|请在执行设备上查看此操作|允许写入知识库(?:页面)?|写入知识库页面|确认执行|需要您确认后才能继续执行写入或互动操作|确认后继续执行)$/
+const truncationMarker = /\[truncated\]|(?:\.\.\.|…)\s*[（(]已截断[）)]|已截断\s*[）)]$|后面的内容没有显示）$/i
+
+function hasPermissionDetails(command) {
+  let text = command.trim().replace(approvalPrefixes, '').replace(/\s+/g, ' ')
+  do {
+    text = text.replace(confirmationNote, '').replace(/[？?。！!.,:：\s]+$/, '')
+  } while (confirmationNote.test(text))
+  return Boolean(text) && !genericChinese.test(text) && !genericEnglish.test(text)
+}
+
+export function permissionDetails(rawCommand) {
+  const original = String(rawCommand ?? '')
+  const clean = scrubInternalToolDetails(original).trim()
+  const shown = clean.length > permissionLimit
+    ? clean.slice(0, permissionLimit) + '\n…（共 ' + clean.length + ' 字，后面的内容没有显示）' : clean
+  return {
+    command: clean ? '请求执行：' + shown : emptyPermission,
+    detailsAvailable: hasPermissionDetails(clean),
+    commandTruncated: original.length > permissionLimit || clean.length > permissionLimit || truncationMarker.test(clean),
+  }
+}
+
+export function summarizeOpaquePermission(rawCommand) {
+  return permissionDetails(rawCommand).command
+}
+
+// Older entries have the formatted summary only. Never infer details from a
+// placeholder, and do not count the presentation prefix against the limit.
+export function projectPermission(entry) {
+  const original = String(entry.command ?? '').replace(/^请求执行：/, '')
+  const raw = scrubInternalToolDetails(entry.command).trim()
+  const details = raw.replace(/^请求执行：/, '').trim()
+  return {
+    command: raw || '请求执行写入或敏感操作',
+    detailsAvailable: entry.detailsAvailable !== false && hasPermissionDetails(raw),
+    commandTruncated: entry.commandTruncated === true || truncationMarker.test(details) ||
+      original.length > permissionLimit || details.length > permissionLimit ||
+      (entry.detailsAvailable === undefined && raw.length >= 3990),
+  }
+}
+
+export function hasVerifiablePermission(entry) {
+  if (typeof entry?.command !== 'string') return false
+  const { detailsAvailable, commandTruncated } = projectPermission(entry)
+  return detailsAvailable && !commandTruncated
+}
+
+export function canApprovePermission(entry) {
+  return entry?.status === 'pending' && hasVerifiablePermission(entry)
+}
+
 function projectEntry(entry) {
   if (entry.kind === 'tool') {
     const collab = sanitizeCollabMeta(entry.collab)
@@ -221,11 +280,10 @@ function projectEntry(entry) {
       at: entry.at,
     }
   } else if (entry.kind === 'permission') {
-    const raw = scrubInternalToolDetails(entry.command).trim()
     return {
       id: entry.id,
       kind: 'permission',
-      command: raw || '请求执行写入或敏感操作',
+      ...projectPermission(entry),
       ...(entry.localOnly ? { localOnly: true } : {}),
       ...(entry.onceOnly ? { onceOnly: true } : {}),
       status: entry.status || 'pending',
@@ -375,6 +433,7 @@ export function sanitizeSessionForClient(session) {
     ...(typeof session.scheduleName === 'string' && session.scheduleName ? { scheduleName: scrubInternalToolDetails(session.scheduleName) } : {}),
     ...(typeof session.scheduleRunId === 'string' && session.scheduleRunId ? { scheduleRunId: session.scheduleRunId } : {}),
     ...(Array.isArray(session.mcpServerIds) ? { mcpServerIds: [...session.mcpServerIds] } : {}),
+    ...sessionMetadata(session),
     ...(session.projectId ? { projectId: String(session.projectId), projectName: String(session.projectName || ''), projectPath: String(session.projectPath || '') } : {}),
     ...(session.pinned === true ? { pinned: true } : {}),
     ...(session.archived === true ? { archived: true, archivedAt: session.archivedAt || session.updatedAt || session.createdAt } : {}),
@@ -384,7 +443,7 @@ export function sanitizeSessionForClient(session) {
     ...(liveRetry.has(session) ? { retry: { ...liveRetry.get(session) } } : {}),
     ...(sanitizeSessionUsage(session.usage) ? { usage: sanitizeSessionUsage(session.usage) } : {}),
     ...(sanitizePlan(session.plan) ? { plan: sanitizePlan(session.plan) } : {}),
-    ...(session.artifacts?.length ? { artifacts: sanitizeArtifacts(session.artifacts) } : {}),
+    ...(session.artifacts?.length ? { artifacts: clientArtifacts(session) } : {}),
     ...(backgroundTasks(session).length ? { background: backgroundTasks(session) } : {}),
     ...(session.watch ? { watch: { at: session.watch.at, prompt: scrubInternalToolDetails(session.watch.prompt), sessions: session.watch.sessions.map(({ id, title }) => ({ id, title: scrubInternalToolDetails(title) })) } } : {}),
     entries,

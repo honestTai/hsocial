@@ -5,6 +5,7 @@ export type NavTab =
   | 'session'
   | 'bots'
   | 'schedules'
+  | 'wiki'
   | 'artifacts'
   | 'mcp'
   | 'workspace-app'
@@ -715,6 +716,8 @@ export type AcpEntry =
       localOnly?: boolean
       onceOnly?: boolean
       command: string
+      detailsAvailable?: boolean
+      commandTruncated?: boolean
       status: 'pending' | 'approved' | 'rejected' | 'cancelled'
       at: string
     }
@@ -837,6 +840,10 @@ export interface AcpSessionSummary {
   projectId?: string | null
   projectName?: string | null
   projectPath?: string | null
+  worktreePath?: string | null
+  worktreeBranch?: string | null
+  worktreeRemoved?: boolean
+  importedExternalId?: string | null
   pinned?: boolean
   archived?: boolean
   archivedAt?: string | null
@@ -895,6 +902,10 @@ export interface AcpSessionDetail {
   projectId?: string | null
   projectName?: string | null
   projectPath?: string | null
+  worktreePath?: string | null
+  worktreeBranch?: string | null
+  worktreeRemoved?: boolean
+  importedExternalId?: string | null
   pinned?: boolean
   archived?: boolean
   archivedAt?: string | null
@@ -1423,6 +1434,8 @@ export type BridgePushEvent =
   | PeersDiscoveryEvent
   | PeerEventPushEvent
   | BotsUpdatedEvent
+  | SyncStatusEvent
+  | WikiChangedEvent
 
 // ==================== Mobile & Multi-Device Peer Mesh ====================
 
@@ -2552,4 +2565,269 @@ export interface DiagnosticIssuePreview {
     pathsScrubbed: number
     secretsScrubbed: number
   }
+}
+
+// ==================== Shared Knowledge Base (Wiki) ====================
+
+export interface WikiVaultSummary {
+  id: string
+  kind: 'global' | 'project' | 'custom'
+  name: string
+  projectId?: string | null
+  path?: string
+  pageCount: number
+  rawCount: number
+  exists: boolean
+}
+
+export interface WikiPageSummary {
+  slug: string
+  title: string
+  path: string
+  tags: string[]
+  updatedAt: string
+  excerpt: string
+  links: string[]
+  backlinkCount: number
+  sessionId?: string | null
+  agentId?: string | null
+}
+
+export interface WikiHeadingItem {
+  level: number
+  text: string
+  id: string
+}
+
+export interface WikiLinkItem {
+  slug: string
+  label: string
+  exists: boolean
+}
+
+export interface WikiBacklinkItem {
+  slug: string
+  title: string
+  excerpt: string
+}
+
+export interface WikiPageDetail {
+  vaultId: string
+  slug: string
+  title: string
+  path: string
+  content: string
+  body: string
+  tags: string[]
+  sources: string[]
+  updatedAt: string
+  version?: string
+  redacted?: boolean
+  sessionId?: string | null
+  agentId?: string | null
+  headings: WikiHeadingItem[]
+  links: WikiLinkItem[]
+  backlinks: WikiBacklinkItem[]
+}
+
+export interface WikiRawReadResp {
+  vaultId: string
+  name: string
+  content: string
+  redacted?: boolean
+}
+
+export interface WikiSearchResult {
+  vaultId: string
+  vaultName: string
+  slug: string
+  title: string
+  tags: string[]
+  snippet: string
+  score: number
+  updatedAt: string
+}
+
+export interface WikiGraphNode {
+  id: string
+  title: string
+  tags: string[]
+  degree: number
+  missing?: boolean
+}
+
+export interface WikiGraphEdge {
+  source: string
+  target: string
+}
+
+export interface WikiGraphData {
+  vaultId: string
+  nodes: WikiGraphNode[]
+  edges: WikiGraphEdge[]
+}
+
+export interface WikiRawItem {
+  name: string
+  relPath: string
+  size: number
+  updatedAt: string
+  ext: string
+}
+
+// ==================== Git Worktree, Commit, Push & PR ====================
+
+export interface GitWorktreeInfo {
+  path: string
+  branch: string | null
+  head: string | null
+  isMain: boolean
+  isManaged: boolean
+  dirty: boolean
+}
+
+export interface GitCreateWorktreeResp {
+  projectId: string
+  worktreePath: string
+  branch: string
+  head: string | null
+  baseBranch: string | null
+}
+
+export interface GitCommitResp {
+  ok: boolean
+  sha: string | null
+  branch: string | null
+  summary: string
+}
+
+export interface GitPushResp {
+  ok: boolean
+  branch: string | null
+  remote: string
+  compareUrl?: string | null
+}
+
+export interface GitCreatePrResp {
+  ok: boolean
+  url: string | null
+  fallbackUrl?: string | null
+  usedGh: boolean
+  message?: string
+}
+
+// ==================== External Historical Session Importer ====================
+
+export type ExternalSessionSource = 'claude-code' | 'codex' | 't3code'
+
+export interface ExternalSessionPreview {
+  externalId: string
+  source: ExternalSessionSource
+  title: string
+  projectPath: string | null
+  projectName: string | null
+  agentId: string
+  modelId: string | null
+  updatedAt: string
+  messageCount: number
+  retainedCount?: number
+  truncated?: boolean
+  alreadyImported: boolean
+}
+
+export interface ScanExternalSessionsResp {
+  scannedAt: string
+  counts: { claudeCode: number; codex: number; t3code: number }
+  sessions: ExternalSessionPreview[]
+}
+
+export interface ImportExternalSessionsResp {
+  importedCount: number
+  skippedCount: number
+  skippedReasons?: { duplicate: number; capacity: number; missing: number }
+  importedSessionIds: string[]
+  sessions: AcpSessionSummary[]
+}
+
+// ==================== Device-to-Device P2P Wiki & Memory Sync ====================
+
+export type PeerSyncMode = 'auto' | 'manual' | 'off'
+
+export interface PeerSyncSettings {
+  enabled: boolean
+  autoSync: boolean
+  syncWiki: boolean
+  syncMemory: boolean
+  peerModes: Record<string, PeerSyncMode>
+}
+
+export interface PeerSyncConflictItem {
+  slug: string
+  conflictSlug: string
+  peerHostId: string
+  peerName: string
+  at: string
+}
+
+export interface PeerSyncPeerState {
+  hostId: string
+  name: string
+  online: boolean
+  revoked: boolean
+  grant: PeerGrantMode
+  mode: PeerSyncMode
+  state: 'idle' | 'syncing' | 'synced' | 'error' | 'offline' | 'disabled'
+  lastSyncAt: string | null
+  lastError: string | null
+  wikiPulled: number
+  wikiPushed: number
+  memoryPulled: number
+  memoryPushed: number
+  conflictCount: number
+}
+
+export interface PeerSyncStatusSnapshot {
+  localHostId: string | null
+  settings: PeerSyncSettings
+  syncing: boolean
+  lastSyncAt: string | null
+  peers: PeerSyncPeerState[]
+  recentConflicts: PeerSyncConflictItem[]
+}
+
+export interface PeerSyncRunResult {
+  hostId: string
+  ok: boolean
+  wikiPulled: number
+  wikiPushed: number
+  memoryPulled: number
+  memoryPushed: number
+  conflicts: number
+  skipped?: string | boolean
+  attemptedDomains?: string[]
+  succeededDomains?: string[]
+  staleDomains?: string[]
+  needsResync?: boolean
+  errors?: Array<{
+    domain: string
+    message: string
+  }>
+  domainErrors?: Record<string, string>
+  error?: string
+}
+
+export interface PeerSyncNowResp {
+  status: PeerSyncStatusSnapshot
+  results: PeerSyncRunResult[]
+}
+
+export interface SyncStatusEvent {
+  channel: 'sync:status'
+  status: PeerSyncStatusSnapshot
+}
+
+export interface WikiChangedEvent {
+  channel: 'wiki:changed'
+  vaultId: string
+  source?: 'local' | 'sync'
 }

@@ -1,5 +1,7 @@
+import { defer, removeTemp, closeServer, waitForChild, disposeManager } from './test-teardown.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -65,16 +67,16 @@ function fixture(t) {
   const dir = join(root, 'suite')
   const oldHome = process.env.HSOCIAL_HOME
   process.env.HSOCIAL_HOME = home
-  t.after(() => {
+  defer(t, () => removeTemp(home))
+  defer(t, () => {
     if (oldHome === undefined) delete process.env.HSOCIAL_HOME
     else process.env.HSOCIAL_HOME = oldHome
-    rmSync(home, { recursive: true, force: true })
   })
   return { home, root, dir }
 }
 function manager(t, opts = {}) {
   const app = new WorkspaceAppManager(opts)
-  t.after(() => app.dispose())
+  defer(t, () => disposeManager(app))
   return app
 }
 const denied = { code: 'FORBIDDEN' }
@@ -95,7 +97,7 @@ test('standalone execution does not remove bundled membership across marketplace
     homeDir: join(home, 'wb'), pluginsDir: root, autoSync: false,
     onWorkspaceAppsChanged: (summary, id) => host.sync(summary, id),
   })
-  t.after(() => market.dispose())
+  defer(t, () => market.dispose())
   const host = manager(t, { pluginsDir: root, marketplaceManager: market })
   await host.sync(await market.initLocal())
   async function check(id, name) {
@@ -158,7 +160,8 @@ test('native jobs persist ownership, retain customizations, and share lifecycle 
   const scheduler = new SchedulerService(schedulerOptions)
   await scheduler.init()
   const wb = new WorkbenchManager({ homeDir: join(home, 'wb'), skillRoots: [] })
-  t.after(async () => { wb.dispose(); await scheduler.dispose() })
+  defer(t, () => scheduler.dispose())
+  defer(t, () => wb.dispose())
   const events = []
   const host = manager(t, { pluginsDir: root, workbenchManager: wb, schedulerService: scheduler, emitEvent: (event) => events.push(event) })
   const call = (method, params) => host.callPluginMethod('suite', method, params)
@@ -223,7 +226,7 @@ test('loopback UI grants, relative assets, CSP, SDK events, JSON-RPC and revocat
   const { dir } = fixture(t)
   bundle(dir)
   const server = new WorkspaceAppServer()
-  t.after(() => server.dispose())
+  defer(t, () => disposeManager(server))
   const root = join(dir, 'ui')
   const { url, origin, token } = await server.grant('suite', root, 'index.html')
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
@@ -280,7 +283,7 @@ test('SDK waits for readiness, falls back for old hosts and bounds local reads w
   const { dir } = fixture(t)
   bundle(dir)
   const server = new WorkspaceAppServer()
-  t.after(() => server.dispose())
+  defer(t, () => disposeManager(server))
   const { url } = await server.grant('suite', join(dir, 'ui'), 'index.html')
   const js = await (await fetch(new URL('__hsocial_sdk__.js', url))).text()
   const messages = []
@@ -404,8 +407,7 @@ test('headless asset RPC returns the exact injected bytes, nested relative SDK a
   put(join(ui, 'main.mjs'), 'replacement')
   await assert.rejects(pending, denied)
   const revoked = asset('ui/main.mjs')
-  host.dispose()
-  await assert.rejects(revoked, denied)
+  await Promise.all([disposeManager(host), assert.rejects(revoked, denied)])
   await assert.rejects(asset('__hsocial_sdk__.js'), denied)
 })
 
@@ -502,7 +504,7 @@ test('private KV is atomic, bounded and link-safe, datasets are projected and me
   bundle(dir)
   const store = new DashboardStore(() => {})
   const media = new MediaStreamServer()
-  t.after(() => media.dispose())
+  defer(t, () => disposeManager(media))
   const host = manager(t, { homeDir: home, dashboardStore: store, mediaServer: media })
   await host.sync()
   const call = (method, params) => host.callPluginMethod('suite', method, params)
@@ -566,7 +568,7 @@ test('marketplace catalog aliases, SHA, local/URL updates, suspended state, roll
     ] }))
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => server.close())
+  defer(t, () => closeServer(server))
   const url = `http://127.0.0.1:${server.address().port}`
   let rejectLoad = false
   const market = new MarketplaceManager({
@@ -577,7 +579,7 @@ test('marketplace catalog aliases, SHA, local/URL updates, suspended state, roll
     },
   })
   const host = manager(t, { pluginsDir: root, marketplaceManager: market })
-  t.after(() => market.dispose())
+  defer(t, () => market.dispose())
   await market.init()
   assert.equal(market.getSnapshot().workspaceApps.length, 2)
   assert.deepEqual(market.getSnapshot().platforms, [])
@@ -603,8 +605,22 @@ test('marketplace catalog aliases, SHA, local/URL updates, suspended state, roll
     assert.equal(host.getApp('suite').version, '1.2.0')
     assert.equal(findActivePlatform('example').id, 'example')
   }
-  symlinkSync(join(stage, 'ui'), join(stage, 'link'), 'junction')
-  pkg = pack('1.4.0')
+  if (process.platform === 'win32') {
+    // Windows tar follows junctions when creating archives. Supply an actual
+    // POSIX symlink entry so the same unsafe package reaches the installer.
+    pkg = pack('1.4.0')
+    const tar = gunzipSync(pkg.bytes)
+    const header = Buffer.from(tar.subarray(0, 512))
+    header.fill(0, 0, 100).write('link')
+    header.fill(0x20, 148, 156)
+    header.write('2', 156)
+    header.fill(0, 157, 257).write('ui', 157)
+    header.write(header.reduce((n, b) => n + b, 0).toString(8).padStart(6, '0') + '\0 ', 148)
+    writeFileSync(archive, gzipSync(Buffer.concat([header, tar])))
+  } else {
+    symlinkSync(join(stage, 'ui'), join(stage, 'link'), 'junction')
+    pkg = pack('1.4.0')
+  }
   await assert.rejects(market.installPlugin({ packagePath: archive }), /符号链接/)
   await market.uninstallPlugin('suite')
   assert.equal(findActivePlatform('example'), undefined)
@@ -620,7 +636,7 @@ test('MobileLink checks live paired grants, device scope and host before forward
     homeDir: join(home, 'mobile'), subscribeEvents: () => () => {},
     dispatch: (method, params) => calls.push({ method, params }),
   })
-  t.after(() => link.dispose())
+  defer(t, () => link.dispose())
   link.identity = { hostId: 'target' }
   const peer = { deviceId: 'paired', role: 'peer', grant: 'full' }
   link.devices = [{ ...peer, grant: 'readonly' }]
@@ -646,7 +662,7 @@ test('MobileLink checks live paired grants, device scope and host before forward
 
 function pairedLink(t, grant, options = {}) {
   const link = new WorkspaceMobileLink({ subscribeEvents: () => () => {}, ...options })
-  t.after(() => link.dispose())
+  defer(t, () => link.dispose())
   link.identity = { hostId: 'a'.repeat(26) }
   const peer = { deviceId: 'paired', role: 'mobile', grant, inflight: 0 }
   link.devices = [{ ...peer }]
@@ -775,7 +791,12 @@ function stdioBridge(t, home) {
     env: { ...process.env, HOME: home, USERPROFILE: home, HSOCIAL_HOME: home, HSOCIAL_MARKETPLACE_URL: catalog, HSOCIAL_TEST_SKIP_UPDATER: '1' },
     stdio: ['pipe', 'pipe', 'ignore'],
   })
-  t.after(() => { child.stdin.end(); child.kill() })
+  defer(t, async () => {
+    const closed = waitForChild(child)
+    child.stdin.end()
+    child.kill()
+    await closed
+  })
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   let seq = 0
   const events = []
@@ -934,7 +955,7 @@ test('paired plugin jobs enforce live and forwarded ceilings, redact private fie
   bundle(dir)
   const scheduler = new SchedulerService({ homeDir: join(home, 'schedules'), autoStart: false })
   await scheduler.init()
-  t.after(() => scheduler.dispose())
+  defer(t, () => scheduler.dispose())
   const host = manager(t, { pluginsDir: root, schedulerService: scheduler,
     inspectAuthHealth: async () => ({ summary: { total: 1, extra: 'private' }, accounts: [{ account: 'private' }] }) })
   await host.sync()
@@ -1055,7 +1076,7 @@ test('scheduler only reuses a plugin session it created for the same job', async
   }
   const scheduler = new SchedulerService({ homeDir: join(home, 'schedules'), autoStart: false, acpHost })
   await scheduler.init()
-  t.after(() => scheduler.dispose())
+  defer(t, () => scheduler.dispose())
   const host = manager(t, { pluginsDir: root, schedulerService: scheduler })
   await host.sync()
   const executor = { kind: 'agent_session', sessionPolicy: 'reuse_dedicated', prompt: 'inspect', agentId: 'codex' }
@@ -1094,7 +1115,7 @@ test('hot-updating, rolling back, and uninstalling a workspace app succeeds whil
     }))
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => server.close())
+  defer(t, () => closeServer(server))
   const url = `http://127.0.0.1:${server.address().port}`
 
   const market = new MarketplaceManager({
@@ -1106,7 +1127,7 @@ test('hot-updating, rolling back, and uninstalling a workspace app succeeds whil
     onWorkspaceAppsChanged: (summary, id) => host.sync(summary, id),
   })
   const host = manager(t, { pluginsDir: root, marketplaceManager: market })
-  t.after(() => market.dispose())
+  defer(t, () => market.dispose())
   await market.init()
 
   // 1. Install v1.0.0 and wake up its ServiceWorker

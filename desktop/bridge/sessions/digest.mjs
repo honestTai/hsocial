@@ -1,3 +1,4 @@
+import { sessionMetadata } from './metadata.mjs'
 import { extractActiveCollab, formatActiveCollabLine, sanitizeRemoteOrigin } from './collab.mjs'
 import { liveRetry, sanitizeSessionForClient } from './projection.mjs'
 import { isScheduledSessionMeta, trimmedPreview } from './text.mjs'
@@ -59,6 +60,7 @@ export function digestSession(session, running) {
   return {
     id: session.id,
     title: cleanText(session.title, 120),
+    ...sessionMetadata(session),
     ...(session.projectId ? { projectId: session.projectId, projectName: cleanText(session.projectName, 80) } : {}),
     ...(session.parentSessionId ? { parentSessionId: session.parentSessionId } : {}),
     ...(session.delegateRole ? { delegateRole: cleanText(session.delegateRole, 64) } : {}),
@@ -88,9 +90,16 @@ export function digestSession(session, running) {
   }
 }
 
+const digestLimit = 500
+
+export function digestPage(items, totalCount = items.length) {
+  const sessions = items.length > digestLimit ? prioritize(items) : items
+  return { sessions, totalCount, truncated: totalCount > sessions.length }
+}
+
 export function prioritize(items) {
   const byTimeDesc = (a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || ''))
-  if (items.length <= 500) {
+  if (items.length <= digestLimit) {
     return [...items].sort((a, b) => Number(Boolean(a?.archived)) - Number(Boolean(b?.archived)) || byTimeDesc(a, b))
   }
   const activeNormal = []
@@ -105,8 +114,8 @@ export function prioritize(items) {
   activeSchedule.sort(byTimeDesc)
   archived.sort(byTimeDesc)
   // Keep normal conversations visible even when hundreds of scheduled runs exist on a 24/7 node.
-  const limit = 500
-  const half = 250
+  const limit = digestLimit
+  const half = limit / 2
   const normalTake = Math.min(activeNormal.length, Math.max(half, limit - activeSchedule.length))
   const scheduleTake = Math.min(activeSchedule.length, limit - normalTake)
   const chosenActive = [...activeNormal.slice(0, normalTake), ...activeSchedule.slice(0, scheduleTake)].sort(byTimeDesc)

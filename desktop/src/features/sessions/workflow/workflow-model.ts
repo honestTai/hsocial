@@ -772,3 +772,193 @@ export function partitionWorkflowWorkers(
     foldedDone: quietDone,
   }
 }
+
+export interface WorkflowHostGroup {
+  /** Stable group ID (`local:${hostId}` or `device:${hostId}`) */
+  id: string
+  hostId: string
+  hostName: string
+  platform?: string
+  headless?: boolean
+  transportLabel?: string
+  scope: 'local' | 'device'
+  workers: WorkflowNode[]
+  runningCount: number
+  waitingCount: number
+  errorCount: number
+  queuedCount: number
+  doneCount: number
+  offlineCount: number
+  /** Highest-priority visual status across all workers in this host group */
+  aggregateStatus: WorkflowVisualStatus
+  /** True only when every worker in this host group has settled as done */
+  converged: boolean
+}
+
+export interface WorkflowHostGroupPartition {
+  group: WorkflowHostGroup
+  visible: WorkflowNode[]
+  foldedDone: WorkflowNode[]
+}
+
+/**
+ * Groups workers by execution host + scope (`local:${hostId}` vs `device:${hostId}`),
+ * preserving relative order within the same urgency tier while lifting hosts that need
+ * attention (waiting > running > error > queued > done > offline) to the front.
+ */
+export function groupWorkflowWorkersByHost(
+  workers: readonly WorkflowNode[],
+): WorkflowHostGroup[] {
+  if (workers.length === 0) return []
+  const buckets = new Map<string, WorkflowNode[]>()
+  const order: string[] = []
+
+  for (const w of workers) {
+    const id = `${w.scope}:${w.hostId}`
+    let list = buckets.get(id)
+    if (!list) {
+      list = []
+      buckets.set(id, list)
+      order.push(id)
+    }
+    list.push(w)
+  }
+
+  const groups: Array<{ group: WorkflowHostGroup; firstIndex: number }> = order.map((id, firstIndex) => {
+    const list = buckets.get(id)!
+    const first = list[0]
+    let runningCount = 0
+    let waitingCount = 0
+    let errorCount = 0
+    let queuedCount = 0
+    let doneCount = 0
+    let offlineCount = 0
+    let aggregateStatus: WorkflowVisualStatus = 'offline'
+    let bestRank = Infinity
+
+    for (const w of list) {
+      const vs = resolveWorkflowVisualStatus(w)
+      if (vs === 'waiting') waitingCount++
+      else if (vs === 'running') runningCount++
+      else if (vs === 'error') errorCount++
+      else if (vs === 'queued') queuedCount++
+      else if (vs === 'done') doneCount++
+      else offlineCount++
+
+      const rank = VISUAL_STATUS_RANK[vs]
+      if (rank < bestRank) {
+        bestRank = rank
+        aggregateStatus = vs
+      }
+    }
+
+    // Within a large host group (>4), lift urgent nodes ahead of settled done nodes
+    // while preserving dispatch order within the same visual status tier.
+    const sortedWorkers =
+      list.length <= 4
+        ? [...list]
+        : [...list].sort(
+            (a, b) =>
+              VISUAL_STATUS_RANK[resolveWorkflowVisualStatus(a)] -
+              VISUAL_STATUS_RANK[resolveWorkflowVisualStatus(b)],
+          )
+
+    return {
+      firstIndex,
+      group: {
+        id,
+        hostId: first.hostId,
+        hostName: first.hostName,
+        platform: first.platform,
+        headless: first.headless,
+        transportLabel: first.transportLabel,
+        scope: first.scope,
+        workers: sortedWorkers,
+        runningCount,
+        waitingCount,
+        errorCount,
+        queuedCount,
+        doneCount,
+        offlineCount,
+        aggregateStatus,
+        converged:
+          list.length > 0 &&
+          runningCount === 0 &&
+          waitingCount === 0 &&
+          errorCount === 0 &&
+          queuedCount === 0 &&
+          offlineCount === 0,
+      },
+    }
+  })
+
+  groups.sort((a, b) => {
+    const diff = VISUAL_STATUS_RANK[a.group.aggregateStatus] - VISUAL_STATUS_RANK[b.group.aggregateStatus]
+    return diff !== 0 ? diff : a.firstIndex - b.firstIndex
+  })
+
+  return groups.map((entry) => entry.group)
+}
+
+/**
+ * Uses the lightweight direct 1-to-1 layout (no outer device box) only when every worker
+ * belongs to a single host group and total fan-out is small (<= 4).
+ */
+export function shouldUseDirectTopology(
+  groups: readonly WorkflowHostGroup[],
+  workers: readonly WorkflowNode[],
+): boolean {
+  return groups.length === 1 && workers.length <= 4
+}
+
+/**
+ * Partitions each host group into visible vs. folded completed workers when collapseDone
+ * is active, guaranteeing that:
+ * - Every host group stays visible (completed-only hosts are never hidden globally)
+ * - Active/waiting/error/queued nodes and the currently selected node stay visible
+ * - Only host groups with > 4 workers fold excess completed nodes (keeping >= 2 visible)
+ * - Individually expanded host IDs stay fully expanded
+ */
+export function partitionHostGroupWorkers(
+  workers: readonly WorkflowNode[],
+  opts: {
+    collapseDone?: boolean
+    selectedKey?: string | null
+    expandedHostIds?: ReadonlySet<string>
+  } = {},
+): WorkflowHostGroupPartition[] {
+  const groups = groupWorkflowWorkersByHost(workers)
+  const collapseDone = Boolean(opts.collapseDone)
+  const selectedKey = opts.selectedKey ?? null
+  const expanded = opts.expandedHostIds
+
+  return groups.map((group) => {
+    if (!collapseDone || group.workers.length <= 4 || expanded?.has(group.id)) {
+      return { group, visible: group.workers, foldedDone: [] }
+    }
+
+    const visible: WorkflowNode[] = []
+    const foldedDone: WorkflowNode[] = []
+    for (const w of group.workers) {
+      const vs = resolveWorkflowVisualStatus(w)
+      if (vs === 'done' && w.key !== selectedKey) {
+        foldedDone.push(w)
+      } else {
+        visible.push(w)
+      }
+    }
+
+    // Keep at least 2 visible cards inside a folded host group (or 3 if all are done so it feels balanced)
+    const minKeep = visible.length === 0 ? 3 : 2
+    while (visible.length < minKeep && foldedDone.length > 0) {
+      visible.push(foldedDone.shift()!)
+    }
+
+    // Never show a "+1 folded" pill — just display the 1 extra card directly
+    if (foldedDone.length === 1) {
+      visible.push(foldedDone.shift()!)
+    }
+
+    return { group, visible, foldedDone }
+  })
+}

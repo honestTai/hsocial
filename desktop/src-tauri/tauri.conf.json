@@ -35,7 +35,7 @@
     "active": true,
     "targets": "all",
     "publisher": "honestTai",
-    "copyright": "hsocial · Private AI Agent Workbench · AGPL-3.0",
+    "copyright": "hsocial · Private AI Agent Workbench · MIT",
     "shortDescription": "Private cross-device AI Agent workbench",
     "macOS": {
       "entitlements": "Entitlements.plist",

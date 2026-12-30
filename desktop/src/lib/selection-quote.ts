@@ -1,4 +1,6 @@
-export type QuoteSourceKind = 'assistant' | 'artifact' | 'code' | 'diff' | 'tool'
+export type QuoteSourceKind = 'assistant' | 'user' | 'artifact' | 'image' | 'file' | 'code' | 'diff' | 'tool'
+
+export type QuoteDeliveryStatus = 'delivered' | 'queued' | 'no_target'
 
 export interface ComposerQuote {
   id: string
@@ -6,47 +8,94 @@ export interface ComposerQuote {
   sourceLabel: string
   sourceKind: QuoteSourceKind
   sourcePath?: string
+  /** Target composer scope (e.g. draftId) so queued quotes never leak into another host or unrelated session. */
+  targetScope?: string
+  deliveryStatus?: QuoteDeliveryStatus
 }
 
 type QuoteListener = (quote: ComposerQuote) => void
 
-const listeners = new Set<QuoteListener>()
+interface ScopedListener {
+  fn: QuoteListener
+  scope: string | null
+}
+
+const listeners = new Set<ScopedListener>()
 const pendingQueue: ComposerQuote[] = []
+let activeQuoteTargetScope: string | null = null
+
+/** Updates the active host/session quote target scope whenever the user navigates sessions or devices. */
+export function setActiveQuoteTargetScope(scope: string | null): void {
+  activeQuoteTargetScope = scope || null
+}
+
+export function getActiveQuoteTargetScope(): string | null {
+  return activeQuoteTargetScope
+}
+
+function scopeMatches(quoteScope: string | undefined, subscriberScope: string | null): boolean {
+  if (!quoteScope) return subscriberScope === null || activeQuoteTargetScope === subscriberScope
+  if (!subscriberScope) return false
+  return quoteScope === subscriberScope
+}
 
 export function pushSelectionQuote(input: Omit<ComposerQuote, 'id'>): ComposerQuote {
   const cleanedText = input.text.replace(/\r\n/g, '\n').trim().slice(0, 4000)
+  const resolvedScope = input.targetScope ?? activeQuoteTargetScope ?? undefined
   const quote: ComposerQuote = {
     id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     text: cleanedText,
     sourceLabel: (input.sourceLabel || 'AI 内容').trim().slice(0, 96),
     sourceKind: input.sourceKind || 'assistant',
     ...(input.sourcePath ? { sourcePath: input.sourcePath.slice(0, 320) } : {}),
+    ...(resolvedScope ? { targetScope: resolvedScope } : {}),
   }
-  if (listeners.size === 0) {
+
+  let delivered = false
+  for (const sub of listeners) {
+    if (!scopeMatches(quote.targetScope, sub.scope)) continue
+    delivered = true
+    try {
+      sub.fn(quote)
+    } catch {}
+  }
+
+  // Only queue when bound to an explicit target scope; never allow unbound quotes to jump across hosts/sessions.
+  if (delivered) {
+    quote.deliveryStatus = 'delivered'
+  } else if (quote.targetScope) {
+    quote.deliveryStatus = 'queued'
     pendingQueue.push(quote)
-    if (pendingQueue.length > 6) pendingQueue.shift()
+    while (pendingQueue.length > 6) pendingQueue.shift()
   } else {
-    for (const fn of listeners) {
-      try {
-        fn(quote)
-      } catch {}
-    }
+    quote.deliveryStatus = 'no_target'
   }
   return quote
 }
 
-export function subscribeSelectionQuotes(fn: QuoteListener): () => void {
-  listeners.add(fn)
-  if (pendingQueue.length > 0) {
-    const queued = pendingQueue.splice(0, pendingQueue.length)
-    for (const q of queued) {
+export function subscribeSelectionQuotes(fn: QuoteListener, scope?: string | null): () => void {
+  const normalizedScope = scope ?? null
+  const entry: ScopedListener = { fn, scope: normalizedScope }
+  listeners.add(entry)
+  if (normalizedScope) {
+    activeQuoteTargetScope = normalizedScope
+  }
+  if (pendingQueue.length > 0 && normalizedScope) {
+    const matched: ComposerQuote[] = []
+    for (let i = pendingQueue.length - 1; i >= 0; i--) {
+      if (pendingQueue[i].targetScope === normalizedScope) {
+        matched.unshift(pendingQueue[i])
+        pendingQueue.splice(i, 1)
+      }
+    }
+    for (const q of matched) {
       try {
         fn(q)
       } catch {}
     }
   }
   return () => {
-    listeners.delete(fn)
+    listeners.delete(entry)
   }
 }
 
@@ -54,9 +103,10 @@ export function formatQuotedPrompt(quotes: ComposerQuote[], userText: string): s
   const cleanUser = userText.trim()
   if (!quotes || quotes.length === 0) return cleanUser
   const blocks = quotes.map((q) => {
-    const header = q.sourcePath && q.sourcePath !== q.sourceLabel
-      ? `> [引用 · ${q.sourceLabel} (${q.sourcePath})]`
-      : `> [引用 · ${q.sourceLabel}]`
+    const header =
+      q.sourcePath && q.sourcePath !== q.sourceLabel
+        ? `> [引用 · ${q.sourceLabel} (${q.sourcePath})]`
+        : `> [引用 · ${q.sourceLabel}]`
     const bodyLines = q.text
       .split('\n')
       .map((line) => `> ${line}`)
@@ -94,7 +144,6 @@ export function parseQuotedUserMessage(raw: string): ParsedUserMessageWithQuotes
       i += 1
     }
     quotes.push({ sourceLabel, text: bodyLines.join('\n').trim() })
-    // Skip blank separator lines between quote blocks or before reply body
     while (i < lines.length && lines[i].trim() === '') i += 1
   }
   if (quotes.length === 0) return { quotes: [], body: raw }

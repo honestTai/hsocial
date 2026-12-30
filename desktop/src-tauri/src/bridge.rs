@@ -399,8 +399,15 @@ impl BridgeClient {
     }
 
     async fn request(&self, id: String, method: &str, params: Value) -> Reply {
+        let inner_method = if method == "peers.rpc" {
+            params.get("method").and_then(|v| v.as_str()).unwrap_or(method)
+        } else {
+            method
+        };
         let deadline = if matches!(method, "updater.download" | "updater.install") {
             1900
+        } else if matches!(inner_method, "projects.gitPush" | "projects.gitCreatePr") {
+            195
         } else if method == "command.run" && params["action"] == "search" {
             30
         } else if matches!(

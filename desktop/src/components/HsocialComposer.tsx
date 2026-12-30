@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   AudioLines,
+  BookOpen,
   ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
@@ -55,6 +56,7 @@ import { AgentMark } from './AgentMark'
 import { AgentModelPicker, getModelEffortInfo } from './AgentModelPicker'
 import { consumeSkyTurnHandoff, joinSpeechSegments, startVoiceCapture, type VoiceCaptureHandle } from '../lib/voice-input'
 import { VoiceSkyOverlay, type SkyReplySnapshot } from './VoiceSkyOverlay'
+import { WikiQuickPicker } from '../features/wiki/WikiQuickPicker'
 import {
   appendInMemoryPromptHistory,
   DEFAULT_SLASH_COMMANDS,
@@ -198,6 +200,7 @@ interface HsocialComposerProps {
   telemetry?: SessionTelemetrySnapshot | null
   /** The agent's own step list for the running/last turn. */
   plan?: AgentPlan | null
+  projectId?: string | null
   projectName?: string | null
   onCompactContext?: () => Promise<void> | void
   compacting?: boolean
@@ -255,6 +258,7 @@ export function HsocialComposer({
   onCopyInstallCmd,
   telemetry = null,
   plan = null,
+  projectId = null,
   projectName = null,
   onCompactContext,
   compacting = false,
@@ -393,8 +397,8 @@ export function HsocialComposer({
       window.requestAnimationFrame(() => {
         textareaRef.current?.focus()
       })
-    })
-  }, [])
+    }, draftId)
+  }, [draftId])
   useLayoutEffect(() => {
     if (previous.current.text !== text || previous.current.attachments !== attachments) retry.current = undefined
     previous.current = { text, attachments }
@@ -424,6 +428,8 @@ export function HsocialComposer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const highlightBackdropRef = useRef<HTMLDivElement | null>(null)
   const [copiedLinkUrl, setCopiedLinkUrl] = useState<string | null>(null)
+  const [wikiPickerOpen, setWikiPickerOpen] = useState(false)
+  const [wikiInitialQuery, setWikiInitialQuery] = useState('')
   const detectedLinks = useMemo(() => extractLinksFromText(text), [text])
   const highlightedSegments = useMemo(
     () => (detectedLinks.length > 0 ? splitTextWithLinks(text) : null),
@@ -1617,6 +1623,13 @@ export function HsocialComposer({
               const val = e.target.value
               setTabCycle(null)
               setText(val)
+              const wikiMatch = val.match(/(?:^|\s)@wiki(?:\s([^\n]*))?$/i)
+              if (wikiMatch) {
+                setWikiInitialQuery(wikiMatch[1] || '')
+                setWikiPickerOpen(true)
+              } else if (wikiPickerOpen && !/@wiki/i.test(val)) {
+                setWikiPickerOpen(false)
+              }
               if (val === '/') {
                 setOpenMenu('plus')
               } else if (openMenu === 'plus' && text === '/' && val !== '/') {
@@ -1727,9 +1740,25 @@ export function HsocialComposer({
           )}
         </div>
 
+        {/* @wiki Quick Knowledge Picker */}
+        <WikiQuickPicker
+          open={wikiPickerOpen}
+          hostId={hostId}
+          projectId={projectId}
+          initialQuery={wikiInitialQuery}
+          onClose={() => setWikiPickerOpen(false)}
+          onPick={(refBlock) => {
+            setText((prev) => {
+              const stripped = prev.replace(/(?:^|\s)@wiki(?:\s[^\n]*)?$/i, '').trimEnd()
+              return stripped ? `${stripped}\n\n${refBlock}\n` : `${refBlock}\n`
+            })
+            textareaRef.current?.focus()
+          }}
+        />
+
         {/* Bottom Control Row */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          {/* Left Controls: + Quick Actions & Agent-Mapped Permission Mode Pill (Portal-backed) */}
+          {/* Left Controls: + Quick Actions, @wiki Reference & Agent-Mapped Permission Mode Pill (Portal-backed) */}
           <div className="flex items-center gap-1">
             <button
               ref={plusTriggerRef}
@@ -1745,6 +1774,22 @@ export function HsocialComposer({
               }}
             >
               <Plus size={15.5} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setWikiInitialQuery('')
+                setWikiPickerOpen((v) => !v)
+              }}
+              title={t('引用知识库词条（或输入 @wiki）', 'Reference wiki page (or type @wiki)')}
+              className="flex h-[28px] w-[28px] items-center justify-center rounded-[8px] transition hover:bg-[var(--bg-hover)]"
+              style={{
+                background: wikiPickerOpen ? 'var(--bg-selected)' : undefined,
+                color: wikiPickerOpen ? 'var(--text-primary)' : 'var(--icon-default)',
+              }}
+            >
+              <BookOpen size={14} />
             </button>
 
             <button

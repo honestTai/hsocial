@@ -19,7 +19,7 @@ import {
 } from './mobile-noise.mjs'
 import { StreamMux } from './stream-mux.mjs'
 import { desktopBlocked, relayTransport } from './relay-policy.mjs'
-import { confirmationFields } from './remote-manage.mjs'
+import { remoteErrorFields } from './remote-manage.mjs'
 
 const LAN_DIAL_WITH_RELAY_MS = 350
 const LAN_DIAL_PAIRING_MS = 8_000
@@ -1008,7 +1008,7 @@ export class PeerConnection {
         clearTimeout(pending.timer)
         const err = Object.assign(new Error(cleanStr(m.error?.message, 500, '远端请求失败')), {
           code: cleanStr(m.error?.code, 64, 'REMOTE_ERROR'),
-          ...confirmationFields(m.error),
+          ...remoteErrorFields(m.error),
         })
         pending.reject(err)
         break
@@ -1054,7 +1054,7 @@ export class PeerConnection {
                 error: {
                   code: typeof err?.code === 'string' ? err.code : 'ERROR',
                   message: cleanStr(err?.message || '远端请求失败', 500, '远端请求失败'),
-                  ...confirmationFields(err),
+                  ...remoteErrorFields(err),
                 },
               },
               reqGen,

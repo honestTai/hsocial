@@ -30,6 +30,12 @@ export const LazyPluginAppHost: LazyExoticComponent<ComponentType<any>> = lazy((
 export const LazySchedulesView: LazyExoticComponent<ComponentType<any>> = lazy(() =>
   import('../views/SchedulesView').then((m) => ({ default: m.SchedulesView })),
 )
+export const LazyWikiView: LazyExoticComponent<ComponentType<any>> = lazy(() =>
+  import('../views/WikiView').then((m) => ({ default: m.WikiView })),
+)
+export const LazySplitMonitorView: LazyExoticComponent<ComponentType<any>> = lazy(() =>
+  import('../features/sessions/split/SplitMonitorView').then((m) => ({ default: m.SplitMonitorView })),
+)
 export const LazyMarketplaceView: LazyExoticComponent<ComponentType<any>> = lazy(() =>
   import('../views/MarketplaceView').then((m) => ({ default: m.MarketplaceView })),
 )
@@ -90,6 +96,9 @@ export const LazyOnboardingModal: LazyExoticComponent<ComponentType<any>> = lazy
 )
 export const LazyProviderDeepLinkModal: LazyExoticComponent<ComponentType<any>> = lazy(() =>
   import('../components/ProviderDeepLinkModal').then((m) => ({ default: m.ProviderDeepLinkModal })),
+)
+export const LazyImportSessionsModal: LazyExoticComponent<ComponentType<any>> = lazy(() =>
+  import('../components/ImportSessionsModal').then((m) => ({ default: m.ImportSessionsModal })),
 )
 export const LazyRemoteDesktop: LazyExoticComponent<ComponentType<any>> = lazy(() =>
   import('../components/RemoteDesktop').then((m) => ({ default: m.RemoteDesktop })),

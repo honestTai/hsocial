@@ -1,6 +1,7 @@
 import { Loader2, MessageSquare } from 'lucide-react'
 import { Suspense, memo } from 'react'
 import { LazyFilePreviewPane } from '../../../app/workbench-registry'
+import type { SessionCanvasImageItem } from '../../canvas/InfiniteCanvasStage'
 import { useDesktopI18n } from '../../../lib/i18n'
 import type { ChatArtifact } from '../../../lib/session-artifacts'
 import type { SessionWorkspaceTab } from './session-tabs'
@@ -9,12 +10,17 @@ interface SessionArtifactPaneProps {
   tabs: readonly SessionWorkspaceTab[]
   activeTabId: string
   artifacts: ChatArtifact[]
+  sessionImages?: readonly SessionCanvasImageItem[]
   projectId?: string | null
+  projectPath?: string | null
+  sessionId?: string | null
+  worktreePath?: string | null
   hostId: string
   hostName: string
   onUpdateTabTarget: (tabId: string, nextTarget: string) => void
   onBackToChat: () => void
   onCloseTab: (tabId: string) => void
+  onToast?: (kind: 'success' | 'error' | 'info', title: string, detail?: string) => void
 }
 
 /**
@@ -26,12 +32,17 @@ export const SessionArtifactPane = memo(function SessionArtifactPane({
   tabs,
   activeTabId,
   artifacts,
+  sessionImages,
   projectId,
+  projectPath,
+  sessionId,
+  worktreePath,
   hostId,
   hostName,
   onUpdateTabTarget,
   onBackToChat,
   onCloseTab,
+  onToast,
 }: SessionArtifactPaneProps) {
   const { t } = useDesktopI18n()
 
@@ -61,10 +72,15 @@ export const SessionArtifactPane = memo(function SessionArtifactPane({
                   previewTarget={tab.target}
                   active={isActive}
                   artifacts={artifacts}
+                  sessionImages={sessionImages}
                   projectId={projectId}
+                  projectPath={projectPath}
+                  sessionId={sessionId}
+                  worktreePath={worktreePath}
                   remoteHostId={hostId === 'local' ? null : hostId}
                   remoteHostLabel={hostName}
                   onSelectPreviewTarget={(nextTarget: string) => onUpdateTabTarget(tab.id, nextTarget)}
+                  onToast={onToast}
                 />
               </Suspense>
             ) : (

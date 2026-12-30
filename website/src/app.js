@@ -472,6 +472,25 @@
     $$('[data-gh-stars]').forEach((el) => {
       el.textContent = stars > 0 ? `★ ${stars}` : '';
     });
+    $$('[data-gh-stars-pill]').forEach((el) => {
+      if (stars > 0) {
+        el.textContent = `Star · ${stars}`;
+        el.hidden = false;
+      } else {
+        el.textContent = '';
+        el.hidden = true;
+      }
+    });
+    const toastCount = $('#dl-star-toast-count');
+    if (toastCount) {
+      if (stars > 0) {
+        toastCount.textContent = `Star · ${stars}`;
+        toastCount.hidden = false;
+      } else {
+        toastCount.textContent = '';
+        toastCount.hidden = true;
+      }
+    }
   }
 
   function renderWorkbenchInteractive() {
@@ -1468,6 +1487,97 @@
     d.body.style.overflow = '';
   }
 
+  // Post-download lightweight GitHub Star toast (non-blocking, auto-fades after 12s, persists dismiss/star)
+  const DL_STAR_STORAGE_KEY = 'hsocial_dl_star_prompt';
+  const DL_STAR_AUTO_HIDE_MS = 12000;
+  let dlStarSessionSuppressed = false;
+  let dlStarAutoTimer = 0;
+  let dlStarHideTimer = 0;
+  let dlStarHovered = false;
+
+  function readDlStarPreference() {
+    if (dlStarSessionSuppressed) return 'starred';
+    try {
+      const saved = localStorage.getItem(DL_STAR_STORAGE_KEY);
+      if (saved === 'starred' || saved === 'dismissed') return saved;
+    } catch {}
+    try {
+      const sess = sessionStorage.getItem(DL_STAR_STORAGE_KEY);
+      if (sess === 'starred' || sess === 'dismissed') return sess;
+    } catch {}
+    return '';
+  }
+
+  function persistDlStarPreference(value) {
+    dlStarSessionSuppressed = true;
+    try { localStorage.setItem(DL_STAR_STORAGE_KEY, value); } catch {}
+    try { sessionStorage.setItem(DL_STAR_STORAGE_KEY, value); } catch {}
+  }
+
+  function isInstallerDownloadLink(anchor) {
+    if (!anchor || anchor.tagName !== 'A') return false;
+    const rawHref = anchor.getAttribute('href') || '';
+    if (!rawHref || rawHref.startsWith('#')) return false;
+    let pathname = '';
+    try {
+      pathname = new URL(rawHref, location.origin).pathname;
+    } catch {
+      pathname = rawHref.split(/[?#]/)[0];
+    }
+    if (/^\/dl\/(?:mac-arm(?:-zip)?|mac-intel|win-x64)(?:\/|$)/i.test(pathname)) return true;
+    if (anchor.matches('#hero-cta-btn, #cinema-dl-btn, #dl-mac-arm, #dl-mac-intel, #dl-win-exe')) {
+      return !/^\/(?:en\/)?download\/?$/i.test(pathname);
+    }
+    return false;
+  }
+
+  function clearDlStarTimers() {
+    if (dlStarAutoTimer) {
+      clearTimeout(dlStarAutoTimer);
+      dlStarAutoTimer = 0;
+    }
+    if (dlStarHideTimer) {
+      clearTimeout(dlStarHideTimer);
+      dlStarHideTimer = 0;
+    }
+  }
+
+  function hideDownloadStarToast(immediate = false) {
+    const toast = $('#dl-star-toast');
+    if (!toast) return;
+    clearDlStarTimers();
+    toast.classList.remove('is-open');
+    if (immediate || reducedMotion) {
+      toast.hidden = true;
+      return;
+    }
+    dlStarHideTimer = setTimeout(() => {
+      if (!toast.classList.contains('is-open')) toast.hidden = true;
+      dlStarHideTimer = 0;
+    }, 260);
+  }
+
+  function scheduleDownloadStarAutoHide(delayMs = DL_STAR_AUTO_HIDE_MS) {
+    if (dlStarAutoTimer) clearTimeout(dlStarAutoTimer);
+    dlStarAutoTimer = setTimeout(() => {
+      dlStarAutoTimer = 0;
+      if (!dlStarHovered) hideDownloadStarToast(false);
+    }, delayMs);
+  }
+
+  function showDownloadStarToast() {
+    if (readDlStarPreference()) return;
+    const toast = $('#dl-star-toast');
+    if (!toast) return;
+    clearDlStarTimers();
+    renderGithubLive();
+    toast.hidden = false;
+    requestAnimationFrame(() => {
+      toast.classList.add('is-open');
+    });
+    scheduleDownloadStarAutoHide(DL_STAR_AUTO_HIDE_MS);
+  }
+
   // Live Official Portal Hydration (/api/public/bootstrap, /api/marketplace/catalog?origin=hsocial & /api/releases/changelog)
   async function hydrateLivePortal() {
     if (!isLiveOrigin) return;
@@ -1729,8 +1839,50 @@
       }
       if (e.target.closest('#sp-modal-close') || e.target.id === 'sponsor-modal') {
         closeSponsorModal();
+        return;
+      }
+
+      if (e.target.closest('#dl-star-toast-close')) {
+        persistDlStarPreference('dismissed');
+        hideDownloadStarToast(false);
+        return;
+      }
+
+      if (e.target.closest('#dl-star-toast-cta')) {
+        persistDlStarPreference('starred');
+        hideDownloadStarToast(false);
+        return;
+      }
+
+      const dlAnchor = e.target.closest('a[href]');
+      if (dlAnchor && isInstallerDownloadLink(dlAnchor)) {
+        // Never intercept default download navigation or /dl/*?src=... attribution tracking
+        showDownloadStarToast();
       }
     });
+
+    const dlStarToast = $('#dl-star-toast');
+    if (dlStarToast) {
+      const pauseAutoHide = () => {
+        dlStarHovered = true;
+        if (dlStarAutoTimer) {
+          clearTimeout(dlStarAutoTimer);
+          dlStarAutoTimer = 0;
+        }
+      };
+      const resumeAutoHide = () => {
+        dlStarHovered = false;
+        if (!dlStarToast.hidden && dlStarToast.classList.contains('is-open')) {
+          scheduleDownloadStarAutoHide(4500);
+        }
+      };
+      dlStarToast.addEventListener('mouseenter', pauseAutoHide);
+      dlStarToast.addEventListener('mouseleave', resumeAutoHide);
+      dlStarToast.addEventListener('focusin', pauseAutoHide);
+      dlStarToast.addEventListener('focusout', (ev) => {
+        if (!dlStarToast.contains(ev.relatedTarget)) resumeAutoHide();
+      });
+    }
 
     const mktSearch = $('#mkt-search');
     if (mktSearch) {
@@ -1744,6 +1896,7 @@
       if (e.key === 'Escape') {
         closeSponsorModal();
         setMobileMenuOpen(false);
+        hideDownloadStarToast(false);
       }
     });
 

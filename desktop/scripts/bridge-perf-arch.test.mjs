@@ -8,7 +8,7 @@ import { DashboardStore } from '../bridge/dashboard-store.mjs'
 import { AcpHost, sanitizeSessionForClient } from '../bridge/acp-host.mjs'
 import { MobileLink, digestSession } from '../bridge/mobile-link.mjs'
 import { AgentEventLog } from '../bridge/agent-event-log.mjs'
-import { projectSessionDigest, prioritize } from '../bridge/sessions/digest.mjs'
+import { digestPage, projectSessionDigest, prioritize } from '../bridge/sessions/digest.mjs'
 import { liveRetry, projectionStats } from '../bridge/sessions/projection.mjs'
 import { retainedSlice, toolOutputTail } from '../bridge/sessions/text.mjs'
 import { createRpcRegistry } from '../bridge/rpc/registry.mjs'
@@ -326,10 +326,12 @@ test('mobile and peer prioritize 500 before reading bodies and keep the snapshot
   cold.repository.files.read = (...args) => { reads++; return read(...args) }
   const peer = { role: 'peer', grant: 'confirm_writes', stage: 'open', deviceId: 'peer' }
   const link = new MobileLink({ homeDir: join(home, 'mobile'), dispatch: () => assert.fail('unexpected dispatch'),
-    subscribeEvents: () => () => {}, readSessionDigests: async () => cold.readSessionDigests(new Set()),
+    subscribeEvents: () => () => {}, readSessionDigests: async () => digestPage(cold.readSessionDigests(new Set()), cold.sessionCount),
     readSessionsSnapshot: async () => assert.fail('fallback called') })
   t.after(() => link.dispose())
   const result = await link.handleMethod(peer, 'mobile.sessions', {})
+  assert.equal(result.totalCount, 502)
+  assert.equal(result.truncated, true)
   assert.deepEqual(result.sessions.map((s) => s.id), expected)
   assert.equal(reads, 500)
   assert.equal(cold.sessionCacheStats().residentDetails, 0)
@@ -337,7 +339,19 @@ test('mobile and peer prioritize 500 before reading bodies and keep the snapshot
   assert.equal(reads, 500)
   link.readSessionDigests = null
   link.readSessionsSnapshot = async () => ({ sessions: rows.map((s) => sanitizeSessionForClient({ ...s, entries: [] })) })
-  assert.deepEqual((await link.handleMethod(peer, 'mobile.sessions', {})).sessions, result.sessions)
+  assert.deepEqual(await link.handleMethod(peer, 'mobile.sessions', {}), result)
+  for (const count of [0, 499, 500, 501]) {
+    const snapshot = { sessions: rows.slice(0, count) }
+    link.readSessionsSnapshot = async () => snapshot
+    link.dispatch = async method => method === 'acp.sessions' ? snapshot : null
+    for (const fallback of ['snapshot', 'dispatch']) {
+      if (fallback === 'dispatch') link.readSessionsSnapshot = null
+      const page = await link.handleMethod(peer, 'mobile.sessions', {})
+      assert.equal(page.sessions.length, Math.min(count, 500))
+      assert.equal(page.totalCount, count)
+      assert.equal(page.truncated, count > 500)
+    }
+  }
 
   // Normal sessions must not be starved out of the 500-item digest window by >500 newer scheduled runs
   const mixed = [

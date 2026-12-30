@@ -1,3 +1,5 @@
+import { downloadFields, previewTooLarge } from './file-preview-error.mjs'
+import { GIT_ACTIONS } from './project-git.mjs'
 import { mcpManageMethods, remoteText, remoteMcpView } from './mcp/remote.mjs'
 import { redact } from '../../dist/core/log.js'
 
@@ -9,6 +11,9 @@ import { redact } from '../../dist/core/log.js'
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 const pick = (value, keys) => Object.fromEntries(keys.filter((k) => value?.[k] !== undefined).map((k) => [k, value[k]]))
 const only = (...keys) => (params) => pick(params, keys)
+// Transfers use their own authenticated dispatch rather than the management RPC dispatcher.
+export const openExportParams = only('target', 'sessionId', 'worktreePath', 'projectId')
+
 function googleStatus({ google } = {}) {
   const status = pick(google, ['available','connected','expired','signingIn','email','enabledServiceIds'])
   status.services = (google?.services || []).map(only('id','name','enName','description','enDescription','kind','group','granted','enabled'))
@@ -49,6 +54,10 @@ const market = (s) => s && {
 const marketAction = (r) => ({ ok: r?.ok !== false, pluginId: r?.pluginId ?? null })
 
 // Never forward arbitrary error details or free-form summaries across a device boundary.
+export function remoteErrorFields(error) {
+  return error?.code === 'too_large' ? downloadFields(error.detail?.file) : confirmationFields(error)
+}
+
 export function confirmationFields(error) {
   if (error?.code !== 'CONFIRM_REQUIRED' || !error.detail) return {}
   const { platform, resource, action, confirmToken } = error.detail
@@ -99,7 +108,7 @@ const usageSessions = (r) => ({
 })
 const file = (res) => {
   if (Number(res?.file?.size || 0) > MAX_FILE_BYTES) {
-    throw Object.assign(new Error('文件超过跨设备预览上限 (8 MB)'), { code: 'too_large' })
+    throw previewTooLarge(res.file)
   }
   return res
 }
@@ -178,8 +187,17 @@ const confirmed = (...keys) => (params) => ({ ...pick(params, keys), confirm: tr
 const SLOW_MS = 180_000
 const read = (grant, spec = {}) => ({ grant, ...spec })
 const write = (spec = {}) => ({ grant: 'full', write: true, ...spec })
+const syncParams = (...keys) => (params, context = {}) => ({
+  ...pick(params, keys), _grant: context.grant, _deviceId: context.deviceId,
+  _peerHostId: context.peerHostId, _check: context.check,
+})
 
 const METHODS = {
+  'sync.manifest': read('readonly', { params: syncParams('domains', 'known') }),
+  'sync.pull': read('readonly', { params: syncParams('wiki', 'memory', 'data') }),
+  'sync.push': write({ grant: 'confirm_writes', params: syncParams('wiki', 'memory', 'data') }),
+  'sync.notify': read('readonly', { params: syncParams('sourceHostId', 'domains') }),
+
   // Tools and marketplace
   'plugins.list': read('readonly', { params: only(), result: tools }),
   'plugins.refresh': read('confirm_writes', { params: only(), result: tools, timeoutMs: 60_000 }),
@@ -260,6 +278,20 @@ const METHODS = {
   'agentLogin.submit': write({ params: only('agentId', 'code') }),
   'agentLogin.cancel': write({ params: only('agentId') }),
 
+  'wiki.listVaults': read('readonly', { params: only(), result: r => ({
+    vaults: r.vaults.map(only('id', 'kind', 'name', 'projectId', 'pageCount', 'rawCount', 'exists')),
+  }) }),
+  'wiki.listPages': read('readonly', { params: only('vaultId', 'tag', 'query') }),
+  'wiki.readPage': read('readonly', { params: only('vaultId', 'slug') }),
+  'wiki.search': read('readonly', { params: only('query', 'vaultId', 'limit') }),
+  'wiki.graph': read('readonly', { params: only('vaultId') }),
+  'wiki.readRaw': read('readonly', { params: only('vaultId', 'name') }),
+  'wiki.listRaw': read('readonly', { params: only('vaultId') }),
+  'wiki.savePage': write({ grant: 'confirm_writes', params: only('vaultId', 'slug', 'title', 'body', 'tags', 'sources', 'mode', 'expectedVersion') }),
+  'wiki.deletePage': write({ grant: 'confirm_writes', params: only('vaultId', 'slug', 'confirmed', 'expectedVersion') }),
+  // A paired device may supply text, never a path on the execution host.
+  'wiki.ingestRaw': write({ grant: 'confirm_writes', params: only('vaultId', 'name', 'content') }),
+
   // What the agents on this computer remember
   'memory.list': read('confirm_writes', { params: only() }),
   'memory.save': write({ params: only('id', 'text', 'projectId') }),
@@ -284,11 +316,22 @@ const METHODS = {
   'projects.remove': write({ params: only('id') }),
   'projects.shareGit': write({ params: only('id', 'enabled') }),
   'projects.shareExports': write({ params: only('id', 'enabled') }),
-  'projects.files': read('full'),
-  'projects.readFile': read('full'),
-  'projects.gitStatus': read('full'),
-  'projects.gitDiff': read('full'),
-  'files.readAgent': read('full', { params: (p) => ({ target: String(p.target || ''), known: p.known, original: p.original === true, remote: true }), result: file }),
+  'projects.tree': read('full', { params: only('id', 'projectId', 'relDir', 'worktreePath') }),
+  'projects.files': read('full', { params: only('id', 'projectId', 'relDir', 'worktreePath') }),
+  'projects.readFile': read('full', { params: only('id', 'projectId', 'relPath', 'worktreePath') }),
+  'projects.branches': read('full', { params: only('projectId', 'summaryOnly', 'worktreePath') }),
+  'projects.switchBranch': write({ params: only('projectId', 'worktreePath', 'kind', 'name', 'expectedBranch', 'expectedHead', 'confirmed') }),
+  'projects.gitStatus': read('full', { params: only('id', 'projectId', 'worktreePath') }),
+  'projects.gitDiff': read('full', { params: only('id', 'projectId', 'worktreePath', 'relPath', 'staged') }),
+  ...Object.fromEntries(Object.entries(GIT_ACTIONS).map(([name, spec]) => {
+    const options = { params: only(...spec.params), ...(spec.slowTimeout ? { timeoutMs: SLOW_MS } : {}) }
+    return ['projects.' + name, spec.access === 'read' ? read('full', options) : write(options)]
+  })),
+  'files.readAgent': read('readonly', {
+    params: (p, ctx) => ({ ...pick(p, ['projectId', 'sessionId', 'worktreePath']), target: String(p.target || ''),
+      known: p.known, original: p.original === true, remote: true, _grant: ctx?.grant || 'readonly' }),
+    result: file,
+  }),
 
   // Settings
   'usage.summary': read('readonly', { params: only('forceRefresh'), result: usage, timeoutMs: 60_000 }),

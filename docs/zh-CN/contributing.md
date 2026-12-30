@@ -69,4 +69,4 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 - 每个 PR 尽量聚焦单一明确改动。
 - 为新特性或缺陷修复补充离线自动化测试。
-- 提交 PR 即表示你同意贡献内容遵循本项目的 [GNU AGPL-3.0](../../LICENSE) 许可证。
+- 提交 PR 即表示你同意贡献内容遵循本项目的 [MIT](../../LICENSE) 许可证。

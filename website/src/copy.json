@@ -91,7 +91,7 @@
   "zh": {
     "metaTitle": "hsocial — 让你的 Agent 与设备，开始彼此社交",
     "metaDesc": "hsocial 是开源的本地多设备 AI Agent 协同工作台。让 Mac、Windows、Linux 服务器上的 29 款引擎像团队一样实时分工与拓扑协作，共享记忆与 MCP；五端一次配对互相引荐，随时在 iOS / Android 审批或 4K 接管桌面。全程 Noise IK 端到端加密。",
-    "keywords": "hsocial,AI Agent社交,多设备多Agent拓扑,开源AI工作台,Claude Code客户端,Codex桌面端,Antigravity,MCP控制中心,工作台插件市场,4K远程桌面,本地语音输入,后台电脑操控,Noise IK加密,Linux无头节点,iOS,Android,AGPL-3.0",
+    "keywords": "hsocial,AI Agent社交,多设备多Agent拓扑,开源AI工作台,Claude Code客户端,Codex桌面端,Antigravity,MCP控制中心,工作台插件市场,4K远程桌面,本地语音输入,后台电脑操控,Noise IK加密,Linux无头节点,iOS,Android,MIT",
     "nav": {
       "overview": "概览",
       "workbench": "工作台",
@@ -149,7 +149,7 @@
       "ribbonPrefix": "现已发布",
       "ribbonBody": "多设备多 Agent 实时工作流拓扑、独立 MCP 控制中心 v2、工作台应用插件与五端开源互联",
       "ribbonLink": "查看更新日志",
-      "eyebrow": "AGPL-3.0 开源 · 五端原生 · Noise IK 端到端加密",
+      "eyebrow": "MIT 开源 · 五端原生 · Noise IK 端到端加密",
       "h1a": "让你的 Agent 与设备，",
       "h1b": "开始彼此社交。",
       "h1bNoDot": "开始彼此社交",
@@ -611,8 +611,11 @@
       "winMeta": "Windows 10 / 11 (x64) · 内置 Node.js v24",
       "winDesc": "原生 Tauri v2 工作台，内置独立 Rust 4K/60fps 硬件远程桌面被控端（DXGI + Media Foundation），免装额外运行库。",
       "winBtn": "下载 Windows 安装包 (.exe)",
+      "winFormatsLabel": "原生安装包支持",
       "winSigningNote": "Microsoft Store 微软签名 MSIX 版筹备上架中 · 直链包附 SHA256SUMS.txt",
       "winSigningPolicy": "代码签名策略",
+      "ossLead": "hsocial 基于 MIT 协议完全开源，欢迎在 GitHub 查阅源码或顺手点个 Star。",
+      "ossCta": "访问 GitHub 仓库 ↗",
       "ariaCliTabs": "命令行与 Linux 节点切换",
       "altLogo": "hsocial 图标",
       "altIphone": "hsocial 移动端伴侣界面",
@@ -632,7 +635,7 @@
       "faqs": [
         {
           "q": "hsocial 收费吗？需要注册账号或买卡密吗？",
-          "a": "完全免费开源（AGPL-3.0）。无云端账号体系、无会员墙、无卡密激活码。所有 Agent 直接使用你自己的官方订阅、本地 Ollama 或第三方模型 API。"
+          "a": "完全免费开源（MIT）。无云端账号体系、无会员墙、无卡密激活码。所有 Agent 直接使用你自己的官方订阅、本地 Ollama 或第三方模型 API。"
         },
         {
           "q": "出门在外手机怎么连回电脑和服务器？",
@@ -671,7 +674,7 @@
     "sponsors": {
       "eyebrow": "生态合作伙伴",
       "title": "与值得信赖的基础设施同行。",
-      "sub": "hsocial 坚持 AGPL-3.0 开源免费，版本分发、基础设施与长期迭代由生态伙伴共同支持。",
+      "sub": "hsocial 坚持 MIT 开源免费，版本分发、基础设施与长期迭代由生态伙伴共同支持。",
       "applyCardTitle": "加入生态共建席位",
       "applyCardSub": "支持品牌冠名、团队展位与个人致谢，审核通过后同步展示于官网与 GitHub README。",
       "applyTiers": [
@@ -716,7 +719,7 @@
           "title": "4. 联网说明、代码签名与联系方式",
           "paragraphs": [
             "桌面端发布版仅向 `https://hsocial.app/api/updater/latest.json` 发起匿名只读 HTTPS 请求校验离线 Ed25519 签名版本元数据（可在设置中关闭，不附带设备标识或个人数据）。其余所有网络请求——包括可选免费/自建中继、模型供应商 API、官方市场插件与可选 Google OAuth——均仅在用户主动配置或触发时发生。",
-            "hsocial 基于 GNU AGPL-3.0 协议开源，你随时可以在 GitHub 上审计全部源代码、发布签名策略与安全架构。如有隐私咨询或安全漏洞反馈，欢迎发送邮件至 `{email}` 或通过 GitHub 提交反馈。"
+            "hsocial 基于 MIT 协议开源，你随时可以在 GitHub 上审计全部源代码、发布签名策略与安全架构。如有隐私咨询或安全漏洞反馈，欢迎发送邮件至 `{email}` 或通过 GitHub 提交反馈。"
           ]
         }
       ],
@@ -806,7 +809,7 @@
           "at": 10.8
         },
         {
-          "name": "AGPL-3.0 开源",
+          "name": "MIT 开源",
           "at": 13.6
         }
       ],
@@ -816,8 +819,13 @@
       "pause": "暂停",
       "fs": "全屏"
     },
+    "downloadToast": {
+      "title": "安装包已开始下载",
+      "body": "hsocial 开源免费、无商业套路，顺手点个 Star 就是最大支持",
+      "cta": "去 GitHub 点 Star ↗",
+      "closeAria": "关闭下载提示"
+    },
     "footer": {
-      "tagline": "开源本地多设备 AI 协同工作台，让 Agent 与设备安全社交。",
       "cols": {
         "explore": "探索产品",
         "get": "获取与部署",
@@ -849,13 +857,13 @@
         "sponsor": "申请成为赞助商",
         "hrouter": "HRouter（首席伙伴）"
       },
-      "legal": "基于 GNU AGPL-3.0 协议开源 · 五端原生 · 无云端账号 · 无追踪 Cookie"
+      "legal": "基于 MIT 协议开源 · 五端原生 · 无云端账号 · 无追踪 Cookie"
     }
   },
   "en": {
     "metaTitle": "hsocial — Where your agents and devices socialize",
     "metaDesc": "Open-source local-first multi-device AI Agent workbench. Let 29 engines collaborate across Mac, Windows, and Linux with live DAG topology, shared memory & MCP Control Center v2, while your five devices pair once over Noise IK and stay in command from iOS or Android.",
-    "keywords": "hsocial,AI agent social network,multi-device multi-agent topology,open source AI workbench,Claude Code GUI,Codex desktop,Antigravity,MCP Control Center,workspace-app marketplace,4K remote desktop,local voice input,silent computer control,Noise IK E2EE,iOS,Android,AGPL-3.0",
+    "keywords": "hsocial,AI agent social network,multi-device multi-agent topology,open source AI workbench,Claude Code GUI,Codex desktop,Antigravity,MCP Control Center,workspace-app marketplace,4K remote desktop,local voice input,silent computer control,Noise IK E2EE,iOS,Android,MIT",
     "nav": {
       "overview": "Overview",
       "workbench": "Workbench",
@@ -913,7 +921,7 @@
       "ribbonPrefix": "Now available",
       "ribbonBody": "Multi-device multi-agent workflow topology, MCP Control Center v2, Workspace Apps & 5-platform open-source mesh",
       "ribbonLink": "See what's new",
-      "eyebrow": "AGPL-3.0 Open Source · 5 Native Platforms · Noise IK E2EE",
+      "eyebrow": "MIT Open Source · 5 Native Platforms · Noise IK E2EE",
       "h1a": "Where your agents and devices",
       "h1b": "socialize and ship together.",
       "h1bNoDot": "socialize and ship together",
@@ -1375,8 +1383,11 @@
       "winMeta": "Windows 10 / 11 (x64) · Bundled Node.js v24",
       "winDesc": "Native Tauri v2 workbench with standalone Rust 4K/60fps hardware Remote Desktop host (DXGI + Media Foundation) and zero extra runtime installs.",
       "winBtn": "Download Windows Installer (.exe)",
+      "winFormatsLabel": "Native installers",
       "winSigningNote": "Microsoft Store signed MSIX onboarding in progress · Direct .exe ships with SHA256SUMS.txt",
       "winSigningPolicy": "Code signing policy",
+      "ossLead": "hsocial is 100% open-source under the MIT License. Explore the source or star us on GitHub.",
+      "ossCta": "Open GitHub Repo ↗",
       "ariaCliTabs": "Switch between CLI and Linux node commands",
       "altLogo": "hsocial app icon",
       "altIphone": "hsocial mobile companion preview",
@@ -1396,7 +1407,7 @@
       "faqs": [
         {
           "q": "Is hsocial free? Do I need an account or license key?",
-          "a": "100% free and open-source under AGPL-3.0. No cloud accounts, no paywalls, and no license keys. Agents use your own official subscriptions, local Ollama, or third-party APIs."
+          "a": "100% free and open-source under the MIT License. No cloud accounts, no paywalls, and no license keys. Agents use your own official subscriptions, local Ollama, or third-party APIs."
         },
         {
           "q": "How do I connect from mobile outside my home network?",
@@ -1435,7 +1446,7 @@
     "sponsors": {
       "eyebrow": "Ecosystem Partners",
       "title": "Backed by infrastructure we trust.",
-      "sub": "hsocial stays free and open-source under AGPL-3.0, supported by ecosystem partners and community backers.",
+      "sub": "hsocial stays free and open-source under the MIT License, supported by ecosystem partners and community backers.",
       "applyCardTitle": "Partner with hsocial",
       "applyCardSub": "Premier placements, company slots, and individual backers featured across hsocial.app and our GitHub README.",
       "applyTiers": [
@@ -1480,7 +1491,7 @@
           "title": "4. Network Disclosure, Code Signing & Contact",
           "paragraphs": [
             "Desktop releases perform an anonymous, read-only HTTPS request to `https://hsocial.app/api/updater/latest.json` to verify Ed25519-signed release metadata (configurable in settings; zero device identifiers or personal data sent). All other network traffic — including optional free/self-hosted relays, AI provider APIs, marketplace plugins, and optional Google OAuth — occurs strictly when configured or triggered by the user.",
-            "hsocial is open-source under GNU AGPL-3.0. You can audit the full source code, release signing rules, and security architecture on GitHub at any time. For privacy inquiries or security reports, please contact `{email}` or open a report via GitHub."
+            "hsocial is open-source under the MIT License. You can audit the full source code, release signing rules, and security architecture on GitHub at any time. For privacy inquiries or security reports, please contact `{email}` or open a report via GitHub."
           ]
         }
       ],
@@ -1580,6 +1591,12 @@
       "pause": "Pause",
       "fs": "Fullscreen"
     },
+    "downloadToast": {
+      "title": "Download started",
+      "body": "hsocial is open-source and free. A GitHub Star helps more devs discover it.",
+      "cta": "Star on GitHub ↗",
+      "closeAria": "Dismiss download notice"
+    },
     "footer": {
       "tagline": "Open-source local-first workspace where agents and devices socialize securely.",
       "cols": {
@@ -1613,7 +1630,7 @@
         "sponsor": "Become a Sponsor",
         "hrouter": "HRouter (Premier Partner)"
       },
-      "legal": "Open-source under GNU AGPL-3.0 · 5 Native Platforms · Zero cloud accounts · Zero tracking cookies"
+      "legal": "Open-source under the MIT License · 5 Native Platforms · Zero cloud accounts · Zero tracking cookies"
     }
   }
 }

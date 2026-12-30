@@ -46,6 +46,20 @@ describe('log.redact', () => {
     ).toEqual({ headers: { Cookie: '***', 'x-token': '***', accept: '*/*' }, scopes: { main: { cookies: '***' } }, n: 1 })
   })
 
+  it('转义 JSON、命令行参数和带注释的多行凭证不会留在日志里', () => {
+    const marker = 'example' + 'Marker'
+    const nested = JSON.stringify({ client_secret: marker })
+    for (const line of [JSON.stringify({ nested }), JSON.stringify(JSON.stringify(nested)),
+      String.raw`trace \"api_key\": \"${marker}\"`, `client_secret: | # info\n  first\n  ${marker}`,
+      `api_key: >- # info\r\n  ${marker}`, `cmd --secret-key '${marker} extra'`, `cmd -p ${marker}`,
+      `--cookie ${marker}`, `--cookies=${marker}`, `-b=${marker}`, `--authorization Bearer ${marker}`,
+      `--token "Bearer ${marker}"`, `cookie: | # note\r\n  first\r\n\r\n  ${marker}\r\npublic: visible`]) {
+      expect(String(redact(line)).includes(marker)).toBe(false)
+    }
+    const plain = JSON.stringify({ nested: JSON.stringify({ title: 'hello' }) })
+    expect(redact(plain)).toBe(plain)
+  })
+
   it('字符串里的 key=value / key: value 也打码', () => {
     expect(redact('GET /a?access_token=abc&x=1')).toBe('GET /a?access_token=***&x=1')
     expect(redact('Authorization: Bearer xyz')).toBe('Authorization: Bearer ***')

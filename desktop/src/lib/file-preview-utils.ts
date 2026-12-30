@@ -169,14 +169,18 @@ export function isDeliverableArtifactReference(raw: string): boolean {
   return DELIVERABLE_RICH_EXTS.has(ext)
 }
 
-export function extractPreviewableFilesFromText(text: string): string[] {
+export function extractPreviewableFilesFromText(
+  text: string,
+  options?: { caseInsensitive?: boolean },
+): string[] {
   const found: string[] = []
   const seen = new Set<string>()
   // Code samples (including a fence still streaming) must not trigger automatic image reads.
   const prose = text.replace(/^[ \t]*```[^\n]*\n[\s\S]*?(?:^[ \t]*```[ \t]*$|(?![\s\S]))/gm, '')
   for (const candidate of artifactPaths(prose)) {
     if (!isDeliverableArtifactReference(candidate)) continue
-    const key = candidate.replace(/\\/g, '/').toLowerCase()
+    const norm = candidate.replace(/\\/g, '/')
+    const key = (options?.caseInsensitive ?? isWindowsLikePath(candidate)) ? norm.toLowerCase() : norm
     if (seen.has(key)) continue
     seen.add(key)
     found.push(candidate)
@@ -198,12 +202,17 @@ export const attachmentTarget = (file: { id: string; path?: string }) =>
  * can be read, so an artifact stored elsewhere has no target there.
  */
 export function artifactTarget(
-  artifact: { relPath: string; projectId?: string }, sessionId: string, fullAccess = true,
+  artifact: { relPath: string; projectId?: string },
+  sessionId: string,
+  fullAccess = true,
+  options?: { worktree?: boolean; sessionFiles?: boolean },
 ): string | null {
   const { relPath, projectId } = artifact
+  if (options?.worktree) return `session-files/${sessionId}/${relPath}`
   if (fullAccess) return projectId ? `project-files/${projectId}/${relPath}` : `session-files/${sessionId}/${relPath}`
-  if (!projectId) return `workspace/${relPath}`
-  return relPath.startsWith('exports/') ? `project-exports/${projectId}/${relPath.slice('exports/'.length)}` : null
+  if (!projectId) return options?.sessionFiles ? `session-files/${sessionId}/${relPath}` : `workspace/${relPath}`
+  if (relPath.startsWith('exports/')) return `project-exports/${projectId}/${relPath.slice('exports/'.length)}`
+  return options?.sessionFiles ? `session-files/${sessionId}/${relPath}` : null
 }
 
 /** Rendered in the preview panel; every other project file opens as source. */
@@ -219,7 +228,7 @@ export function rendersInPreview(path: string): boolean {
  */
 export function resolveChatFileTarget(
   rawTarget: string,
-  activeProject: { id: string; path?: string | null } | null,
+  activeProject: { id: string; path?: string | null; worktreePath?: string | null; caseInsensitive?: boolean } | null,
   sessionId?: string | null,
 ): { mode: 'project'; projectId: string; relPath: string } | { mode: 'preview'; target: string } {
   let clean = String(rawTarget || '').trim()
@@ -235,24 +244,30 @@ export function resolveChatFileTarget(
   const lower = norm.toLowerCase()
   if (isAgentFileTarget(norm) || attachmentTargetId(norm)) return { mode: 'preview', target: norm }
 
+  const fold =
+    activeProject?.caseInsensitive ??
+    (isWindowsLikePath(rawTarget) || isWindowsLikePath(activeProject?.path) || isWindowsLikePath(activeProject?.worktreePath))
+  const startsWithDir = (value: string, prefix: string) =>
+    fold ? value.toLowerCase().startsWith(prefix.toLowerCase()) : value.startsWith(prefix)
+
   const isAbs = norm.startsWith('/') || norm.startsWith('~/') || /^[a-zA-Z]:\//.test(norm)
   const projectId = activeProject?.id || ''
   // The workspace index lists documents only: source files there are read directly.
   if (sessionId && !isAbs && !(extractLowerExtension(lower.split('/').pop() || '') in PREVIEW_EXT_MAP)
-    && (lower.startsWith('workspace/') || !projectId)) {
+    && (startsWithDir(norm, 'workspace/') || !projectId)) {
     return { mode: 'preview', target: `session-files/${sessionId}/${norm}` }
   }
 
   // Explicit canonical preview roots always go to FilePreviewPane
-  if (/^(?:workspace|home-exports|project-exports)\//.test(lower)) {
+  if (startsWithDir(norm, 'workspace/') || /^(?:home-exports|project-exports)\//.test(norm)) {
     return { mode: 'preview', target: norm }
   }
 
-  const projectPath = String(activeProject?.path || '')
+  const projectPath = String(activeProject?.worktreePath || activeProject?.path || '')
     .replace(/\\/g, '/')
     .replace(/\/+$/, '')
 
-  if (projectId && lower.startsWith('exports/')) {
+  if (projectId && startsWithDir(norm, 'exports/')) {
     return { mode: 'preview', target: `project-exports/${projectId}/${norm.slice('exports/'.length)}` }
   }
 
@@ -263,11 +278,10 @@ export function resolveChatFileTarget(
   // Absolute path inside the active project
   if (projectId && projectPath) {
     const prefix = `${projectPath}/`
-    const matchesPrefix =
-      norm.startsWith(prefix) || norm.toLowerCase().startsWith(prefix.toLowerCase())
+    const matchesPrefix = fold ? norm.toLowerCase().startsWith(prefix.toLowerCase()) : norm.startsWith(prefix)
     if (matchesPrefix) {
       const relPath = norm.slice(prefix.length)
-      if (relPath.toLowerCase().startsWith('exports/')) {
+      if (startsWithDir(relPath, 'exports/')) {
         return { mode: 'preview', target: `project-exports/${projectId}/${relPath.slice('exports/'.length)}` }
       }
       if (relPath && !relPath.split('/').includes('..')) {
@@ -277,7 +291,7 @@ export function resolveChatFileTarget(
   }
 
   // Relative project file path (not starting with `/`, `~/`, or a Windows drive)
-  if (projectId && !isAbs && norm && !norm.split('/').includes('..') && !lower.startsWith('exports/')) {
+  if (projectId && !isAbs && norm && !norm.split('/').includes('..') && !startsWithDir(norm, 'exports/')) {
     return projectFile(norm)
   }
 
@@ -289,22 +303,151 @@ export function resolveChatFileTarget(
   return { mode: 'preview', target: rawTarget }
 }
 
+function isWindowsLikePath(p?: string | null): boolean {
+  if (!p) return false
+  return /^[a-zA-Z]:[/\\]/.test(p) || p.includes('\\')
+}
+
+function cleanRawPath(raw: string): string {
+  let s = String(raw || '').trim().replace(/\\/g, '/')
+  if (!s) return ''
+  if (/^file:\/\//i.test(s)) {
+    try {
+      s = decodeURIComponent(new URL(s).pathname || '').replace(/^\/(?=[a-zA-Z]:\/)/, '')
+    } catch {}
+  }
+  return s
+}
+
+function normalizePathSlashes(raw: string): { path: string; hadPosixRoot: boolean } {
+  let s = cleanRawPath(raw)
+  if (!s) return { path: '', hadPosixRoot: false }
+  const hadPosixRoot = s.startsWith('/') && !/^\/+[a-zA-Z]:\//.test(s)
+  s = s.replace(/^\/+(?=[a-zA-Z]:\/)/, '').replace(/^\.\//, '').replace(/\/+/g, '/').replace(/\/+$/, '')
+  return { path: s, hadPosixRoot }
+}
+
+/**
+ * Produces a canonical comparison key for any file reference or preview target.
+ * Unwraps `session-files/<sid>/` BEFORE collapsing slashes so POSIX absolute paths
+ * (`session-files/s1//tmp/a.png`) preserve their leading `/` and never collide with
+ * relative paths (`tmp/a.png`). Applies host path case rules uniformly across
+ * directory prefixes and filenames, and keeps distinct worktree vs main-checkout roots separate.
+ */
+export function canonicalFileKey(
+  raw: string,
+  project?: { id: string; path?: string | null; worktreePath?: string | null; caseInsensitive?: boolean } | null,
+): string {
+  const rawCleaned = cleanRawPath(raw).replace(/^\.\//, '')
+  if (!rawCleaned) return ''
+
+  const fold =
+    project?.caseInsensitive ??
+    (isWindowsLikePath(raw) || isWindowsLikePath(project?.path) || isWindowsLikePath(project?.worktreePath))
+  const cmp = (v: string) => (fold ? v.toLowerCase() : v)
+  const startsWithDir = (value: string, prefix: string) => cmp(value).startsWith(cmp(prefix))
+
+  const hasSeparateWorktree = Boolean(
+    project?.worktreePath &&
+      project?.path &&
+      cmp(normalizePathSlashes(project.worktreePath).path) !== cmp(normalizePathSlashes(project.path).path),
+  )
+
+  const matchProjectRoot = (candidate: string): string | null => {
+    if (!project?.id) return null
+    const cleanCand = candidate.replace(/^\/+(?=[a-zA-Z]:\/)/, '')
+    if (!cleanCand.startsWith('/') && !isWindowsLikePath(cleanCand)) return null
+    const roots: Array<{ raw: string; scope: 'active' | 'main' }> = []
+    if (project.worktreePath) roots.push({ raw: project.worktreePath, scope: 'active' })
+    if (project.path) roots.push({ raw: project.path, scope: hasSeparateWorktree ? 'main' : 'active' })
+
+    for (const { raw: rootRaw, scope } of roots) {
+      const root = normalizePathSlashes(rootRaw).path
+      if (!root) continue
+      const rootWithSlash = `${root}/`
+      if (cmp(cleanCand).startsWith(cmp(rootWithSlash))) {
+        const rel = cleanCand.slice(rootWithSlash.length)
+        if (scope === 'main') {
+          return `main-checkout/${project.id}/${rel}`
+        }
+        return startsWithDir(rel, 'exports/')
+          ? `project-exports/${project.id}/${rel.slice('exports/'.length)}`
+          : `project-files/${project.id}/${rel}`
+      }
+    }
+    return null
+  }
+
+  let s = ''
+  // Unwrap `session-files/<sid>/<inner>` BEFORE collapsing `//` so POSIX `/abs` stays absolute.
+  const sessionMatch = /^session-files\/[^/]+\/(.+)$/.exec(rawCleaned)
+  if (sessionMatch) {
+    const inner = normalizePathSlashes(sessionMatch[1]).path
+    const mapped = matchProjectRoot(inner)
+    if (mapped) {
+      s = mapped
+    } else if (project?.id && startsWithDir(inner, 'exports/')) {
+      s = `project-exports/${project.id}/${inner.slice('exports/'.length)}`
+    } else if (startsWithDir(inner, 'workspace/')) {
+      s = `workspace/${inner.slice('workspace/'.length)}`
+    } else if (project?.id && !inner.startsWith('/') && !/^[a-zA-Z]:\//.test(inner) && !inner.startsWith('~/')) {
+      s = `project-files/${project.id}/${inner}`
+    } else {
+      s = inner
+    }
+  } else {
+    s = normalizePathSlashes(rawCleaned).path
+    const mapped = matchProjectRoot(s)
+    if (mapped) s = mapped
+  }
+
+  if (startsWithDir(s, 'workspace/workspace/')) {
+    s = `workspace/${s.slice('workspace/workspace/'.length)}`
+  }
+  const pfExports = /^project-files\/([^/]+)\/(.+)$/.exec(s)
+  if (pfExports && startsWithDir(pfExports[2], 'exports/')) {
+    s = `project-exports/${pfExports[1]}/${pfExports[2].slice('exports/'.length)}`
+  }
+
+  if (project?.id && startsWithDir(s, 'exports/')) {
+    s = `project-exports/${project.id}/${s.slice('exports/'.length)}`
+  }
+
+  return cmp(s)
+}
+
 /** One entry per real file: a link and a code span often name the same one in different ways. */
 export function uniqueFileTargets(
-  refs: readonly string[], project: { id: string; path?: string | null } | null, sessionId?: string | null, listed: readonly string[] = [],
+  refs: readonly string[],
+  project: { id: string; path?: string | null; worktreePath?: string | null; caseInsensitive?: boolean } | null,
+  sessionId?: string | null,
+  listed: readonly string[] = [],
 ): Array<{ ref: string; target: string }> {
+  const effectiveProject = project
+    ? {
+        id: project.id,
+        path: project.worktreePath || project.path,
+        worktreePath: project.worktreePath,
+        caseInsensitive: project.caseInsensitive,
+      }
+    : null
   const targetOf = (ref: string) => {
-    const r = resolveChatFileTarget(ref, project, sessionId)
+    const r = resolveChatFileTarget(ref, effectiveProject, sessionId)
     return r.mode === 'project' ? `project-files/${r.projectId}/${r.relPath}` : r.target
   }
-  // `exports/a.html` has two names: its own root and a path inside the project.
-  const keyOf = (target: string) => target.replace(/^project-files\/([^/]+)\/exports\//, 'project-exports/$1/').toLowerCase()
-  const seen = new Set(listed.map((ref) => keyOf(targetOf(ref))))
+  const keyOf = (value: string) => canonicalFileKey(value, project)
+  const seen = new Set<string>()
+  for (const ref of listed) {
+    seen.add(keyOf(ref))
+    seen.add(keyOf(targetOf(ref)))
+  }
   const out: Array<{ ref: string; target: string }> = []
   for (const ref of refs) {
     const target = targetOf(ref)
-    if (seen.has(keyOf(target))) continue
-    seen.add(keyOf(target))
+    const k = keyOf(target)
+    if (!k || seen.has(k)) continue
+    seen.add(k)
+    seen.add(keyOf(ref))
     out.push({ ref, target })
   }
   return out

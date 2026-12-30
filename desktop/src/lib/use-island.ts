@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AcpEntry } from '../types'
+import { inspectPermissionDetails } from './approval-guard'
 import { isMacDesktop, rpc } from './api'
 import { useDesktopI18n } from './i18n'
 import {
@@ -200,6 +201,10 @@ export function useIsland(o: {
     try {
       let ok = true
       if ((a.type === 'allow' || a.type === 'reject') && item.kind === 'approval') {
+        if (a.type === 'allow' && (!item.inline || !inspectPermissionDetails({ command: item.command }).verifiable)) {
+          ref.current.onOpen(item.hostId, item.sessionId)
+          return
+        }
         ok = (await rpc<{ ok: boolean }>(remote ? 'peers.permission' : 'acp.permission', {
           ...at,
           permissionId: item.permissionId,

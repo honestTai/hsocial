@@ -12,6 +12,15 @@ import { BotManager } from '../bridge/bot-manager.mjs'
 import { createRpcRegistry } from '../bridge/rpc/registry.mjs'
 import { sessionsRpc } from '../bridge/rpc/sessions.mjs'
 
+function unsafeLink(target, path) {
+  try { symlinkSync(target, path) } catch (err) {
+    if (process.platform !== 'win32' || err.code !== 'EPERM') throw err
+    mkdirSync(target + '.dir')
+    symlinkSync(target + '.dir', path, 'junction')
+  }
+  assert.ok(lstatSync(path).isSymbolicLink())
+}
+
 function setup(t) {
   const root = mkdtempSync(join(tmpdir(), 'hsocial-transfer-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -216,7 +225,7 @@ test('Unsafe manifest replacement cannot relabel a file in memory or prevent oth
   const target = join(root, 'untouched')
   writeFileSync(target, 'intact')
   unlinkSync(path)
-  symlinkSync(target, path)
+  unsafeLink(target, path)
   await assert.rejects(svc.attachments([bad.id], {}, { markChatAttachment: true }), { code: 'TRANSFER' })
   await svc.reconcileReferencedAttachments(new Set([bad.id, good.id]))
   assert.equal(readFileSync(target, 'utf8'), 'intact')
@@ -285,7 +294,10 @@ test('Transfer resume after restart, duplicate ACK, collision-safe names, bounde
   const request = meta(buf)
   const a = call(new FileTransfers(root))
   const { id } = await a('begin', request)
-  assert.equal(lstatSync(join(root, `${id}.part`)).mode & 0o777, 0o600)
+  const part = lstatSync(join(root, id + '.part'))
+  assert.ok(part.isFile() && part.nlink === 1)
+  // Windows exposes 0666 for writable files regardless of the directory ACL.
+  if (process.platform !== 'win32') assert.equal(part.mode & 0o777, 0o600)
   await assert.rejects(a('write', { id, offset: 0, data: buf.toString('base64') }))
   const block = { id, offset: 0, data: buf.subarray(0, 131).toString('base64') }
   const writes = await Promise.allSettled([a('write', block), a('write', block)])
@@ -358,7 +370,7 @@ test('Cancellation, quota, corrupted data, stale epoch and symlink are rejected 
   const target = join(root, 'other')
   writeFileSync(target, randomBytes(buf.length))
   unlinkSync(file)
-  symlinkSync(target, file)
+  unsafeLink(target, file)
   await assert.rejects(run('read', { id: done.id, offset: 0 }))
   await assert.rejects(spool.attachments([done.id], {}))
   state.epoch++

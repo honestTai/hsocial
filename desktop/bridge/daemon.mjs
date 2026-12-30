@@ -9,6 +9,10 @@ import { runPlatformCommand } from './platform-command.mjs'
 import { confirmationFields } from './remote-manage.mjs'
 import { createRpcRegistry } from './rpc/registry.mjs'
 import { dashboardRpc } from './rpc/dashboard.mjs'
+import { WikiStore } from './wiki-store.mjs'
+import { projectGitRpc } from './rpc/project-git.mjs'
+import { wikiRpc } from './rpc/wiki.mjs'
+import { reversePeerRpc, startPeerSync, syncRpc } from './rpc/sync.mjs'
 import { sessionsRpc } from './rpc/sessions.mjs'
 import { systemRpc } from './rpc/system.mjs'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
@@ -45,8 +49,9 @@ import { MarketplaceManager } from './marketplace-manager.mjs'
 import { accountRpc } from './account-rpc.mjs'
 import { OAuthQuotaReader } from './oauth-quota-reader.mjs'
 import { DashboardStore, summarizeDashboardForPeer } from './dashboard-store.mjs'
-import { listPreviewableFiles, readPreviewFilePayload } from './file-preview.mjs'
-import { readAgentFile } from './agent-files.mjs'
+import { readPreviewFilePayload } from './file-preview.mjs'
+import { listSessionFiles, readAgentFile, previewProjectsFor, sessionFileServices } from './agent-files.mjs'
+import { digestPage } from './sessions/digest.mjs'
 import { MeshDiscovery } from './mesh-discovery.mjs'
 import {
   DEFAULT_LAN_PORT,
@@ -258,6 +263,7 @@ export async function createHeadlessDaemon(options = {}) {
   let mobileLink = null
   let stopRelayRefresh
   let peerMesh = null
+  let syncEngine = null
   let schedulerService = null
   let botManager = null
   let workbenchManager = null
@@ -368,9 +374,11 @@ export async function createHeadlessDaemon(options = {}) {
       },
     })
     const agentLogin = createAgentLogin({ acpHost, providerSwitch, getQuotaReader: () => quotaReader, onSignedIn: () => botManager?.refreshSignIns() })
-    const memoryStore = await new MemoryStore({ onChange: (memory) => emitEvent({ channel: 'memory:updated', memory }) }).init()
+    const memoryStore = await new MemoryStore({ dir: join(homeRoot, 'memory'), onChange: (memory) => emitEvent({ channel: 'memory:updated', memory }) }).init()
     acpHost.attachProviders(providerSwitch)
     acpHost.attachMemory(memoryStore)
+    const wikiStore = new WikiStore({ dir: join(homeRoot, 'wiki'), workbenchManager: { listProjects: () => workbenchManager.listProjects() } })
+    acpHost.attachWiki(wikiStore)
 
     // 1. 可选：内置零知识中继（让一台 Linux 服务器同时担任执行节点 + 私人中继）
     await saveRelayMeta(daemonDir, { withRelay, keyManagedByEnv: relayKeyManagedByEnv })
@@ -400,8 +408,8 @@ export async function createHeadlessDaemon(options = {}) {
 
     // 2. 内部 RPC 分发器（与桌面 Bridge 严格对齐方法签名）
     const registry = createRpcRegistry({
-      target: 'daemon', modules: [sessionsRpc, dashboardRpc, systemRpc, workspaceAppsRpc, mcpRpcModule],
-      context: () => ({ store, acpHost, botManager, mobileLink, peerMesh, hostName, workbenchManager, workspaceAppManager }),
+      target: 'daemon', modules: [sessionsRpc, wikiRpc, syncRpc, projectGitRpc, dashboardRpc, systemRpc, workspaceAppsRpc, mcpRpcModule],
+      context: () => ({ store, acpHost, botManager, wikiStore, mobileLink, peerMesh, syncEngine, hostName, workbenchManager, workspaceAppManager }),
     })
     const dispatchBusiness = async (method, params = {}) => {
       if (Object.hasOwn(mcpRpcModule.methods, method) || method.startsWith('plugins.') || method.startsWith('workspaceApps.') || method.startsWith('marketplace.')) await workspaceAppsReady
@@ -507,15 +515,13 @@ export async function createHeadlessDaemon(options = {}) {
           return marketplaceManager.uninstallPlugin(String(params.id || ''))
         case 'marketplace.togglePlatform':
           return marketplaceManager.togglePlatform(String(params.id || ''), Boolean(params.enabled))
-        case 'files.list': {
-          const list = await listPreviewableFiles({ projects: workbenchManager.previewProjects(params.remote), scope: params.projectId, forceRefresh: Boolean(params.forceRefresh) })
-          return { files: list.map(({ realPath, mtimeMs, ...pub }) => pub) }
-        }
+        case 'files.list':
+          return listSessionFiles(workbenchManager, store, params)
         case 'files.readAgent':
-          return readAgentFile(params, { manager: workbenchManager, store, remote: Boolean(params.remote) })
+          return readAgentFile(params, { manager: workbenchManager, store, remote: Boolean(params.remote), _grant: params._grant })
         case 'files.read':
           return readPreviewFilePayload(String(params.target || ''), {
-            projects: workbenchManager.previewProjects(params.remote), original: params.original === true, forceRefresh: Boolean(params.forceRefresh),
+            remote: Boolean(params.remote), projects: await previewProjectsFor(workbenchManager, store, params), original: params.original === true, forceRefresh: Boolean(params.forceRefresh),
           })
         case 'projects.list':
           return { projects: await workbenchManager.getEnrichedProjects() }
@@ -523,23 +529,26 @@ export async function createHeadlessDaemon(options = {}) {
           return { project: await workbenchManager.addProject(params || {}) }
         case 'projects.remove':
           return { ok: await removeProject(String(params.id || '')) }
+        case 'projects.tree':
         case 'projects.files':
-          return workbenchManager.listProjectFiles(String(params.projectId || params.id || ''), String(params.relDir || ''))
+          return workbenchManager.listProjectFiles(String(params.projectId || params.id || ''), String(params.relDir || ''), params.worktreePath)
         case 'projects.readFile':
-          return workbenchManager.readProjectFile(String(params.projectId || params.id || ''), String(params.relPath || ''))
+          return workbenchManager.readProjectFile(String(params.projectId || params.id || ''), String(params.relPath || ''), params.worktreePath)
         case 'projects.gitReview':
           return workbenchManager.reviewProjectChanges(params)
         case 'projects.gitStatus':
-          return workbenchManager.getProjectGitStatus(String(params.projectId || params.id || ''))
+          return workbenchManager.getProjectGitStatus(String(params.projectId || params.id || ''), params.worktreePath)
+        case 'projects.branches':
         case 'projects.gitBranches':
           return workbenchManager.getProjectBranches(params)
+        case 'projects.switchBranch':
         case 'projects.gitSwitch':
           return acpHost.switchProjectBranch(params)
         case 'projects.gitDiff':
           return workbenchManager.getProjectGitDiff(
             String(params.projectId || params.id || ''),
             String(params.relPath || ''),
-            Boolean(params.staged),
+            Boolean(params.staged), true, params.worktreePath,
           )
         case 'plugins.list':
           return workbenchManager.getSnapshotAsync()
@@ -747,7 +756,7 @@ export async function createHeadlessDaemon(options = {}) {
         hostId, relayIds: [relayId], mobileStatus: mobileLink.status(), appVersion,
       }),
       dispatch,
-      readSessionDigests: store.readSessionDigests ? async () => store.readSessionDigests(acpHost.activeRuns) : undefined,
+      readSessionDigests: store.readSessionDigests ? async () => digestPage(store.readSessionDigests(acpHost.activeRuns), store.sessionCount) : undefined,
       readSessionsSnapshot: async () => ({
         sessions: (store.state.acpSessions || []).map((s) => sanitizeSessionForClient(s)),
         activeSessionIds: [...acpHost.activeRuns.keys()],
@@ -756,7 +765,7 @@ export async function createHeadlessDaemon(options = {}) {
         eventSinks.add(sink)
         return () => eventSinks.delete(sink)
       },
-      previewProjects: (remote) => workbenchManager.previewProjects(remote),
+      ...sessionFileServices(() => workbenchManager, store),
       getPeerInfo: async () => ({
         agents: await readInstalledAgentsSummary(),
         activeSessionCount: acpHost.activeRuns.size,
@@ -788,7 +797,7 @@ export async function createHeadlessDaemon(options = {}) {
           emitEvent({ channel: 'peer:event', hostId, event })
         }
       },
-      onStatus: (status) => emitEvent({ channel: 'mobile:status', status }),
+      onStatus: (status) => { emitEvent({ channel: 'mobile:status', status }); syncEngine?.onStatus() },
       homeDir: mobileDir,
       hostName,
       appVersion: packageJson().version,
@@ -845,7 +854,7 @@ export async function createHeadlessDaemon(options = {}) {
         addresses: mobileLink.currentLanAddresses(),
         relays: mobileLink.advertisedRelays(),
       }),
-      onReverseRequest: (args) => mobileLink.handleExternalPeerRpc(args),
+      onReverseRequest: (args) => reversePeerRpc(peerMesh, mobileLink, args),
       authorizeInboundPeer: (args) => mobileLink.authorizePeerDevice(args),
       isInboundPeerAuthorized: (remoteStaticKey) => mobileLink.isInboundPeerAuthorized(remoteStaticKey),
       getInboundPeer: (hostId, expectedDeviceId) => mobileLink.getOpenInboundPeer(hostId, expectedDeviceId),
@@ -855,6 +864,7 @@ export async function createHeadlessDaemon(options = {}) {
       getEntitlements: getActiveEntitlements,
       onStatus: (status) => {
         emitEvent({ channel: 'peers:status', status })
+        syncEngine?.onStatus()
         if (Array.isArray(status?.peers)) {
           for (const p of status.peers) {
             if (p.online && !p.revoked) {
@@ -978,6 +988,7 @@ export async function createHeadlessDaemon(options = {}) {
       schedulerService?.observeSessionEvent(event)
     })
     peerMesh.suspendedByLicense = false
+    syncEngine = await startPeerSync({ peerMesh, mobileLink, memoryStore, wikiStore, emitEvent, dir: join(homeRoot, 'sync') })
     await peerMesh.init()
     acpHost.attachPeerMesh(peerMesh)
 
@@ -998,6 +1009,7 @@ export async function createHeadlessDaemon(options = {}) {
     const expectedAuth = Buffer.from(`Bearer ${controlToken}`, 'utf8')
 
     const handleControl = async (action, params = {}) => {
+      if (Object.hasOwn(syncRpc.methods, action) && syncRpc.methods[action].exposure === 'local') return registry.dispatch(action, params)
       switch (action) {
         case 'status':
           return {
@@ -1249,7 +1261,9 @@ export async function createHeadlessDaemon(options = {}) {
       workbenchManager?.dispose?.()
       marketplaceManager?.dispose?.()
       meshDiscovery?.dispose?.()
+      const syncStopped = syncEngine.dispose()
       await Promise.resolve(peerMesh.dispose()).catch(() => {})
+      await syncStopped
       await Promise.resolve(mobileLink.dispose()).catch(() => {})
       await workspaceTools?.dispose().catch(() => {})
       try {
@@ -1304,6 +1318,7 @@ export async function createHeadlessDaemon(options = {}) {
     await safeCleanup(() => botManager?.dispose?.())
     await safeCleanup(() => meshDiscovery?.dispose?.())
     await safeCleanup(() => peerMesh?.dispose?.())
+    await safeCleanup(() => syncEngine?.dispose())
     await safeCleanup(() => mobileLink?.dispose?.())
     await safeCleanup(() => workspaceTools?.dispose())
     await safeCleanup(() => acpHost?.dispose?.())

@@ -33,7 +33,7 @@ Official Windows release artifacts compiled from this public repository:
 
 ## Team Roles & Responsibilities
 
-`hsocial` is an independent open-source project under the **GNU AGPL-3.0** license maintained by a single maintainer:
+`hsocial` is an independent open-source project under the **MIT** license maintained by a single maintainer:
 
 - **Maintainer / Committer / Release Publisher**: [`@honestTai`](https://github.com/honestTai) — maintains source code, reviews community pull requests, triggers release workflows, and submits Store releases.
 - **Security Controls**: Multi-Factor Authentication (MFA) is enforced on GitHub, Apple Developer, and Microsoft Partner Center release accounts.

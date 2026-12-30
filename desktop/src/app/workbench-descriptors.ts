@@ -66,6 +66,15 @@ export const WORKBENCH_VIEW_REGISTRY: Readonly<Record<NavTab, WorkbenchViewDescr
     previewOnlyRail: true,
     retention: 'unmount',
   },
+  wiki: {
+    id: 'wiki',
+    title: '知识库',
+    enTitle: 'Wiki',
+    subtitle: '29 款引擎与多设备共享的纯本地 Markdown 活知识库',
+    enSubtitle: 'Local-first Markdown knowledge base shared across 29 engines and devices',
+    fixedViewport: true,
+    retention: 'preserve-state',
+  },
   artifacts: {
     id: 'artifacts',
     title: 'Artifact',

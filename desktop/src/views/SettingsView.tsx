@@ -1026,7 +1026,7 @@ export function SettingsView({
       <Row title={t('数据目录', 'Data folder')} detail={isRemoteTarget ? String(remotePeerInfo?.osLabel || activePeer?.platform || '') : homePath ? displayValue(homePath) : '~/.hsocial/'} />
       <Row
         title={t('开源仓库与 Star 支持', 'Open source & GitHub Star')}
-        detail={t('AGPL-3.0 开源免费，供应商预设来自 CC Switch（MIT）', 'AGPL-3.0 open source. Provider presets come from CC Switch (MIT)')}
+        detail={t('MIT 开源免费，供应商预设来自 CC Switch（MIT）', 'MIT open source. Provider presets come from CC Switch (MIT)')}
       >
         <div className="flex flex-wrap items-center gap-1.5">
           {starStatus?.state === 'starred' ? (

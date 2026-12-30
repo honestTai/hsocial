@@ -12,6 +12,7 @@ import {
   FolderGit2,
   FolderOpen,
   FolderPlus,
+  GitFork,
   Loader2,
   MessageSquare,
   Trash2,
@@ -86,6 +87,10 @@ interface NewSessionViewProps {
   onPickProjectFolder?: () => Promise<WorkbenchProject | null>
   onDeleteProject?: (projectId: string) => void
   onPreviewFile?: (target: string) => void
+  useWorktree?: boolean
+  onChangeUseWorktree?: (enabled: boolean) => void
+  onActiveProjectGitChange?: (hostId: string, projectId: string | null, isGit: boolean) => void
+  onOpenImportSessions?: () => void
 }
 
 export function NewSessionView({
@@ -127,6 +132,10 @@ export function NewSessionView({
   onPickProjectFolder,
   onDeleteProject,
   onPreviewFile,
+  useWorktree = false,
+  onChangeUseWorktree,
+  onActiveProjectGitChange,
+  onOpenImportSessions,
 }: NewSessionViewProps) {
   const { isEn, t } = useDesktopI18n()
   const [hostMenuOpen, setHostMenuOpen] = useState(false)
@@ -171,14 +180,14 @@ export function NewSessionView({
   const scope = JSON.stringify([selectedHostId, selectedProjectId])
   const draftId = draftKey(selectedHostId, 'project', selectedProjectId)
   const [snapshot, setSnapshot] = useState<{ scope: string; data?: ExecutionWorkspace; error?: string }>()
-  const workspace = snapshot?.scope === scope ? snapshot.data : snapshot?.data
+  const workspace = snapshot?.scope === scope ? snapshot.data : undefined
   const projects = isRemoteHost ? workspace?.projects ?? [] : localProjects
   useEffect(() => {
     if (!isRemoteHost || !online) { setSnapshot(undefined); return }
     let current = true
     void workspaceRpc<ExecutionWorkspace>(selectedHostId, 'acp.workspace', { agentId: selectedAgentId, projectId: selectedProjectId })
       .then((data) => { if (current) setSnapshot({ scope, data }) })
-      .catch((error) => { if (current) setSnapshot((prev) => ({ scope, data: prev?.data, error: String(error) })) })
+      .catch((error) => { if (current) setSnapshot({ scope, error: String(error) }) })
     return () => { current = false }
   }, [isRemoteHost, online, selectedHostId, selectedAgentId, selectedProjectId, scope, reload])
   useEffect(() => {
@@ -193,6 +202,9 @@ export function NewSessionView({
     () => (selectedProjectId ? projects.find((p) => p.id === selectedProjectId) ?? null : null),
     [projects, selectedProjectId],
   )
+  useEffect(() => {
+    onActiveProjectGitChange?.(selectedHostId, selectedProjectId ?? null, Boolean(activeProject?.isGit))
+  }, [activeProject?.isGit, onActiveProjectGitChange, selectedHostId, selectedProjectId])
   const projectNameById = useMemo(() => {
     const map = new Map<string, string>()
     for (const p of projects) map.set(p.id, p.name)
@@ -391,6 +403,8 @@ export function NewSessionView({
           onUpdateAgent={onUpdateAgent}
           onCancelAgentJob={onCancelAgentJob}
           onCopyInstallCmd={onCopyInstallCmd}
+          projectId={activeProject?.id ?? null}
+          projectName={activeProject?.name ?? null}
           footerLeft={
             <>
               {/* Device / Host Picker */}
@@ -648,9 +662,43 @@ export function NewSessionView({
                   )}
                 </div>
               {activeProject?.isGit && (
-                <GitBranchPicker hostId={selectedHostId} hostName={activePeer?.name} projectId={activeProject.id}
-                  projectName={activeProject.name} branch={activeProject.branch ?? null}
-                  readOnly={isRemoteHost && (!activePeer?.grant || activePeer.grant === 'readonly')} offline={!online} />
+                <>
+                  <GitBranchPicker hostId={selectedHostId} hostName={activePeer?.name} projectId={activeProject.id}
+                    projectName={activeProject.name} branch={activeProject.branch ?? null}
+                    readOnly={isRemoteHost && (!activePeer?.grant || activePeer.grant === 'readonly')} offline={!online} />
+                  {onChangeUseWorktree && (!isRemoteHost || activePeer?.grant === 'full') && (
+                    <button
+                      type="button"
+                      aria-pressed={useWorktree}
+                      onClick={() => onChangeUseWorktree(!useWorktree)}
+                      title={t(
+                        '开启后将为该会话自动创建独立 Git Worktree 分支，互不干扰当前工作区',
+                        'Create an isolated Git worktree branch for this session',
+                      )}
+                      className="inline-flex h-[26px] items-center gap-1 rounded-[7px] border px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
+                      style={{
+                        borderColor: useWorktree ? 'var(--border-strong)' : 'var(--border-subtle)',
+                        background: useWorktree ? 'var(--fill-ink)' : 'var(--bg-card)',
+                        color: useWorktree ? 'var(--on-fill)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <GitFork size={11.5} />
+                      <span>Worktree</span>
+                    </button>
+                  )}
+                </>
+              )}
+              {!isRemoteHost && onOpenImportSessions && (
+                <button
+                  type="button"
+                  onClick={onOpenImportSessions}
+                  title={t('一键扫描导入 Claude Code / Codex / T3 Code 历史会话', 'Import Claude Code / Codex / T3 Code session history')}
+                  className="inline-flex h-[26px] items-center gap-1 rounded-[7px] border px-2 text-[11.5px] transition hover:bg-[var(--bg-hover)]"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
+                >
+                  <Download size={11.5} />
+                  <span className="hidden @[520px]:inline">{t('导入历史', 'Import')}</span>
+                </button>
               )}
             </>
           }

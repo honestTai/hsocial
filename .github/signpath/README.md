@@ -4,7 +4,7 @@ This directory stores the SignPath **Artifact Configuration** XML definitions an
 
 ## 1. Before Applying (Repository & Account Prerequisites)
 
-- [x] OSI-approved license without commercial dual-licensing: **GNU AGPL-3.0** (`LICENSE`).
+- [x] OSI-approved license without commercial dual-licensing: **MIT** (`LICENSE`).
 - [x] Public Code Signing Policy published at [`CODE_SIGNING_POLICY.md`](../../CODE_SIGNING_POLICY.md) (and Chinese translation at [`docs/zh-CN/code-signing-policy.md`](../../docs/zh-CN/code-signing-policy.md)).
 - [x] Visible **Code signing policy** links on GitHub README (`README.md`) and website (`hsocial.app` footer + `/download` + `/privacy`).
 - [x] Public Privacy Policy at `https://hsocial.app/privacy` disclosing the anonymous update check.
@@ -20,7 +20,7 @@ Apply at **[https://signpath.org/apply](https://signpath.org/apply)** with:
 | **Project Name** | `hsocial` |
 | **Repository URL** | `https://github.com/honestTai/hsocial` |
 | **Website / Download Page** | `https://hsocial.app` / `https://hsocial.app/download` |
-| **Open Source License** | `GNU Affero General Public License v3.0 (AGPL-3.0)` |
+| **Open Source License** | `MIT License (MIT)` |
 | **Code Signing Policy URL** | `https://github.com/honestTai/hsocial/blob/master/CODE_SIGNING_POLICY.md` |
 | **Privacy Policy URL** | `https://hsocial.app/privacy` |
 | **Build System & Workflow** | GitHub Actions (`windows-latest`), `.github/workflows/desktop-release.yml` |

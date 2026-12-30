@@ -20,7 +20,7 @@ import { MAX_ARTIFACT_GUIDE } from './artifacts.mjs'
 import { execFile, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync, readdirSync } from 'node:fs'
-import { lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, open, readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +29,10 @@ import { withFileTransaction } from '../../dist/core/fsutil.js'
 import { redact } from '../../dist/core/log.js'
 import { hsocialHome } from '../../dist/core/paths.js'
 import { ensureSecurePrivateDir, readPrivateJsonStrict } from './mobile-link.mjs'
-import { projectBranches, projectGitEnv, switchBranch } from './project-git.mjs'
+import { lookupProjectFile, resolveProjectPath } from './project-files.mjs'
+import { checked, info as localInfo, readLocal } from './safe-local.mjs'
+import { cleanText as redactGitText } from './secret-guard.mjs'
+import { GIT_ACTIONS, projectGitStatus, resolveWorktree, gitRelativePath, projectBranches, projectGitEnv, switchBranch } from './project-git.mjs'
 
 const execFileAsync = promisify(execFile)
 const __WB_DIR = dirname(fileURLToPath(import.meta.url))
@@ -694,6 +697,11 @@ export class WorkbenchManager {
     return false
   }
 
+  listProjects() {
+    // Vault discovery only needs registered roots. Avoid invoking Git for each project.
+    return this.projects.map(({ id, name, path }) => ({ id, name, path }))
+  }
+
   async getEnrichedProjects() {
     const current = this.projects
     if (this.projectReads?.projects === current) return this.projectReads.result
@@ -867,30 +875,12 @@ export class WorkbenchManager {
     return this.projects.find((p) => p.id === key) || null
   }
 
-  async _resolveSafeProjectPath(projectId, relPath = '') {
-    const resolvedProj = await this.resolveProjectDir(projectId)
-    if (!resolvedProj) throw Object.assign(new Error('未找到有效的已注册项目目录'), { code: 'NOT_FOUND' })
-    const rootReal = await realpath(resolvedProj.dir)
-    const cleanRel = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '').trim()
-    if (cleanRel.includes('\0') || cleanRel.split('/').includes('..')) {
-      throw Object.assign(new Error('非法相对路径'), { code: 'USAGE' })
-    }
-    const targetAbs = cleanRel ? resolve(rootReal, cleanRel) : rootReal
-    if (targetAbs !== rootReal && !targetAbs.startsWith(`${rootReal}${sep}`)) {
-      throw Object.assign(new Error('禁止访问项目目录之外的路径'), { code: 'USAGE' })
-    }
-    const lst = await lstat(targetAbs).catch(() => null)
-    if (!lst) throw Object.assign(new Error('目标路径不存在'), { code: 'NOT_FOUND' })
-    if (lst.isSymbolicLink()) throw Object.assign(new Error('安全限制：不支持直接读取符号链接'), { code: 'USAGE' })
-    const targetReal = await realpath(targetAbs)
-    if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${sep}`)) {
-      throw Object.assign(new Error('禁止访问项目目录之外的路径'), { code: 'USAGE' })
-    }
-    return { project: resolvedProj.project, rootReal, targetReal, lstatInfo: lst }
+  async _resolveSafeProjectPath(projectId, relPath = '', worktreePath) {
+    return resolveProjectPath(this, projectId, relPath, worktreePath)
   }
 
-  async listProjectFiles(projectId, relDir = '') {
-    const { project, rootReal, targetReal, lstatInfo } = await this._resolveSafeProjectPath(projectId, relDir)
+  async listProjectFiles(projectId, relDir = '', worktreePath) {
+    const { project, rootReal, targetReal, lstatInfo } = await this._resolveSafeProjectPath(projectId, relDir, worktreePath)
     if (!lstatInfo.isDirectory()) throw Object.assign(new Error('目标路径不是目录'), { code: 'USAGE' })
     const rawEntries = await readdir(targetReal, { withFileTypes: true })
     const entries = []
@@ -918,27 +908,12 @@ export class WorkbenchManager {
     }
   }
 
-  /** Agents often cite a file by its last path segments: look those up when the path itself doesn't exist. */
-  async resolveProjectFile(projectId, relPath) {
-    if (!relPath) throw Object.assign(new Error('请指定文件路径'), { code: 'USAGE' })
-    let relPaths = [String(relPath).replace(/\\/g, '/').replace(/^\.?\/+/, '')]
-    const locate = () => this._resolveSafeProjectPath(projectId, relPaths[0])
-    const found = await locate().catch(async (err) => {
-      const dir = err.code === 'NOT_FOUND' && (await this.resolveProjectDir(projectId))?.dir
-      if (!dir) throw err
-      const { stdout } = await execFileAsync('git', ['--no-optional-locks', '-C', dir, 'ls-files', '-z', '-co', '--exclude-standard'],
-        { env: projectGitEnv(), timeout: 5000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }).catch(() => ({ stdout: '' }))
-      const matches = [...new Set(stdout.split('\0'))].filter((path) => path.endsWith(`/${relPaths[0]}`)).slice(0, 12)
-      if (!matches.length) throw err
-      relPaths = matches
-      return locate()
-    })
-    if (!found.lstatInfo.isFile()) throw Object.assign(new Error('目标路径不是普通文件'), { code: 'USAGE' })
-    return { ...found, relPaths }
+  async resolveProjectFile(projectId, relPath, worktreePath) {
+    return lookupProjectFile(this, projectId, relPath, worktreePath)
   }
 
-  async readProjectFile(projectId, relPath) {
-    const { project, rootReal, targetReal } = await this.resolveProjectFile(projectId, relPath)
+  async readProjectFile(projectId, relPath, worktreePath) {
+    const { project, rootReal, targetReal } = await this.resolveProjectFile(projectId, relPath, worktreePath)
     const handle = await open(targetReal, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
     try {
       const st = await handle.stat()
@@ -976,8 +951,8 @@ export class WorkbenchManager {
     }
   }
 
-  async getProjectBranches({ projectId, summaryOnly }) {
-    const project = await this.resolveProjectDir(projectId)
+  async getProjectBranches({ projectId, worktreePath, summaryOnly }) {
+    const project = await this.gitDirectory(projectId, worktreePath)
     if (!project || project.project.id !== projectId) throw new Error('未找到有效的已注册项目目录')
     const result = await projectBranches(project.dir, projectId, summaryOnly === true)
     if (project.project.shareGit === true) result.shareGit = true
@@ -985,15 +960,15 @@ export class WorkbenchManager {
   }
 
   async switchProjectBranch(params, checkAccess) {
-    const { projectId } = params
-    const project = await this.resolveProjectDir(projectId)
+    const { projectId, worktreePath } = params
+    const project = await this.gitDirectory(projectId, worktreePath)
     if (!project || project.project.id !== projectId) throw new Error('未找到有效的已注册项目目录')
     if (this.switchingProjects.has(projectId)) throw new Error('项目正在切换分支，请稍后重试')
     this.switchingProjects.add(projectId)
     this.projectReads = null
     try {
       const result = await switchBranch(project.dir, params, () => {
-        if (this.getProjectSync(projectId)?.path !== project.dir) throw new Error('项目已变化，请重新选择')
+        if (this.getProjectSync(projectId)?.path !== project.project.path) throw new Error('项目已变化，请重新选择')
         checkAccess()
       })
       if (project.project.shareGit === true) result.shareGit = true
@@ -1005,47 +980,33 @@ export class WorkbenchManager {
     }
   }
 
-  async getProjectGitStatus(projectId) {
-    const resolvedProj = await this.resolveProjectDir(projectId)
-    if (!resolvedProj) throw Object.assign(new Error('未找到有效的已注册项目目录'), { code: 'NOT_FOUND' })
-    const git = await probeGitRepo(resolvedProj.dir)
-    if (!git.isGit) {
-      return { projectId: resolvedProj.project.id, isGit: false, branch: null, changedFiles: [] }
-    }
+  async gitDirectory(projectId, worktreePath) {
+    const result = await this.resolveProjectDir(projectId)
+    if (!result || projectId !== result.project.id) throw new Error('未找到有效的已注册项目目录')
+    const dir = worktreePath == null ? checked(result.dir) : await resolveWorktree(result.dir, projectId, worktreePath)
+    return { ...result, dir }
+  }
+
+  async gitAction(action, params) {
+    const { projectId, worktreePath } = params
+    if (!Object.hasOwn(GIT_ACTIONS, action)) throw new Error('未知 Git 操作')
+    const spec = GIT_ACTIONS[action]
+    const removing = action === 'removeWorktree'
+    if (removing && typeof worktreePath === 'string') this.worktreeHooks?.assertIdle(worktreePath)
+    const { dir } = await this.gitDirectory(projectId, spec.projectLevel ? undefined : worktreePath)
+    if (this.switchingProjects.has(projectId)) throw new Error('项目正在切换分支或移除工作树')
+    if (!removing) return spec.handler(dir, params)
+    this.switchingProjects.add(projectId)
     try {
-      const { stdout } = await execFileAsync(
-        'git',
-        ['--no-optional-locks', '-C', resolvedProj.dir, 'status', '--porcelain=v1', '-z', '-uall'],
-        { env: projectGitEnv(), timeout: 5000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
-      )
-      const changedFiles = []
-      const records = stdout.split('\0')
-      for (let i = 0; i < records.length; i++) {
-        const line = records[i]
-        if (!line || line.length < 4) continue
-        const x = line[0]
-        const y = line[1]
-        // -z prints the destination first, then a separate source for renames.
-        if (/[RC]/.test(x + y)) i++
-        changedFiles.push({
-          path: line.slice(3),
-          code: `${x}${y}`.trim() || 'M',
-          staged: x !== ' ' && x !== '?',
-          unstaged: y !== ' ',
-          untracked: x === '?' && y === '?',
-        })
-        if (changedFiles.length >= 200) break
-      }
-      return {
-        projectId: resolvedProj.project.id,
-        projectName: resolvedProj.project.name,
-        isGit: true,
-        branch: git.branch,
-        changedFiles,
-      }
-    } catch {
-      throw new Error('无法读取 Git 状态，请检查项目目录并刷新')
+      return await spec.handler(dir, params, this.worktreeHooks)
+    } finally {
+      this.switchingProjects.delete(projectId)
     }
+  }
+
+  async getProjectGitStatus(projectId, worktreePath) {
+    const { dir, project } = await this.gitDirectory(projectId, worktreePath)
+    return projectGitStatus(dir, projectId, project.name)
   }
 
   // Separate from full project access. Never fall back to reading an untracked file
@@ -1088,13 +1049,15 @@ export class WorkbenchManager {
     return counts
   }
 
-  async getProjectGitDiff(projectId, relPath = '', staged = false, includeUntracked = true) {
-    const resolvedProj = await this.resolveProjectDir(projectId)
+  async getProjectGitDiff(projectId, relPath = '', staged = false, includeUntracked = true, worktreePath) {
+    const resolvedProj = await this.gitDirectory(projectId, worktreePath)
     if (!resolvedProj) throw Object.assign(new Error('未找到有效的已注册项目目录'), { code: 'NOT_FOUND' })
     const cleanRel = String(relPath || '').replace(/\\/g, '/')
     if (cleanRel.startsWith('/') || cleanRel.includes('\0') || cleanRel.split('/').includes('..')) {
       throw Object.assign(new Error('非法文件路径'), { code: 'USAGE' })
     }
+    if (!localInfo(join(resolvedProj.dir, '.git'))) throw new Error('请选择 Git 项目')
+    if (cleanRel) gitRelativePath(resolvedProj.dir, cleanRel)
     const args = ['--literal-pathspecs', '-C', resolvedProj.dir, '-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color']
     if (staged) args.push('--cached')
     if (cleanRel) args.push('--', cleanRel)
@@ -1111,13 +1074,15 @@ export class WorkbenchManager {
         const { stdout: untracked } = await execFileAsync('git',
           ['--literal-pathspecs', '-C', resolvedProj.dir, 'ls-files', '-z', '--others', '--exclude-standard', '--', cleanRel],
           { env: projectGitEnv(), timeout: 5000, windowsHide: true })
-        const preview = untracked === `${cleanRel}\0` && await this.readProjectFile(projectId, cleanRel).catch(() => null)
+        const preview = untracked === `${cleanRel}\0` && await readLocal(join(resolvedProj.dir, cleanRel), MAX_PROJECT_FILE_BYTES)
+          .then(data => ({ text: data.toString('utf8'), binary: data.includes(0), truncated: false })).catch(() => null)
         if (preview && !preview.binary && preview.text) {
           clipped = preview.truncated || preview.text.split(/\r?\n/).length > 400
           const lines = preview.text.split(/\r?\n/).slice(0, 400).map((l) => `+${l}`).join('\n')
           diff = `--- /dev/null\n+++ b/${cleanRel}\n@@ -0,0 +1,${Math.min(400, preview.text.split(/\r?\n/).length)} @@\n${lines}`
         }
       }
+      diff = redactGitText(diff)
       const truncated = clipped || Buffer.byteLength(diff, 'utf8') > MAX_GIT_DIFF_BYTES
       return {
         projectId: resolvedProj.project.id,

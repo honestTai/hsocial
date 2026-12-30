@@ -23,7 +23,7 @@ FROM node:${NODE_VERSION}-bookworm-slim
 LABEL org.opencontainers.image.title="hsocial" \
       org.opencontainers.image.description="hsocial：开源个人 Agent 工作台、纯 CLI 与 MCP 运行时" \
       org.opencontainers.image.source="https://github.com/honestTai/hsocial" \
-      org.opencontainers.image.licenses="AGPL-3.0-only"
+      org.opencontainers.image.licenses="MIT"
 
 COPY --from=pack /out/ /tmp/pkgs/
 RUN npm install -g --no-audit --no-fund /tmp/pkgs/hsocial-cli-*.tgz \

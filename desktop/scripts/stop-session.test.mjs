@@ -1,6 +1,7 @@
+import { defer, removeTemp, disposeManager } from './test-teardown.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -34,15 +35,15 @@ for (const agentId of ['claude-code', 'antigravity']) {
     const rejections = []
     const onRejection = (err) => rejections.push(err)
     process.on('unhandledRejection', onRejection)
-    t.after(async () => {
-      await host.dispose()
+    defer(t, () => removeTemp(home))
+    defer(t, () => {
       process.off('unhandledRejection', onRejection)
       for (const [key, value] of [['HSOCIAL_HOME', previous], ['HSOCIAL_TEST_SKIP_UPDATER', skip]]) {
         if (value === undefined) delete process.env[key]
         else process.env[key] = value
       }
-      rmSync(home, { recursive: true, force: true })
     })
+    defer(t, () => disposeManager(host))
     const start = async () => (await host.sendPrompt({ agentId, text: 'hi', permissionMode: 'confirm_writes' })).sessionId
     const [stopped, other] = [await start(), await start()]
     for (let i = 0; i < 400 && !(host.activeRuns.get(stopped)?.steerer && host.activeRuns.get(other)?.steerer); i++) await sleep(20)
@@ -59,7 +60,7 @@ for (const agentId of ['claude-code', 'antigravity']) {
 
 test('A stray rejection is recorded without secrets and does not end the bridge; an exception still does', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'hsocial-guard-'))
-  t.after(() => rmSync(home, { recursive: true, force: true }))
+  defer(t, () => removeTemp(home))
   const file = join(home, 'state', 'bridge-errors.log')
   const run = (body) => spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { guardUnhandledRejections } from ${JSON.stringify(new URL('../bridge/crash-guard.mjs', import.meta.url).href)}

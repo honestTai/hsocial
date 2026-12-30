@@ -89,7 +89,16 @@ export async function rpc<T = unknown>(method: string, params: Record<string, un
   }
   if (signal?.aborted) throw new BridgeError('CANCELLED', '已取消')
   signal?.addEventListener('abort', abort, { once: true })
-  const deadline = method === 'updater.download' || method === 'updater.install' ? 1905000 : params.action === 'search' ? 35000 : 125000
+  const innerMethod = method === 'peers.rpc' && typeof params.method === 'string' ? params.method : method
+  const isSlowGit = innerMethod === 'projects.gitPush' || innerMethod === 'projects.gitCreatePr'
+  const deadline =
+    method === 'updater.download' || method === 'updater.install'
+      ? 1905000
+      : isSlowGit
+        ? 200000
+        : params.action === 'search'
+          ? 35000
+          : 125000
   const timer = window.setTimeout(abort, deadline)
   try {
     const cancelled = new Promise<never>((_, reject) => {

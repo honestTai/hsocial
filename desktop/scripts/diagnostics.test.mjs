@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -91,9 +91,23 @@ test('appendCrashLine enforces 0600 permissions, skips symlinks, and rotates pas
     const victim = join(home, 'victim.txt')
     writeFileSync(victim, 'untouched', 'utf8')
     const link = join(dir, 'symlink.jsonl')
-    symlinkSync(victim, link)
+    let junctionTarget
+    try { symlinkSync(victim, link) } catch (err) {
+      if (process.platform !== 'win32' || err.code !== 'EPERM') throw err
+      // A directory reparse point is available without Developer Mode.
+      junctionTarget = join(home, 'other')
+      mkdirSync(junctionTarget)
+      writeFileSync(join(junctionTarget, 'sentinel.txt'), 'junction untouched')
+      symlinkSync(junctionTarget, link, 'junction')
+    }
+    assert.ok(lstatSync(link).isSymbolicLink())
     appendCrashLine(link, 'malicious-line')
     assert.equal(readFileSync(victim, 'utf8'), 'untouched')
+    if (junctionTarget) {
+      assert.ok(lstatSync(junctionTarget).isDirectory())
+      assert.deepEqual(readdirSync(junctionTarget), ['sentinel.txt'])
+      assert.equal(readFileSync(join(junctionTarget, 'sentinel.txt'), 'utf8'), 'junction untouched')
+    }
 
     // Rotation at >256 KiB
     writeFileSync(file, 'x'.repeat(270 * 1024), 'utf8')

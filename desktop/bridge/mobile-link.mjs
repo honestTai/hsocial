@@ -9,9 +9,10 @@ import net from 'node:net'
 import { arch, cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ensureDir, withFileTransaction, writeFileAtomic } from '../../dist/core/fsutil.js'
-import { cleanText, digestSession, prioritize } from './sessions/digest.mjs'
+import { cleanText, digestPage, digestSession, prioritize } from './sessions/digest.mjs'
 export { digestSession }
-import { FileTransfers, TRANSFER_METHODS, TRANSFER_WRITES, TRANSFER_PROTOCOL } from './file-transfers.mjs'
+import { isAgentFileTarget, sessionExportTarget } from './agent-files.mjs'
+import { attachmentTargetId, FileTransfers, TRANSFER_METHODS, TRANSFER_WRITES, TRANSFER_PROTOCOL } from './file-transfers.mjs'
 import { startLanAdvertiser } from './mobile-mdns.mjs'
 import {
   Handshake,
@@ -38,7 +39,8 @@ import { probeRelay, publicRelayOrigins } from './peer-client.mjs'
 import {
   desktopBlocked, desktopStatus, FREE_RELAY_DESKTOP_CODE, FREE_RELAY_DESKTOP_MESSAGE, officialRelayOptions, relayTransport,
 } from './relay-policy.mjs'
-import { confirmationFields, manageSpec, projectSchedulesSnapshotForGrant, runManage } from './remote-manage.mjs'
+import { previewTooLarge } from './file-preview-error.mjs'
+import { remoteErrorFields, manageSpec, openExportParams, projectSchedulesSnapshotForGrant, runManage } from './remote-manage.mjs'
 import { extractPendingApprovals, SessionEventBuffer } from './session-event-buffer.mjs'
 
 export const PROTOCOL_VERSION = 1
@@ -383,11 +385,19 @@ function mobileError(code, message) {
   return Object.assign(new Error(message), { code })
 }
 
+// Both a result and a downloadable preview error can carry file metadata.
+// Recheck the live grant before either leaves this hop. Writes retain their
+// actual outcome even if the caller lost permission while waiting.
+async function checkedRead(check, request) {
+  try { return await request() }
+  finally { if (check) check() }
+}
+
 function serializeError(error) {
   return {
     code: typeof error?.code === 'string' ? error.code : 'ERROR',
     message: cleanText(error?.message || '请求失败', 500),
-    ...confirmationFields(error),
+    ...remoteErrorFields(error),
   }
 }
 
@@ -476,7 +486,8 @@ export function remoteSessionResult(result) {
     }
     if (!entry?.localOnly) return entry
     const { id, kind, status, at } = entry
-    return { id, kind, status, at, localOnly: true, command: '请在执行设备上查看此操作' }
+    return { id, kind, status, at, localOnly: true, command: '请在执行设备上查看此操作',
+      ...(kind === 'permission' && { detailsAvailable: false, commandTruncated: entry.commandTruncated === true }) }
   })
   return { ...result, session: { ...session, entries } }
 }
@@ -582,7 +593,7 @@ export class MobileLink {
   /**
    * @param {object} o
    * @param {(method: string, params: object) => Promise<any>} o.dispatch 已含授权门禁的桌面端 RPC
-   * @param {() => Promise<any[]>} [o.readSessionDigests]
+   * @param {() => Promise<any[] | {sessions: any[], totalCount: number, truncated: boolean}>} [o.readSessionDigests]
    * @param {() => Promise<{sessions: any[], activeSessionIds: string[]}>} [o.readSessionsSnapshot] 免 N+1 的会话快照读取
    * @param {(sink: (event: object) => void) => () => void} o.subscribeEvents
    * @param {(args: {url: string, platform: string}) => Promise<{contentType: string, buffer: Buffer}>} [o.fetchImage]
@@ -595,7 +606,7 @@ export class MobileLink {
     subscribeEvents,
     fetchImage,
     getPeerInfo,
-    previewProjects,
+    previewProjects, scopedProjects, sessionExport, isSessionAttachment,
     onInboxChange,
     handlePeerCollab,
     listMeshPeers,
@@ -667,7 +678,7 @@ export class MobileLink {
     this.getRuntimeMetrics = null
     this.dir = homeDir
     this.transfers = homeDir ? new FileTransfers(join(homeDir, 'inbox'), {
-      validate: (id) => this.getDeviceGrantState(id), projects: previewProjects,
+      validate: (id) => this.getDeviceGrantState(id), projects: previewProjects, scopedProjects, sessionExport, isSessionAttachment,
       recipients: () => this.devices.filter((d) => d.role !== 'peer').map(({ deviceId, name }) => ({ deviceId, name })),
       onChange: ({ recipient, added, incoming }) => {
         if (recipient && this.getDeviceGrantState(recipient).valid) {
@@ -2660,7 +2671,7 @@ export class MobileLink {
     peer.pendingRevRpc.delete(m.id)
     clearTimeout(pending.timer)
     const error = mobileError(cleanText(m.error?.code, 64) || 'REMOTE_ERROR', cleanText(m.error?.message, 500) || '远端请求失败')
-    pending.reject(Object.assign(error, confirmationFields(m.error)))
+    pending.reject(Object.assign(error, remoteErrorFields(m.error)))
   }
 
   /** 查找当前已建立的入站双向 Noise 隧道，并严格按静态公钥派生的 expectedDeviceId 校验身份一致性（P1-06）。 */
@@ -3158,7 +3169,8 @@ export class MobileLink {
     return { ok: true }
   }
 
-  _meshManageSpec(method) { return manageSpec(method) }
+  // Sync is bound to the authenticated device, never to a forwarding hub.
+  _meshManageSpec(method) { return method.startsWith('sync.') ? null : manageSpec(method) }
 
   /** Requires the live grant of this device (and the ceiling of the hops before it) to cover a management call. */
   _manageCheck(peer, spec, ceiling) {
@@ -3217,10 +3229,10 @@ export class MobileLink {
     if (manage) {
       const check = this._manageCheck(peer, manage, params.permissionCeiling)
       const effectiveGrant = tighterGrant(params.permissionCeiling, normalizePeerGrant(peer.grant))
-      const result = await runManage(manage, method, params, this.dispatch, { grant: effectiveGrant })
-      // A finished change is reported as done even if the grant changed meanwhile.
-      if (!manage.write) check()
-      return result
+      return checkedRead(!manage.write && check, () => runManage(manage, method, params, this.dispatch, {
+        grant: tighterGrant(effectiveGrant, this.getDeviceGrantState(peer.deviceId).grant),
+        deviceId: peer.role === 'peer' ? peer.deviceId : null, check,
+      }))
     }
     switch (method) {
       case 'system.stats':
@@ -3292,12 +3304,15 @@ export class MobileLink {
       case 'mobile.sessions': {
         const seq = this.eventSeq
         const epoch = this.streamEpoch
-        if (this.readSessionDigests) return { epoch, seq, sessions: await this.readSessionDigests() }
+        if (this.readSessionDigests) {
+          const page = await this.readSessionDigests()
+          return { epoch, seq, ...(Array.isArray(page) ? digestPage(page) : page) }
+        }
         if (this.readSessionsSnapshot) {
           const snap = await this.readSessionsSnapshot()
           const active = new Set(snap?.activeSessionIds || [])
           const sessions = prioritize(snap?.sessions || []).map((s) => digestSession(s, active.has(s.id)))
-          return { epoch, seq, sessions }
+          return { epoch, seq, ...digestPage(sessions, snap?.sessions?.length) }
         }
         const list = await this.dispatch('acp.sessions', {})
         const active = new Set(list?.activeSessionIds || [])
@@ -3306,27 +3321,45 @@ export class MobileLink {
           const full = await this.dispatch('acp.getSession', { sessionId: s.id }).catch(() => null)
           sessions.push(digestSession(full?.session || { ...s, entries: [] }, active.has(s.id)))
         }
-        return { epoch, seq, sessions }
+        return { epoch, seq, ...digestPage(sessions, list?.sessions?.length) }
       }
       case 'mobile.dashboard':
         return slimDashboard(await this.dispatch('dashboard.snapshot', {}))
       case 'mobile.files.list':
-      case 'files.list':
-        return this.dispatch('files.list', {
-          remote: true, forceRefresh: Boolean(params.forceRefresh),
+      case 'files.list': {
+        const check = this._manageCheck(peer, { grant: 'readonly' }, params.permissionCeiling)
+        const result = await this.dispatch('files.list', {
+          remote: true, sessionId: params.sessionId, worktreePath: params.worktreePath, forceRefresh: Boolean(params.forceRefresh),
           ...(params.projectId !== undefined && { projectId: params.projectId ? String(params.projectId) : null }),
         })
+        check()
+        return result
+      }
       case 'mobile.files.read':
       case 'files.read': {
-        const res = await this.dispatch('files.read', {
-          remote: true,
-          target: String(params.target || ''),
+        const target = String(params.target || '')
+        // Reuse the authenticated management and transfer paths, including relay ceilings,
+        // owner selection, epoch checks and preview limits. Never forward a supplied grant.
+        if (isAgentFileTarget(target)) return this.handleMethod(peer, 'files.readAgent', params)
+        if (params.sessionId && target.startsWith('project-exports/')) {
+          const scoped = sessionExportTarget(params, this.transfers?.projects?.(true) || [])
+          if (scoped) return this.handleMethod(peer, 'files.readAgent', { ...params, ...scoped })
+        }
+        const id = attachmentTargetId(target)
+        if (id) return this.handleMethod(peer, 'transfers.preview', {
+          expectedHostId: params.expectedHostId || this.identity?.hostId, viaDeviceId: params.viaDeviceId,
+          permissionCeiling: params.permissionCeiling, sessionId: params.sessionId, id,
+        })
+        const check = this._manageCheck(peer, { grant: 'readonly' }, params.permissionCeiling)
+        const res = await checkedRead(check, () => this.dispatch('files.read', {
+          remote: true, sessionId: params.sessionId, worktreePath: params.worktreePath,
+          projectId: params.projectId, target: String(params.target || ''),
           original: params.original === true,
           forceRefresh: Boolean(params.forceRefresh),
-        })
+        }))
         const size = Number(res?.file?.size || 0)
         if (size > MAX_MOBILE_FILE_BYTES) {
-          throw mobileError('too_large', `文件体积 (${(size / 1024 / 1024).toFixed(1)} MB) 超过手机端安全预览上限 (8 MB)`)
+          throw previewTooLarge(res.file)
         }
         return res
       }
@@ -3371,9 +3404,11 @@ export class MobileLink {
         }
         targetParams.expectedHostId = targetHostId
         const promptWrite = targetMethod === 'acp.prompt' || targetMethod === 'acp.queueAction'
-        const liveGrant = promptWrite && this.getDeviceGrantState(peer.deviceId)
-        if (promptWrite && !liveGrant.valid) throw mobileError('restricted', '设备授权已变更')
-        const callerGrant = promptWrite ? tighterGrant(liveGrant.grant, normalizePeerGrant(peer.grant)) : normalizePeerGrant(peer.grant)
+        const fileRead = ['files.read', 'mobile.files.read', 'files.readAgent', 'files.list', 'mobile.files.list'].includes(targetMethod)
+        const checkFile = fileRead && this._manageCheck(peer, { grant: 'readonly' }, params.permissionCeiling)
+        const liveGrant = (promptWrite || fileRead) && this.getDeviceGrantState(peer.deviceId)
+        if ((promptWrite || fileRead) && !liveGrant.valid) throw mobileError('restricted', '设备授权已变更')
+        const callerGrant = liveGrant ? tighterGrant(liveGrant.grant, normalizePeerGrant(peer.grant)) : normalizePeerGrant(peer.grant)
         if (callerGrant === 'readonly' && READONLY_FORBIDDEN_METHODS.has(targetMethod)) {
           throw mobileError('restricted', `当前设备为只读授权，不允许在目标电脑上执行 ${targetMethod}`)
         }
@@ -3384,8 +3419,8 @@ export class MobileLink {
           const input = mcp ? { ...manage.params(targetParams), permissionCeiling: targetParams.permissionCeiling } : manage.input
             ? { ...manage.input, expectedHostId: targetHostId, permissionCeiling: targetParams.permissionCeiling }
             : targetParams
-          const result = await this.callMeshPeer(targetHostId, targetMethod, input, manage.timeoutMs || 30_000)
-          if (!manage.write) check()
+          const result = await checkedRead(!manage.write && check, () =>
+            this.callMeshPeer(targetHostId, targetMethod, input, manage.timeoutMs || 30_000))
           return mcp ? manage.result(result) : result
         }
         // Only the authenticated first hop may select the originating handset.
@@ -3398,7 +3433,7 @@ export class MobileLink {
         delete targetParams.viaDeviceId
         delete targetParams.viewerDeviceId
         delete targetParams.viewerName
-        if (TRANSFER_METHODS.includes(targetMethod) || promptWrite || targetMethod === 'bots.chat') {
+        if (TRANSFER_METHODS.includes(targetMethod) || fileRead || promptWrite || targetMethod === 'bots.chat') {
           if (!peer.deviceId) throw mobileError('restricted', '设备未配对')
           targetParams.viaDeviceId = peer.deviceId
           targetParams.permissionCeiling = tighterGrant(targetParams.permissionCeiling, callerGrant)
@@ -3428,6 +3463,7 @@ export class MobileLink {
           throw mobileError('restricted', '当前设备为只读授权，不能批准目标电脑的写入操作')
         }
         if (targetMethod === 'acp.createSession' || targetMethod === 'acp.updateSession' || targetMethod === 'acp.prompt') {
+          if (targetParams.useWorktree === true && callerGrant !== 'full') throw mobileError('restricted', '创建工作树需要完全访问权限')
           if (targetParams.permissionMode !== undefined) {
             targetParams.permissionMode = tighterGrant(targetParams.permissionMode, callerGrant)
           } else if (targetMethod === 'acp.createSession') {
@@ -3450,7 +3486,7 @@ export class MobileLink {
         if (targetMethod === 'projects.gitReview') {
           return this._withReviewGrant(peer, () => this.callMeshPeer(targetHostId, targetMethod, targetParams, timeoutMs))
         }
-        return this.callMeshPeer(targetHostId, targetMethod, targetParams, timeoutMs)
+        return checkedRead(checkFile, () => this.callMeshPeer(targetHostId, targetMethod, targetParams, timeoutMs))
       }
       case 'mobile.image': {
         if (!this.fetchImage) throw mobileError('unsupported', '当前桌面端不支持图片代理')
@@ -3530,7 +3566,9 @@ export class MobileLink {
         break
     }
     if (!MOBILE_PASSTHROUGH.has(method)) throw mobileError('restricted', '远程设备无权调用该功能，请在主机本地操作')
-    const next = { ...params }
+    const next = method === 'transfers.openExport'
+      ? { ...openExportParams(params), viaDeviceId: params.viaDeviceId, permissionCeiling: params.permissionCeiling }
+      : { ...params }
     const deviceGrant = normalizePeerGrant(peer.grant)
     // Keep the phone's stricter grant when the forwarding computer has more access.
     const effectiveGrant = tighterGrant(next.permissionCeiling, deviceGrant)
@@ -3568,6 +3606,9 @@ export class MobileLink {
         projectId: params.projectId, relPath: params.relPath, staged: params.staged,
       }))
     }
+    if (['projects.gitBranches', 'projects.gitSwitch'].includes(method) && next.worktreePath != null && effectiveGrant !== 'full') {
+      throw mobileError('restricted', '访问工作树需要完全访问权限')
+    }
     if (method === 'projects.gitSwitch') {
       if (!peer.deviceId || !params.expectedHostId || params.confirmed !== true) {
         throw mobileError('restricted', '请确认目标设备和 Git 分支后再切换')
@@ -3576,6 +3617,7 @@ export class MobileLink {
       next.sourceGrantEpoch = this.deviceGrantEpochs.get(peer.deviceId) || 1
     }
     if (method === 'acp.createSession' || method === 'acp.updateSession' || method === 'acp.prompt') {
+      if (next.useWorktree === true && effectiveGrant !== 'full') throw mobileError('restricted', '创建工作树需要完全访问权限')
       delete next.agentPermissionMode
       if (method === 'acp.updateSession') next.remote = true
       delete next.attachments

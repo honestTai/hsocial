@@ -3,7 +3,7 @@ name = "hsocial-desktop"
 version = "0.8.1"
 description = "hsocial native Rust desktop workbench powered by Tauri v2"
 authors = ["honestTai-studio"]
-license = "AGPL-3.0-only"
+license = "MIT"
 edition = "2021"
 
 [lib]

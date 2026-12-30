@@ -1,3 +1,7 @@
+import { storedWrittenPaths } from './session-file-refs.mjs'
+import { storedWikiRefs } from './sessions/wiki-references.mjs'
+import { projectPermission } from './sessions/projection.mjs'
+import { sessionMetadata } from './sessions/metadata.mjs'
 import { extractActiveCollab, sanitizeCollabMeta, sanitizeRemoteOrigin, sessionCollabFields } from './sessions/collab.mjs'
 import { scrubInternalToolDetails } from './sessions/text.mjs'
 import { sanitizeSuggestedReplies } from './sessions/suggestions.mjs'
@@ -326,7 +330,8 @@ export function sanitizeSessionForStorage(s) {
           category: e.category || 'task',
           command: scrubInternalToolDetails(e.command || '').slice(0, 500),
           output: scrubInternalToolDetails(e.output || '').slice(0, 4000),
-          status: e.status || 'done',
+          status: e.status || 'pending',
+          ...storedWrittenPaths(e),
           ...(typeof e.durationMs === 'number' ? { durationMs: e.durationMs } : {}),
           datasetIds: Array.isArray(e.datasetIds) ? [...e.datasetIds] : [],
           at: e.at,
@@ -337,7 +342,7 @@ export function sanitizeSessionForStorage(s) {
           kind: 'permission',
           ...(e.localOnly ? { localOnly: true } : {}),
           ...(e.onceOnly ? { onceOnly: true } : {}),
-          command: scrubInternalToolDetails(e.command || '请求执行写入或敏感操作（需您确认后继续）'),
+          ...projectPermission(e),
           status: e.status || 'pending',
           at: e.at,
         })
@@ -399,6 +404,7 @@ export function sanitizeSessionForStorage(s) {
         cleanEntries.push({
           id: e.id,
           kind: 'user',
+          ...storedWikiRefs(e),
           ...(Array.isArray(e.attachments) && { attachments: e.attachments.slice(0, 6).map(({ id, name, mime, size, sha256 }) => ({ id, name, mime, size, sha256 })) }),
           text: scrubInternalToolDetails(e.text || ''),
           ...(e.auto === 'update' || e.auto === 'background' ? { auto: e.auto } : {}),
@@ -435,6 +441,7 @@ export function sanitizeSessionForStorage(s) {
   return {
     id: String(s.id || ''),
     ...sessionCollabFields(s),
+    ...sessionMetadata(s),
     ...(suggestedReplies.length ? { suggestedReplies } : {}),
     title: scrubInternalToolDetails(s.title || ''),
     agentId: String(s.agentId || ''),
@@ -593,6 +600,7 @@ export function summarizeSessionForIndex(s, running = s.running) {
     ...(typeof s.scheduleId === 'string' && s.scheduleId.trim() ? { scheduleId: s.scheduleId.trim().slice(0, 64) } : {}),
     ...(typeof s.scheduleName === 'string' && s.scheduleName.trim() ? { scheduleName: scrubInternalToolDetails(s.scheduleName).trim().slice(0, 80) } : {}),
     ...(typeof s.scheduleRunId === 'string' && s.scheduleRunId.trim() ? { scheduleRunId: s.scheduleRunId.trim().slice(0, 64) } : {}),
+    ...sessionMetadata(s),
     ...(s.projectId ? { projectId: s.projectId, projectName: s.projectName || '', projectPath: s.projectPath || '' } : {}),
     ...(s.pinned === true ? { pinned: true } : {}),
     ...(s.archived === true ? { archived: true, archivedAt: s.archivedAt || s.updatedAt || s.createdAt } : {}),
@@ -1252,7 +1260,7 @@ export class DashboardStore {
     this.isSessionRunning = running
   }
   liveSessions() { return [...this.repository.details.values()] }
-  async referencedAttachmentIds(candidates) {
+  async referencedAttachmentIds(candidates, { postedOnly = false } = {}) {
     const referenced = new Set()
     const add = (id) => { if (candidates.has(id)) referenced.add(id) }
     const { ids, details, files, metadata } = this.repository
@@ -1262,11 +1270,15 @@ export class DashboardStore {
       if (referenced.size === candidates.size) break
       await yieldToEventLoop()
       let session
-      try { session = details.get(id) ?? files.read(id, metadata.get(id).stamp) }
-      catch { continue }
+      try {
+        session = details.has(id) ? (postedOnly ? this.getSessionForFileAccess(id) : details.get(id)) : files.read(id, metadata.get(id).stamp)
+      } catch { continue }
+      if (!session || session.id !== id) continue
       for (const entry of Array.isArray(session.entries) ? session.entries : []) {
+        if (postedOnly && entry?.kind !== 'user') continue
         if (Array.isArray(entry?.attachments)) for (const file of entry.attachments) add(file?.id)
       }
+      if (postedOnly) continue
       for (const prompt of Array.isArray(session.queuedPrompts) ? session.queuedPrompts : []) {
         if (Array.isArray(prompt?.attachmentIds)) for (const fileId of prompt.attachmentIds) add(fileId)
       }
@@ -1283,6 +1295,12 @@ export class DashboardStore {
 
   markSessionDirty(id) {
     if (this.repository.markDirty(id)) this.scheduleSave()
+  }
+
+  async importSessions(sessions, skips) {
+    const ids = await this.repository.importSessions(sessions, skips)
+    if (this.repository.pending) this.scheduleSave()
+    return ids
   }
 
   upsertSession(session, { touchUpdatedAt = true } = {}) {

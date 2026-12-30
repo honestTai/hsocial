@@ -1,26 +1,34 @@
 import { branchChangeEvent, limitPermission, notifyProjectChange, projectsEvent, workspaceRpc } from './lib/execution'
 import { draftKey } from './lib/composer-drafts'
+import { setActiveQuoteTargetScope } from './lib/selection-quote'
 import { getTotalPendingInboxCount, inboxChanged, inboxEvent, listInbox, useInboxPending, useTransfers } from './lib/transfers'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getWorkbenchViewDescriptor,
-  LazyAccountsModal,
   LazyArtifactsView,
   LazyBotsView,
-  LazyBugFeedbackModal,
   LazyMarketplaceView,
   LazyMcpCenterView,
   LazyMobileView,
-  LazyOnboardingModal,
   LazyPluginAppHost,
   LazyProjectsView,
-  LazyProviderDeepLinkModal,
-  LazyRemoteDesktop,
   LazySchedulesView,
   LazySettingsView,
-  LazyTransferModal,
+  LazySplitMonitorView,
   LazyUsageView,
+  LazyWikiView,
 } from './app/workbench-registry'
+import { AppModals } from './app/AppModals'
+import {
+  buildPlaceholderSessionFromSummary,
+  sessionSummaryFromDetail,
+  sessionSummaryFromPeerDigest,
+} from './app/session-summary'
+import { useConfirmQueue } from './app/useConfirmQueue'
+import { useSplitMonitor } from './app/useSplitMonitor'
+import { useToastStack } from './app/useToastStack'
+import { useWorkbenchExtras } from './app/useWorkbenchExtras'
+import { useWorkbenchTheme } from './app/useWorkbenchTheme'
 import {
   exitSettingsNavigation,
   pushNavigationTab,
@@ -45,7 +53,7 @@ import type { FeedbackKind } from './components/BugFeedbackModal'
 import { getModelEffortInfo } from './components/AgentModelPicker'
 import { CommandPalette } from './components/CommandPalette'
 import type { DeviceHopNotice } from './components/CollabRelayCard'
-import { ConfirmModal, type ConfirmRequest } from './components/ConfirmModal'
+import { ConfirmModal } from './components/ConfirmModal'
 import {
   DESKTOP_SUBSCRIPTION_CLIENT_ID,
   type CollabHostContext,
@@ -53,6 +61,7 @@ import {
 } from './lib/collab-view'
 import { MobilePairingPrompt } from './components/MobilePairingPrompt'
 import { ProjectFolderDialog } from './components/ProjectFolderDialog'
+import { QuoteContextMenu } from './components/QuoteContextMenu'
 import { SelectionQuotePopover } from './components/SelectionQuotePopover'
 import { Sidebar, type SidebarPanel } from './components/Sidebar'
 import { RightToolRail, SidePanel, railToolForTab, type SidePanelTab } from './components/SidePanel'
@@ -60,12 +69,12 @@ import type { PanelArtifact } from './components/FilePreviewPane'
 import { railToolAvailability, toggleTerminalSplit, type RailToolId } from './lib/panel-tools'
 import { useToolActivity } from './lib/tool-activity'
 import { firstLine, type IslandRun } from './lib/island-queue'
-import { attentionFromDigest, attentionFromEntries, collectNeeds } from './lib/session-attention'
+import { collectNeeds } from './lib/session-attention'
 import { collectScheduledSessionIds } from './lib/session-organize'
 import { installSelectScope } from './lib/select-scope'
 import { summarizePlan } from './components/StepProgressRing'
 import { useIsland, useIslandScreen } from './lib/use-island'
-import { ToastStack, type ToastItem } from './components/Toast'
+import { ToastStack } from './components/Toast'
 import { useComputerStatus, stopComputer } from './lib/computer'
 import { hasDesktop } from './lib/remote-desktop'
 import { syncBrowserProfile } from './lib/browser-profile-sync'
@@ -82,7 +91,6 @@ import {
   rpc,
   subscribeDeepLinks,
   subscribeEvents,
-  syncWindowTheme,
   type DeepLinkPreview,
 } from './lib/api'
 import { resolveAgentPermissionOption } from './lib/agent-permissions'
@@ -106,7 +114,6 @@ import type {
   AcpQueuedPrompt,
   AcpSessionDetail,
   AcpSessionSummary,
-  ActiveCollabSummary,
   AgentLifecycleSettings,
   AgentOneClickSetupResponse,
   AuthHealthResponse,
@@ -121,12 +128,10 @@ import type {
   NavTab,
   OnboardingState,
   PromptAttachment,
-  RemoteOriginRef,
   RemotePeerSummary,
   ScheduleJob,
   SchedulesSnapshot,
   StarPromptStatus,
-  ThemeMode,
   WorkbenchProject,
   WorkspaceAppDescriptor,
   WorkspaceAppsSnapshot,
@@ -135,51 +140,6 @@ import type { MarketplaceCategoryFilter } from './views/MarketplaceView'
 import { NewSessionView } from './views/NewSessionView'
 import { SessionView, type DelegateSubAgentPayload, type DelegateSubAgentResult } from './views/SessionView'
 
-function activeCollabFromSession(session: AcpSessionDetail): ActiveCollabSummary | null {
-  const list = session.collabs
-  if (!Array.isArray(list) || list.length === 0) return null
-  for (let i = list.length - 1; i >= 0; i--) {
-    const c = list[i]
-    if (c?.status !== 'running') continue
-    return {
-      id: c.id,
-      scope: c.scope,
-      action: c.action,
-      direction: c.direction,
-      ...(c.targetHost ? { targetHostId: c.targetHost.hostId, targetHostName: c.targetHost.hostName, targetPlatform: c.targetHost.platform } : {}),
-      ...(c.targetAgentId ? { targetAgentId: c.targetAgentId } : {}),
-      ...(c.targetSessionId ? { targetSessionId: c.targetSessionId } : {}),
-      ...(c.targetTitle ? { targetTitle: c.targetTitle } : {}),
-      ...(c.role ? { role: c.role } : {}),
-      startedAt: c.startedAt,
-    }
-  }
-  return null
-}
-
-function buildPlaceholderSessionFromSummary(summary: AcpSessionSummary): AcpSessionDetail {
-  return {
-    id: summary.id,
-    title: summary.title,
-    agentId: summary.agentId,
-    modelId: summary.modelId,
-    effort: summary.effort ?? null,
-    permissionMode: summary.permissionMode,
-    projectId: summary.projectId ?? null,
-    projectName: summary.projectName ?? null,
-    parentSessionId: summary.parentSessionId ?? null,
-    delegateRole: summary.delegateRole ?? null,
-    ...(summary.pinned ? { pinned: true } : {}),
-    ...(summary.archived ? { archived: true, archivedAt: summary.archivedAt ?? null } : {}),
-    ...(summary.recovered ? { recovered: true } : {}),
-    ...(summary.remoteOrigin ? { remoteOrigin: summary.remoteOrigin } : {}),
-    createdAt: summary.createdAt,
-    updatedAt: summary.updatedAt,
-    entries: [],
-    ...(summary.plan ? { plan: summary.plan } : {}),
-  }
-}
-
 function isAbortBridgeError(err: unknown): boolean {
   return Boolean(
     err &&
@@ -187,11 +147,6 @@ function isAbortBridgeError(err: unknown): boolean {
       (('code' in err && (err as { code?: unknown }).code === 'CANCELLED') ||
         ('name' in err && (err as { name?: unknown }).name === 'AbortError')),
   )
-}
-
-function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
-  if (mode === 'light' || mode === 'dark') return mode
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
 export function App({ updated = null }: { updated?: { fromVersion: string; tasks: number } | null }) {
@@ -203,10 +158,18 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     if (updater.status?.phase === 'idle') void updater.run('check')
   }
 
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem('hsocial-desktop-theme')
-    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
-  })
+  const { themeMode, setThemeMode, cycleTheme: handleCycleTheme } = useWorkbenchTheme()
+  const splitMonitor = useSplitMonitor()
+  const splitMonitorLayoutRef = useRef(splitMonitor.layout)
+  splitMonitorLayoutRef.current = splitMonitor.layout
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [worktreeByScope, setWorktreeByScope] = useState<Record<string, boolean>>({})
+  const [remoteProjectGitByScope, setRemoteProjectGitByScope] = useState<Record<string, boolean>>({})
+  const [wikiHostId, setWikiHostId] = useState('local')
+  const [wikiVisited, setWikiVisited] = useState(false)
+  const localSessionsLoadedRef = useRef(false)
+  const peerSessionsLoadedRef = useRef<Set<string>>(new Set())
+  const [loadedSessionsTick, setLoadedSessionsTick] = useState(0)
   // Session list stays visible by default; ⌘B hides it. The old
   // auto-hide drawer default is migrated once, later choices are respected.
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
@@ -498,7 +461,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   const [selectionCoord] = useState(() => createSessionSelectionCoordinator())
   const acpSessionsRef = useRef<AcpSessionSummary[]>([])
   acpSessionsRef.current = acpSessions
-  const composingNew = activeTab === 'new-session' || (activeTab === 'session' && !activeSession)
+  const composingNew =
+    activeTab === 'new-session' || (activeTab === 'session' && splitMonitor.layout === 1 && !activeSession)
   const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(() => new Set())
   const [remotePeers, setRemotePeers] = useState<RemotePeerSummary[]>([])
   const [onlinePeerCount, setOnlinePeerCount] = useState(0)
@@ -518,6 +482,14 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     try { return JSON.parse(localStorage.getItem('hsocial-peer-projects') || '{}') || {} } catch { return {} }
   })
   const executionProjectId = selectedHostId === 'local' ? selectedProjectId : peerProjects[selectedHostId] ?? null
+  const worktreeScopeKey = `${selectedHostId}:${executionProjectId ?? ''}`
+  const newSessionWorktree = Boolean(executionProjectId && worktreeByScope[worktreeScopeKey])
+  const setNewSessionWorktree = useCallback(
+    (enabled: boolean) => {
+      setWorktreeByScope((prev) => ({ ...prev, [worktreeScopeKey]: enabled }))
+    },
+    [worktreeScopeKey],
+  )
   const selectedPeer = remotePeers.find((peer) => peer.hostId === selectedHostId)
   const selectedCeiling = selectedHostId === 'local' ? 'full' : selectedPeer?.grant ?? 'readonly'
   const selectExecutionProject = (id: string | null) => {
@@ -581,6 +553,9 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [memoryPopoverSeq, setMemoryPopoverSeq] = useState(0)
   useEffect(() => {
+    if (activeTab === 'wiki') setWikiVisited(true)
+  }, [activeTab])
+  useEffect(() => {
     if (activeTab !== 'settings') setSettingsStart(null)
   }, [activeTab])
   const [accountsModal, setAccountsModal] = useState<{ open: boolean; platformId: string | null }>({
@@ -597,26 +572,18 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     promptSuggestionsEnabled: false,
   })
   const [checkingAgentUpdates, setCheckingAgentUpdates] = useState(false)
-  const [confirmQueue, setConfirmQueue] = useState<ConfirmRequest[]>([])
-  const confirmReq = confirmQueue[0] ?? null
-  const enqueueConfirm = useCallback((req: ConfirmRequest | null) => {
-    if (!req) {
-      setConfirmQueue((prev) => prev.slice(1))
-      return
-    }
-    setConfirmQueue((prev) => (prev.length >= 8 ? (req.onCancel?.(), prev) : [...prev, req]))
-  }, [])
-  const [confirmBusy, setConfirmBusy] = useState(false)
-  const [toasts, setToasts] = useState<ToastItem[]>([])
-
-  const pushToast = useCallback((kind: ToastItem['kind'], title: string, detail?: string, action?: ToastItem['action']) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-    setToasts((prev) => [...prev.slice(-3), { id, kind, title, detail, action }])
-    // Something waiting on the user stays until handled (or 60s), the rest fades quickly.
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id))
-    }, kind === 'attention' ? 60_000 : 4500)
-  }, [])
+  const { toasts, pushToast, dismissToast } = useToastStack()
+  const handleConfirmError = useCallback(
+    (title: string, detail?: string) => pushToast('error', title, detail),
+    [pushToast],
+  )
+  const {
+    confirmReq,
+    confirmBusy,
+    enqueueConfirm,
+    closeCurrentConfirm,
+    acceptCurrentConfirm,
+  } = useConfirmQueue(handleConfirmError, t('操作失败', 'Action failed'))
 
   const tRef = useRef(t)
   tRef.current = t
@@ -809,21 +776,6 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     notifySettingsRef.current = notifySettings
     saveNotificationSettings(notifySettings)
   }, [notifySettings])
-
-  // Theme application
-  useEffect(() => {
-    localStorage.setItem('hsocial-desktop-theme', themeMode)
-    const apply = () => {
-      const resolved = resolveTheme(themeMode)
-      document.documentElement.dataset.theme = resolved
-      syncWindowTheme(resolved)
-    }
-    apply()
-    if (themeMode !== 'system') return
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    mq.addEventListener('change', apply)
-    return () => mq.removeEventListener('change', apply)
-  }, [themeMode])
 
   // Window badge for waiting permissions & questions
   const waitingPermissionCount = useMemo(() => {
@@ -1074,7 +1026,9 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
       (activeTab === 'session' ? activeSession?.projectPath : null) ||
       workbenchProjects.find((p) => p.id === sessProjId)?.path ||
       null
-    const activeProj = sessProjId ? { id: sessProjId, path: sessProjPath } : null
+    const activeProj = sessProjId
+      ? { id: sessProjId, path: sessProjPath, worktreePath: activeTab === 'session' ? activeSession?.worktreePath ?? null : null }
+      : null
     const resolved = resolveChatFileTarget(target, activeProj, activeTab === 'session' ? activeSession?.id : botSessionId)
     if (resolved.mode === 'project' && activeTab !== 'bots') {
       setInspectorFileRequest({
@@ -1088,12 +1042,13 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     }
     setPreviewTarget(resolved.mode === 'preview' ? resolved.target : target)
     openSidePanel('preview')
-  }, [activeTab, activeSession?.id, activeSession?.projectId, activeSession?.projectPath, selectedProjectId, workbenchProjects, openSidePanel])
+  }, [activeTab, activeSession?.id, activeSession?.projectId, activeSession?.projectPath, activeSession?.worktreePath, selectedProjectId, workbenchProjects, openSidePanel])
 
   // ==================== Peers & Sessions ====================
 
   const desktopSubEpochRef = useRef(0)
   const peerOnlineEpochRef = useRef<Record<string, number>>({})
+  const peerSessionsSeqRef = useRef<Record<string, number>>({})
   const onlinePeerIdsRef = useRef<Set<string>>(new Set())
 
   const syncPeerSubscription = useCallback((next: { hostId: string; sessionId: string } | null) => {
@@ -1138,50 +1093,28 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   const refreshPeerSessions = useCallback(async (hostId: string) => {
     if (!hostId || hostId === 'local') return
     const reqEpoch = peerOnlineEpochRef.current[hostId] ?? 0
+    const reqSeq = (peerSessionsSeqRef.current[hostId] ?? 0) + 1
+    peerSessionsSeqRef.current[hostId] = reqSeq
     try {
-      const res = await rpc<{ sessions?: Array<Record<string, unknown>> }>('peers.sessions', { hostId })
-      if ((peerOnlineEpochRef.current[hostId] ?? 0) !== reqEpoch) return
+      const res = await rpc<{ sessions?: Array<Record<string, unknown>>; truncated?: boolean }>('peers.sessions', { hostId })
+      if ((peerOnlineEpochRef.current[hostId] ?? 0) !== reqEpoch || peerSessionsSeqRef.current[hostId] !== reqSeq) return
       const raw = Array.isArray(res?.sessions) ? res.sessions : []
+      const isTruncated = res?.truncated === true || (res?.truncated === undefined && raw.length >= 500)
       const mapped: AcpSessionSummary[] = raw
         .filter((s) => s && typeof s.id === 'string')
-        .map((s) => ({
-          id: String(s.id),
-          title: typeof s.title === 'string' && s.title.trim() ? s.title : String(s.id),
-          agentId: typeof s.agentId === 'string' ? s.agentId : 'codex',
-          modelId: typeof s.modelId === 'string' ? s.modelId : '',
-          effort: typeof s.effort === 'string' ? s.effort : null,
-          permissionMode: (
-            s.permissionMode === 'readonly' || s.permissionMode === 'confirm_writes' || s.permissionMode === 'full'
-              ? s.permissionMode
-              : 'readonly'
-          ) as AcpPermissionMode,
-          projectId: typeof s.projectId === 'string' ? s.projectId : null,
-          projectName: typeof s.projectName === 'string' ? s.projectName : null,
-          parentSessionId: typeof s.parentSessionId === 'string' ? s.parentSessionId : null,
-          delegateRole: typeof s.delegateRole === 'string' ? s.delegateRole : null,
-          ...(s.origin === 'user' || s.origin === 'schedule' || s.origin === 'bot' || s.origin === 'delegate'
-            ? { origin: s.origin as AcpSessionSummary['origin'] }
-            : {}),
-          ...(typeof s.scheduleId === 'string' && s.scheduleId ? { scheduleId: s.scheduleId } : {}),
-          ...(typeof s.scheduleName === 'string' && s.scheduleName ? { scheduleName: s.scheduleName } : {}),
-          ...(typeof s.scheduleRunId === 'string' && s.scheduleRunId ? { scheduleRunId: s.scheduleRunId } : {}),
-          ...(s.pinned === true ? { pinned: true } : {}),
-          ...(s.archived === true ? { archived: true, archivedAt: typeof s.archivedAt === 'string' ? s.archivedAt : null } : {}),
-          ...(s.recovered === true ? { recovered: true } : {}),
-          createdAt: typeof s.createdAt === 'string' ? s.createdAt : new Date().toISOString(),
-          updatedAt: typeof s.updatedAt === 'string' ? s.updatedAt : new Date().toISOString(),
-          ...attentionFromDigest(s),
-          entryCount: typeof s.entryCount === 'number' ? s.entryCount : 0,
-          ...(s.plan && Array.isArray((s.plan as { entries?: unknown }).entries) ? { plan: s.plan as AcpSessionSummary['plan'] } : {}),
-          ...(s.remoteOrigin && typeof s.remoteOrigin === 'object' ? { remoteOrigin: s.remoteOrigin as RemoteOriginRef } : {}),
-          ...(s.activeCollab && typeof s.activeCollab === 'object' ? { activeCollab: s.activeCollab as ActiveCollabSummary } : {}),
-        }))
+        .map((s) => sessionSummaryFromPeerDigest(s, true))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       const running = onlinePeerIdsRef.current.has(hostId)
         ? raw.filter((s) => s && typeof s.id === 'string' && s.running === true).map((s) => String(s.id))
         : []
       setPeerSessionsByHost((prev) => ({ ...prev, [hostId]: mapped }))
       setPeerRunningIdsByHost((prev) => ({ ...prev, [hostId]: running }))
+      if (isTruncated) {
+        peerSessionsLoadedRef.current.delete(hostId)
+      } else {
+        peerSessionsLoadedRef.current.add(hostId)
+      }
+      setLoadedSessionsTick((n) => n + 1)
     } catch {}
   }, [])
 
@@ -1269,7 +1202,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
       } else if (!paletteOpen && e.key === 'Escape') {
         const ae = document.activeElement
         const editing = ae instanceof HTMLInputElement || ae instanceof HTMLTextAreaElement || ae instanceof HTMLSelectElement || (ae instanceof HTMLElement && ae.isContentEditable)
-        if (transferModalOpen) setTransferModalOpen(false)
+        if (importModalOpen) setImportModalOpen(false)
+        else if (transferModalOpen) setTransferModalOpen(false)
         else if (!sidebarPinned && !sidebarCollapsed) setSidebarCollapsed(true)
         else if (accountsModal.open) setAccountsModal({ open: false, platformId: null })
         else if (activeTab === 'settings' && !editing) closeSettings()
@@ -1279,7 +1213,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [localTools, activeTab, accountsModal.open, confirmReq, deepLinkQueue.length, paletteOpen, toggleSettings, closeSettings, openNewSessionStage, catalog, bootError, updater.open, compactPanel, sidebarCollapsed, sidePanelOpen, sidePanelTab, setSidePanelOpen, sidebarPinned, transferModalOpen])
+  }, [localTools, activeTab, accountsModal.open, confirmReq, deepLinkQueue.length, importModalOpen, paletteOpen, toggleSettings, closeSettings, openNewSessionStage, catalog, bootError, updater.open, compactPanel, sidebarCollapsed, sidePanelOpen, sidePanelTab, setSidePanelOpen, sidebarPinned, transferModalOpen])
 
   // ==================== Agents ====================
 
@@ -1488,6 +1422,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
       if (Array.isArray(res.botSessionIds)) {
         setBotSessionIds(new Set(res.botSessionIds))
       }
+      localSessionsLoadedRef.current = true
+      setLoadedSessionsTick((n) => n + 1)
     } catch {}
   }, [])
   const sessionsRefresherRef = useRef<ReturnType<typeof createSingleFlightRefresher> | null>(null)
@@ -2012,32 +1948,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                   : null,
               })
             }
-            const summary: AcpSessionSummary = {
-              id: s.id,
-              title: s.title,
-              agentId: s.agentId,
-              modelId: s.modelId,
-              effort: s.effort ?? null,
-              permissionMode: s.permissionMode,
-              projectId: s.projectId ?? null,
-              projectName: s.projectName,
-              parentSessionId: s.parentSessionId ?? null,
-              delegateRole: s.delegateRole ?? null,
-              ...(s.origin ? { origin: s.origin } : {}),
-              ...(s.scheduleId ? { scheduleId: s.scheduleId } : {}),
-              ...(s.scheduleName ? { scheduleName: s.scheduleName } : {}),
-              ...(s.scheduleRunId ? { scheduleRunId: s.scheduleRunId } : {}),
-              ...(s.pinned === true ? { pinned: true } : {}),
-              ...(s.archived === true ? { archived: true, archivedAt: s.archivedAt ?? null } : {}),
-              ...(s.recovered === true ? { recovered: true } : {}),
-              createdAt: s.createdAt,
-              updatedAt: s.updatedAt,
-              ...attentionFromEntries(s.entries),
-              entryCount: Array.isArray(s.entries) ? s.entries.length : 0,
-              ...(s.plan ? { plan: s.plan } : {}),
-              ...(s.remoteOrigin ? { remoteOrigin: s.remoteOrigin } : {}),
-              ...(ev.running && activeCollabFromSession(s) ? { activeCollab: activeCollabFromSession(s) } : {}),
-            }
+            const summary = sessionSummaryFromDetail(s, false, Boolean(ev.running))
             setAcpSessions((prev) => upsertSessionSummaryStable(prev, summary))
           }
           if (activeSessionHostIdRef.current === 'local' && activeSessionIdRef.current === ev.sessionId) {
@@ -2202,31 +2113,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                     : null,
                 })
               }
-              const summary: AcpSessionSummary = {
-                id: s.id,
-                title: s.title,
-                agentId: s.agentId,
-                modelId: s.modelId,
-                effort: s.effort ?? null,
-                permissionMode: s.permissionMode,
-                projectId: s.projectId,
-                projectName: s.projectName,
-                parentSessionId: s.parentSessionId ?? null,
-                delegateRole: s.delegateRole ?? null,
-                ...(s.origin ? { origin: s.origin } : {}),
-                ...(s.scheduleId ? { scheduleId: s.scheduleId } : {}),
-                ...(s.scheduleName ? { scheduleName: s.scheduleName } : {}),
-                ...(s.scheduleRunId ? { scheduleRunId: s.scheduleRunId } : {}),
-                ...(s.pinned === true ? { pinned: true } : {}),
-                ...(s.archived === true ? { archived: true, archivedAt: s.archivedAt ?? null } : {}),
-                ...(s.recovered === true ? { recovered: true } : {}),
-                createdAt: s.createdAt,
-                updatedAt: s.updatedAt,
-                ...attentionFromEntries(s.entries, true),
-                entryCount: Array.isArray(s.entries) ? s.entries.length : 0,
-                ...(s.remoteOrigin ? { remoteOrigin: s.remoteOrigin } : {}),
-                ...(inner.running && activeCollabFromSession(s) ? { activeCollab: activeCollabFromSession(s) } : {}),
-              }
+              const summary = sessionSummaryFromDetail(s, true, Boolean(inner.running))
               setPeerSessionsByHost((prev) => {
                 const cur = prev[hostId] ?? []
                 const next = upsertSessionSummaryStable(cur, summary)
@@ -2243,37 +2130,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
               const sid = d.id
               const isRun = Boolean(d.running)
               notifyDigestRef.current(hostId, d)
-              const summary: AcpSessionSummary = {
-                id: sid,
-                title: typeof d.title === 'string' && d.title.trim() ? d.title : sid,
-                agentId: typeof d.agentId === 'string' ? d.agentId : 'codex',
-                modelId: typeof d.modelId === 'string' ? d.modelId : '',
-                effort: typeof d.effort === 'string' ? d.effort : null,
-                permissionMode: (
-                  d.permissionMode === 'readonly' || d.permissionMode === 'confirm_writes' || d.permissionMode === 'full'
-                    ? d.permissionMode
-                    : 'readonly'
-                ) as AcpPermissionMode,
-                projectId: typeof d.projectId === 'string' ? d.projectId : null,
-                projectName: typeof d.projectName === 'string' ? d.projectName : null,
-                parentSessionId: typeof d.parentSessionId === 'string' ? d.parentSessionId : null,
-                delegateRole: typeof d.delegateRole === 'string' ? d.delegateRole : null,
-                ...(d.origin === 'user' || d.origin === 'schedule' || d.origin === 'bot' || d.origin === 'delegate'
-                  ? { origin: d.origin as AcpSessionSummary['origin'] }
-                  : {}),
-                ...(typeof d.scheduleId === 'string' && d.scheduleId ? { scheduleId: d.scheduleId } : {}),
-                ...(typeof d.scheduleName === 'string' && d.scheduleName ? { scheduleName: d.scheduleName } : {}),
-                ...(typeof d.scheduleRunId === 'string' && d.scheduleRunId ? { scheduleRunId: d.scheduleRunId } : {}),
-                ...(d.pinned === true ? { pinned: true } : {}),
-                ...(d.archived === true ? { archived: true, archivedAt: typeof d.archivedAt === 'string' ? d.archivedAt : null } : {}),
-                ...(d.recovered === true ? { recovered: true } : {}),
-                createdAt: typeof d.createdAt === 'string' ? d.createdAt : new Date().toISOString(),
-                updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : new Date().toISOString(),
-                ...attentionFromDigest(d),
-                entryCount: typeof d.entryCount === 'number' ? d.entryCount : 0,
-                ...(d.remoteOrigin && typeof d.remoteOrigin === 'object' ? { remoteOrigin: d.remoteOrigin as RemoteOriginRef } : {}),
-                ...(isRun && d.activeCollab && typeof d.activeCollab === 'object' ? { activeCollab: d.activeCollab as ActiveCollabSummary } : {}),
-              }
+              const summary = sessionSummaryFromPeerDigest(d, isRun)
               setPeerSessionsByHost((prev) => {
                 const cur = prev[hostId] ?? []
                 const next = upsertSessionSummaryStable(cur, summary)
@@ -2567,6 +2424,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
 
   const handleSelectPeerSession = useCallback(
     async (hostId: string, sessionId: string) => {
+      if (splitMonitorLayoutRef.current > 1) splitMonitor.setLayout(1)
       const attempt = selectionCoord.begin(hostId, sessionId)
       selectSessionSeqRef.current = attempt.seq
       const key = attempt.key
@@ -2709,6 +2567,19 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
         if (remote && !peer?.online) throw new Error(t('所选设备离线，请重新连接或选择其他设备。', 'The selected device is offline.'))
         if (attachments?.some((file) => file.hostId !== hostId)) throw new Error(t('请重新选择目标设备的附件', 'Select attachments for this device'))
         if (!agentId) throw new Error(t('请选择 Agent', 'Select an agent'))
+        const targetScopeKey = `${hostId}:${projectId ?? ''}`
+        const canCreateWorktree = Boolean(
+          creatingNew &&
+            !localStarter &&
+            newSessionWorktree &&
+            projectId &&
+            (remote
+              ? peer?.online &&
+                !peer?.revoked &&
+                peer?.grant === 'full' &&
+                remoteProjectGitByScope[targetScopeKey] === true
+              : workbenchProjects.find((p) => p.id === projectId)?.isGit === true),
+        )
         const res = await rpc<{ sessionId: string; running: boolean; queued?: boolean; steered?: boolean; queueReason?: string }>(remote ? 'peers.prompt' : 'acp.prompt', {
           clientRequestId, sessionId, text,
           ...(remote && { hostId }),
@@ -2720,11 +2591,13 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
             modelId: remote ? chosen?.modelId : selectedModelId,
             effort: remote ? chosen?.effort ?? null : selectedEffort,
             fastMode: selectedFastMode,
+            ...(canCreateWorktree ? { useWorktree: true } : {}),
             ...(!remote && { agentPermissionMode: resolveAgentPermissionOption(agentId, overridePermissionMode ? null : agentPermByAgent[agentId], mode).id }),
           } : {}),
         })
         if (!res.sessionId) throw new Error(t('设备未返回会话，请检查最近会话。', 'Check recent sessions on the device.'))
         accepted = true
+        if (canCreateWorktree) setNewSessionWorktree(false)
         if (res.queued && res.queueReason === 'permission_mismatch') {
           pushToast('info', t('已加入队列', 'Queued'), t('当前设备权限低于运行中回合，已排队等待（可在队列中管理）', 'Device grant is lower than the active turn; queued safely'))
         } else if (res.queued && res.queueReason === 'pending_approval') {
@@ -2761,7 +2634,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
       }
     },
     [composingNew, activeSession, activeSessionHostId, selectedHostId, remotePeers, peerAgentPrefByHost,
-      selectedAgentId, selectedModelId, selectedEffort, selectedFastMode, draftMode, permissionMode, agentPermByAgent, executionProjectId,
+      selectedAgentId, selectedModelId, selectedEffort, selectedFastMode, newSessionWorktree, setNewSessionWorktree, remoteProjectGitByScope, workbenchProjects, draftMode, permissionMode, agentPermByAgent, executionProjectId,
       navigate, refreshAcpSessionsList, refreshPeerSessions, refreshWorkbenchProjects, syncPeerSubscription, pushToast, t],
   )
 
@@ -2786,6 +2659,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
 
   const handleSelectAcpSession = useCallback(
     async (sessionId: string) => {
+      if (splitMonitorLayoutRef.current > 1) splitMonitor.setLayout(1)
       const attempt = selectionCoord.begin('local', sessionId)
       selectSessionSeqRef.current = attempt.seq
       const key = attempt.key
@@ -3567,20 +3441,6 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     [handleSelectAcpSession, pushToast, t],
   )
 
-  async function handleConfirmAccept() {
-    if (!confirmReq || confirmBusy) return
-    const acceptedRequest = confirmReq
-    setConfirmBusy(true)
-    try {
-      await acceptedRequest.onConfirm()
-      setConfirmQueue((prev) => (prev[0] === acceptedRequest ? prev.slice(1) : prev.filter((item) => item !== acceptedRequest)))
-    } catch (err) {
-      pushToast('error', t('操作失败', 'Action failed'), err instanceof Error ? err.message : String(err))
-    } finally {
-      setConfirmBusy(false)
-    }
-  }
-
   const platforms = catalog?.platforms ?? []
   const isCompactSidebar = viewportWidth < 940
   const showRightToolRail = activeTab === 'session' || activeTab === 'new-session' || activeTab === 'bots'
@@ -3608,14 +3468,19 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   // reset on switch, read the Git status once (and after branch switches). An open Code view
   // keeps it live through onGitChangedCount.
   const badgeProjectId = showRightToolRail && panelCeiling === 'full' ? activeProjectIdForPanel : null
+  const badgeWorktreePath =
+    activeTab === 'session' && !activeSession?.worktreeRemoved ? activeSession?.worktreePath ?? null : null
   useEffect(() => {
     setSideChangedCount(0)
     if (!badgeProjectId) return
     let live = true
     const load = () =>
-      void workspaceRpc<{ isGit?: boolean; changedFiles?: unknown[] }>(panelHostId, 'projects.gitStatus', { projectId: badgeProjectId })
+      void workspaceRpc<{ isGit?: boolean; totalChangedCount?: number; changedFiles?: unknown[] }>(panelHostId, 'projects.gitStatus', {
+        projectId: badgeProjectId,
+        ...(badgeWorktreePath ? { worktreePath: badgeWorktreePath } : {}),
+      })
         .then((st) => {
-          if (live) setSideChangedCount(st?.isGit ? st.changedFiles?.length ?? 0 : 0)
+          if (live) setSideChangedCount(st?.isGit ? (st.totalChangedCount ?? st.changedFiles?.length ?? 0) : 0)
         })
         .catch(() => {})
     load()
@@ -3625,7 +3490,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
       live = false
       window.removeEventListener(event, load)
     }
-  }, [panelHostId, badgeProjectId])
+  }, [panelHostId, badgeProjectId, badgeWorktreePath])
   const bindPanelProject = composingNew
     ? (pid: string) => selectExecutionProject(pid)
     : activeTab === 'session' && activeSession && activeSessionHostId === 'local'
@@ -3635,13 +3500,26 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   previewKeyRef.current = previewKey
   // A streaming session is replaced many times a second: keep the list's identity until it changes.
   const sessionArtifacts = activeTab === 'session' ? activeSession?.artifacts : undefined
+  const activeSessionWorktree = Boolean(activeTab === 'session' && activeSession?.worktreePath)
   const artifactsStamp = toolSession && sessionArtifacts?.length
-    ? `${toolSession}:${sessionArtifacts.length}:${sessionArtifacts[0].id}:${sessionArtifacts[0].updatedAt}` : ''
+    ? `${toolSession}:${activeSessionWorktree ? 1 : 0}:${sessionArtifacts.length}:${sessionArtifacts[0].id}:${sessionArtifacts[0].updatedAt}` : ''
   const panelArtifacts = useMemo<PanelArtifact[]>(() => (artifactsStamp ? sessionArtifacts ?? [] : []).flatMap((a) => {
-    const target = artifactTarget(a, toolSession!, panelCeiling === 'full')
+    const target = artifactTarget(a, toolSession!, panelCeiling === 'full', {
+      worktree: activeSessionWorktree,
+      sessionFiles: true,
+    })
     return target ? [{ ...a, target }] : []
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [artifactsStamp, panelCeiling])
+  useEffect(() => {
+    const scope =
+      activeTab === 'session' && activeSession?.id
+        ? draftKey(activeSessionHostId, 'session', activeSession.id)
+        : activeTab === 'new-session'
+          ? draftKey(panelHostId, 'project', activeProjectIdForPanel ?? null)
+          : null
+    setActiveQuoteTargetScope(scope)
+  }, [activeTab, activeSession?.id, activeSessionHostId, panelHostId, activeProjectIdForPanel])
   // New publications appear in the conversation. Leave the user's panel and file selection alone.
   const previewTarget = previewTargets[previewKey] ?? panelArtifacts[0]?.target ?? null
   useEffect(() => {
@@ -3699,11 +3577,13 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   const handleBackNav = useCallback(() => moveHistory(-1), [])
   const handleForwardNav = useCallback(() => moveHistory(1), [])
   const handleSelectLocalSession = useCallback((sid: string) => {
+    if (splitMonitor.layout > 1) splitMonitor.setLayout(1)
     void handleSelectAcpSession(sid)
-  }, [handleSelectAcpSession])
+  }, [handleSelectAcpSession, splitMonitor])
   const handleSelectRemoteSession = useCallback((hid: string, sid: string) => {
+    if (splitMonitor.layout > 1) splitMonitor.setLayout(1)
     void handleSelectPeerSession(hid, sid)
-  }, [handleSelectPeerSession])
+  }, [handleSelectPeerSession, splitMonitor])
   const handleDeleteLocalSession = useCallback((sid: string) => {
     void handleDeleteAcpSession(sid)
   }, [handleDeleteAcpSession])
@@ -3717,10 +3597,44 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     void refreshPeerSessions(hid)
     void refreshPeerAgents(hid, false)
   }, [refreshPeerAgents, refreshPeerSessions])
-  const handleCycleTheme = useCallback(
-    () => setThemeMode((c) => (c === 'light' ? 'dark' : c === 'dark' ? 'system' : 'light')),
-    [],
-  )
+  const {
+    handleToggleSplitMonitor,
+    handleActiveProjectGitChange,
+    handleWorktreeRemoved,
+    handleDistillToWiki,
+    handleAskAgentFromWiki,
+    handleImportedExternalSessions,
+  } = useWorkbenchExtras({
+    activeTab,
+    activeSession,
+    activeSessionHostId,
+    activeSessionIdRef,
+    activeSessionHostIdRef,
+    panelCeiling,
+    acpSessions,
+    runningSessionIds,
+    remotePeers,
+    peerSessionsByHost,
+    peerRunningIdsByHost,
+    localSessionsLoadedRef,
+    peerSessionsLoadedRef,
+    loadedSessionsTick,
+    wikiHostId,
+    splitMonitor,
+    setActiveSession,
+    setSelectedProjectId,
+    setPeerProjects,
+    setDraftAcpPrompt,
+    setRemoteProjectGitByScope,
+    navigate,
+    openNewSessionStage,
+    handleSelectAcpSession,
+    handleSendAcpPrompt,
+    refreshAcpSessionsList,
+    refreshPeerSessions,
+    refreshWorkbenchProjects,
+    pushToast,
+  })
   const handleOpenSettingsPage = useCallback(() => openSettings(), [openSettings])
   const settingsBackLabel = useMemo(
     () => (activeTab === 'settings' ? resolveSettingsBackLabel(navigation, activeSession?.title, isEn) : undefined),
@@ -3915,6 +3829,9 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
           onOpenSettings={handleOpenSettingsPage}
           onOpenFeedback={handleOpenBugFeedback}
           onOpenOnboarding={handleOpenOnboardingModal}
+          onOpenImportSessions={() => setImportModalOpen(true)}
+          splitLayout={splitMonitor.layout}
+          onToggleSplitMonitor={handleToggleSplitMonitor}
           agentUpdatesCount={sidebarAgentUpdatesCount}
           scheduleActiveCount={scheduleActiveCount}
           scheduleAttentionCount={scheduleAttentionCount}
@@ -4048,11 +3965,32 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                 </button>
               </div>
             )}
+            {(wikiVisited || activeTab === 'wiki') && (
+              <div className={activeTab === 'wiki' ? 'flex min-h-0 flex-1 overflow-hidden' : 'hidden'}>
+                <Suspense fallback={lazyFallback}>
+                  <LazyWikiView
+                    hostId={wikiHostId}
+                    visible={activeTab === 'wiki'}
+                    remotePeers={remotePeers}
+                    onSelectHostId={setWikiHostId}
+                    onOpenSession={(sid: string) => {
+                      if (wikiHostId === 'local') void handleSelectAcpSession(sid)
+                      else void handleSelectPeerSession(wikiHostId, sid)
+                    }}
+                    onAskAgentWithPrompt={handleAskAgentFromWiki}
+                    onRequestConfirm={enqueueConfirm}
+                    onToast={pushToast}
+                  />
+                </Suspense>
+              </div>
+            )}
             <div
               key={activeTab}
-              className={`min-h-0 flex-1 ${
-                activeViewDesc.fixedViewport ? 'overflow-hidden' : 'overflow-y-auto'
-              }`}
+              className={
+                activeTab === 'wiki'
+                  ? 'hidden'
+                  : `min-h-0 flex-1 ${activeViewDesc.fixedViewport ? 'overflow-hidden' : 'overflow-y-auto'}`
+              }
             >
               {composingNew && (() => {
                 const isRemote = selectedHostId !== 'local'
@@ -4105,12 +4043,38 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                     onSelectProjectId={selectExecutionProject}
                     onPickProjectFolder={isRemote ? undefined : handlePickAndAddProject}
                     onDeleteProject={isRemote ? undefined : handleRemoveWorkbenchProject}
+                    useWorktree={newSessionWorktree}
+                    onChangeUseWorktree={setNewSessionWorktree}
+                    onActiveProjectGitChange={handleActiveProjectGitChange}
+                    onOpenImportSessions={isRemote ? undefined : () => setImportModalOpen(true)}
                     onPreviewFile={handlePreviewFile}
                   />
                 )
               })()}
 
-              {activeTab === 'session' && activeSession && (() => {
+              {activeTab === 'session' && splitMonitor.layout > 1 && (
+                <Suspense fallback={lazyFallback}>
+                  <LazySplitMonitorView
+                    layout={splitMonitor.layout}
+                    slots={splitMonitor.slots}
+                    localSessions={visibleAcpSessions}
+                    localRunningIds={runningSessionIds}
+                    remotePeers={remotePeers}
+                    peerSessionsByHost={peerSessionsByHost}
+                    peerRunningIdsByHost={peerRunningIdsByHost}
+                    onChangeLayout={splitMonitor.setLayout}
+                    onAssignSlot={splitMonitor.assignSlot}
+                    onFocusSession={(hid: string, sid: string) => {
+                      splitMonitor.setLayout(1)
+                      if (hid === 'local') void handleSelectAcpSession(sid)
+                      else void handleSelectPeerSession(hid, sid)
+                    }}
+                    onToast={pushToast}
+                  />
+                </Suspense>
+              )}
+
+              {activeTab === 'session' && splitMonitor.layout === 1 && activeSession && (() => {
                 const isRemote = activeSessionHostId !== 'local'
                 const sessAgents = isRemote ? peerAgentsByHost[activeSessionHostId] ?? [] : acpAgents
                 const sessList = isRemote ? peerSessionsByHost[activeSessionHostId] ?? [] : acpSessions
@@ -4248,6 +4212,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                     onCopyInstallCmd={(cmd) => void copyText(cmd, t('已复制代理安装命令', 'Copied install command'), pushToast)}
                     onCopyText={(txt, label) => void copyText(txt, label, pushToast)}
                     onCompactContext={isRemote ? undefined : handleCompactContext}
+                    onDistillToWiki={handleDistillToWiki}
                     compacting={compactingContext}
                     loadingDetail={loadingSessionDetail}
                     telemetry={sessionTelemetry}
@@ -4462,6 +4427,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
               activity={toolActivity}
               terminalSplit={terminalSplit}
               onUnpinTerminal={() => setTerminalSplit(false)}
+              onRequestConfirm={enqueueConfirm}
+              onWorktreeRemoved={handleWorktreeRemoved}
               onToast={pushToast}
             />
           )}
@@ -4485,47 +4452,6 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
         </main>
       </div>
 
-      <Suspense fallback={null}>
-        {accountsModal.open && (
-          <LazyAccountsModal
-            open={accountsModal.open}
-            platformId={accountsModal.platformId}
-            onClose={() => setAccountsModal({ open: false, platformId: null })}
-            onToast={pushToast}
-          />
-        )}
-
-        {feedbackModal.open && (
-          <LazyBugFeedbackModal
-            open={feedbackModal.open}
-            initialKind={feedbackModal.kind}
-            initialCrash={feedbackModal.crash}
-            activeSession={activeSession}
-            doctorChecks={doctorChecks}
-            onClose={() => setFeedbackModal({ open: false, kind: undefined, crash: null })}
-            onToast={pushToast}
-          />
-        )}
-
-        {transferModalOpen && (
-          <LazyTransferModal
-            open={transferModalOpen}
-            initialHost={transferModalHost}
-            peers={remotePeers}
-            localPlatform={catalog.platform}
-            onClose={() => setTransferModalOpen(false)}
-            onAttachToChat={(file: { name: string }) => {
-              setDraftAcpPrompt((prev) =>
-                [prev, t(`请处理我刚通过跨设备互传收到的文件「${file.name}」。`, `Please inspect the transferred file "${file.name}".`)]
-                  .filter(Boolean)
-                  .join('\n'),
-              )
-              pushToast('info', t(`已在输入框引用「${file.name}」`, `Referenced "${file.name}" in composer`))
-            }}
-          />
-        )}
-      </Suspense>
-
       {paletteOpen && !confirmReq && (
         <CommandPalette
           open={paletteOpen}
@@ -4545,6 +4471,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
           onSelectTab={navigate}
           onNewSession={openNewSessionStage}
           onOpenMemory={() => setMemoryPopoverSeq((n) => n + 1)}
+          onOpenImportSessions={() => setImportModalOpen(true)}
+          onToggleSplitMonitor={handleToggleSplitMonitor}
           onOpenSettings={handleOpenSettingsPage}
           onOpenOnboarding={() => setOnboardingOpen(true)}
           onSelectAgentModel={(agentId, modelId) => {
@@ -4554,80 +4482,74 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
         />
       )}
 
-      <Suspense fallback={null}>
-        {desktopHost && (
-          <LazyRemoteDesktop
-            key={`${desktopHost.hostId}:${desktopHost.share ?? 0}`}
-            hostId={desktopHost.hostId}
-            name={desktopHost.name}
-            platform={desktopHost.platform}
-            onClose={() => setDesktopHost(null)}
-          />
-        )}
-        {onboardingOpen && !confirmReq && activeTab !== 'settings' && !updater.open && (
-          <LazyOnboardingModal
-            open
-            initialStep={onboardingState?.lastStep ?? 0}
-            agents={acpAgents}
-            agentSettings={agentSettings}
-            onClose={handleCloseOnboarding}
-            onSaveStep={handleSaveOnboardingStep}
-            onInstallAgent={handleInstallAgent}
-            onOneClickSetupAgents={handleOneClickSetupAgents}
-            onUpdateAgent={handleUpdateAgent}
-            onCancelAgentJob={handleCancelAgentJob}
-            onToggleAutoUpdate={(enabled: boolean) => handleUpdateAgentSettings({ autoUpdateEnabled: enabled })}
-            onRefreshAgents={() => refreshAcpAgents(true)}
-            onOpenExtensions={() => navigate('marketplace')}
-            onOpenDevices={() => navigate('mobile')}
-            onInsertPrompt={(prompt: string) => {
-              if (!composingNew && activeTab !== 'session') openNewSessionStage(selectedHostId)
-              setDraftAcpPrompt(prompt)
-            }}
-          />
-        )}
-        {deepLinkQueue.length > 0 && (
-          <LazyProviderDeepLinkModal
-            preview={deepLinkQueue[0]?.preview ?? null}
-            initialHostId={deepLinkQueue[0]?.initialHostId ?? 'local'}
-            queueCount={deepLinkQueue.length}
-            peers={remotePeers}
-            onClose={() => setDeepLinkQueue((prev) => prev.slice(1))}
-            onCommitted={({ agentId, hostId, hostName, name, applied }: {
-              agentId: string
-              hostId: string
-              hostName: string
-              name: string
-              applied: boolean
-            }) => {
-              setDeepLinkQueue((prev) => prev.slice(1))
-              if (applied) {
-                if (hostId === 'local') void refreshAcpAgents(true)
-                else void refreshPeerAgents(hostId, true)
-              }
-              const agentLabel = acpAgents.find((a) => a.id === agentId)?.name || agentId
-              const prefix = hostId === 'local' ? '' : `${hostName} · `
-              pushToast(
-                'success',
-                applied
-                  ? t(`${prefix}${agentLabel} 已导入并切换到 ${name}`, `${prefix}${agentLabel} imported and switched to ${name}`)
-                  : t(`${prefix}已保存 ${agentLabel} 供应商「${name}」`, `${prefix}Saved ${agentLabel} provider "${name}"`),
-              )
-            }}
-            onToast={pushToast}
-          />
-        )}
-      </Suspense>
+      <AppModals
+        accountsModal={accountsModal}
+        onCloseAccounts={() => setAccountsModal({ open: false, platformId: null })}
+        feedbackModal={feedbackModal}
+        onCloseFeedback={() => setFeedbackModal({ open: false, kind: undefined, crash: null })}
+        activeSession={activeSession}
+        doctorChecks={doctorChecks}
+        transferModalOpen={transferModalOpen}
+        transferModalHost={transferModalHost}
+        remotePeers={remotePeers}
+        localPlatform={catalog.platform}
+        onCloseTransfer={() => setTransferModalOpen(false)}
+        onAttachTransferToChat={(file) => {
+          setDraftAcpPrompt((prev) =>
+            [prev, t(`请处理我刚通过跨设备互传收到的文件「${file.name}」。`, `Please inspect the transferred file "${file.name}".`)]
+              .filter(Boolean)
+              .join('\n'),
+          )
+          pushToast('info', t(`已在输入框引用「${file.name}」`, `Referenced "${file.name}" in composer`))
+        }}
+        desktopHost={desktopHost}
+        onCloseDesktopHost={() => setDesktopHost(null)}
+        onboardingOpen={onboardingOpen}
+        onboardingBlocked={Boolean(confirmReq) || activeTab === 'settings' || updater.open}
+        onboardingState={onboardingState}
+        acpAgents={acpAgents}
+        agentSettings={agentSettings}
+        onCloseOnboarding={handleCloseOnboarding}
+        onSaveOnboardingStep={handleSaveOnboardingStep}
+        onInstallAgent={handleInstallAgent}
+        onOneClickSetupAgents={handleOneClickSetupAgents}
+        onUpdateAgent={handleUpdateAgent}
+        onCancelAgentJob={handleCancelAgentJob}
+        onToggleAutoUpdate={(enabled) => handleUpdateAgentSettings({ autoUpdateEnabled: enabled })}
+        onRefreshAgents={() => refreshAcpAgents(true)}
+        onNavigate={navigate}
+        onInsertOnboardingPrompt={(prompt) => {
+          if (!composingNew && activeTab !== 'session') openNewSessionStage(selectedHostId)
+          setDraftAcpPrompt(prompt)
+        }}
+        deepLinkQueue={deepLinkQueue}
+        onShiftDeepLink={() => setDeepLinkQueue((prev) => prev.slice(1))}
+        onCommittedDeepLink={({ agentId, hostId, hostName, name, applied }) => {
+          setDeepLinkQueue((prev) => prev.slice(1))
+          if (applied) {
+            if (hostId === 'local') void refreshAcpAgents(true)
+            else void refreshPeerAgents(hostId, true)
+          }
+          const agentLabel = acpAgents.find((a) => a.id === agentId)?.name || agentId
+          const prefix = hostId === 'local' ? '' : `${hostName} · `
+          pushToast(
+            'success',
+            applied
+              ? t(`${prefix}${agentLabel} 已导入并切换到 ${name}`, `${prefix}${agentLabel} imported and switched to ${name}`)
+              : t(`${prefix}已保存 ${agentLabel} 供应商「${name}」`, `${prefix}Saved ${agentLabel} provider "${name}"`),
+          )
+        }}
+        importModalOpen={importModalOpen}
+        onCloseImportModal={() => setImportModalOpen(false)}
+        onImportedExternalSessions={handleImportedExternalSessions}
+        onToast={pushToast}
+      />
       {updateModal}
       <ConfirmModal
         request={confirmReq}
         busy={confirmBusy}
-        onClose={() => {
-          const current = confirmReq
-          setConfirmQueue((prev) => (prev[0] === current ? prev.slice(1) : prev.filter((item) => item !== current)))
-          current?.onCancel?.()
-        }}
-        onAccept={() => void handleConfirmAccept()}
+        onClose={closeCurrentConfirm}
+        onAccept={() => void acceptCurrentConfirm()}
       />
 
       <MobilePairingPrompt onToast={pushToast} />
@@ -4635,12 +4557,17 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
         setFolderRequest(null)
         folderRequest.finish(project)
       }} />}
-      <ToastStack toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))} />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
       <SelectionQuotePopover
-        onQuoteAdded={(src) => {
-          if (activeTab !== 'session' && activeTab !== 'new-session') {
-            pushToast('info', t(`已引用「${src}」`, `Quoted "${src}"`), t('回到对话窗口即可直接补充回复', 'Return to chat to reply with this quote'))
-          }
+        onQuoteAdded={(src, status) => {
+          if (status === 'no_target') pushToast('info', t('请先打开或新建一个会话后再引用', 'Open or start a session before quoting'))
+          else if (activeTab !== 'session' && activeTab !== 'new-session') pushToast('info', t(`已引用「${src}」`, `Quoted "${src}"`), t('回到对话窗口即可直接补充回复', 'Return to chat to reply with this quote'))
+        }}
+      />
+      <QuoteContextMenu
+        onQuoteAdded={(src, status) => {
+          if (status === 'no_target') pushToast('info', t('请先打开或新建一个会话后再引用', 'Open or start a session before quoting'))
+          else pushToast('info', t(`已引用「${src}」`, `Quoted "${src}"`), activeTab !== 'session' && activeTab !== 'new-session' ? t('回到对话窗口即可直接补充回复', 'Return to chat to reply with this quote') : undefined)
         }}
       />
     </>

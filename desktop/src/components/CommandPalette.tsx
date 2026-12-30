@@ -18,6 +18,8 @@ interface CommandPaletteProps {
   onComputer?: () => void
   onSimulator?: () => void
   onOpenMemory?: () => void
+  onOpenImportSessions?: () => void
+  onToggleSplitMonitor?: () => void
   onOpenSettings: () => void
   onOpenOnboarding?: () => void
   onSelectAgentModel: (agentId: string, modelId: string) => void
@@ -42,6 +44,8 @@ export function CommandPalette({
   onNewSession,
   onTerminal, onBrowser, onComputer, onSimulator,
   onOpenMemory,
+  onOpenImportSessions,
+  onToggleSplitMonitor,
   onOpenSettings,
   onOpenOnboarding,
   onSelectAgentModel,
@@ -83,6 +87,35 @@ export function CommandPalette({
         subtitle: t('管理本机与 7×24 服务器上的定时巡检、助理与脚本任务', 'Manage scheduled AI, assistant & shell jobs across devices'),
         onRun: () => onSelectTab('schedules'),
       },
+      {
+        id: 'tab:wiki',
+        kind: 'tab',
+        label: t('前往：知识库 Wiki', 'Go to: Knowledge Wiki'),
+        subtitle: t('本机与跨设备共享 Markdown 知识库、双链图谱与原始素材沉淀', 'Shared Markdown knowledge base, backlinks, graph & raw ingestion'),
+        onRun: () => onSelectTab('wiki'),
+      },
+      ...(onToggleSplitMonitor
+        ? [
+            {
+              id: 'act:split-monitor',
+              kind: 'new' as const,
+              label: t('切换 2 / 4 分屏会话监控', 'Toggle 2 / 4 Split Session Monitor'),
+              subtitle: t('同时并排监控多台设备上的多个 Agent 会话并就地审批', 'Monitor multiple agent sessions side by side with inline approvals'),
+              onRun: onToggleSplitMonitor,
+            },
+          ]
+        : []),
+      ...(onOpenImportSessions
+        ? [
+            {
+              id: 'act:import-sessions',
+              kind: 'new' as const,
+              label: t('导入外部历史会话', 'Import External Sessions'),
+              subtitle: t('从 Claude Code / Codex / T3 Code 扫描并导入历史记录（自动脱敏去重）', 'Scan & import Claude Code, Codex, or T3 Code sessions with redaction'),
+              onRun: onOpenImportSessions,
+            },
+          ]
+        : []),
       {
         id: 'tab:artifacts',
         kind: 'tab',
@@ -186,7 +219,7 @@ export function CommandPalette({
     }
 
     return [...tabs, ...models]
-  }, [agents, desktops, onTerminal, onBrowser, onComputer, onSimulator, onOpenMemory, onNewSession, onOpenOnboarding, onOpenSettings, onSelectAgentModel, onSelectTab, t])
+  }, [agents, desktops, onTerminal, onBrowser, onComputer, onSimulator, onOpenMemory, onOpenImportSessions, onToggleSplitMonitor, onNewSession, onOpenOnboarding, onOpenSettings, onSelectAgentModel, onSelectTab, t])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

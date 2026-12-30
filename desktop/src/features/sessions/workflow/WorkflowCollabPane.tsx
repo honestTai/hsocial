@@ -75,6 +75,7 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
   const [scopeFilter, setScopeFilter] = useState<WorkflowScopeFilter>('all')
   const [query, setQuery] = useState('')
   const [collapseDone, setCollapseDone] = useState(true)
+  const [expandedHostIds, setExpandedHostIds] = useState<Set<string>>(() => new Set())
 
   const isLargeFanOut = graph.workers.length >= 5
   const effectiveViewMode = isLargeFanOut ? viewMode : 'graph'
@@ -350,7 +351,10 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
                 <button
                   type="button"
                   aria-pressed={collapseDone}
-                  onClick={() => setCollapseDone((v) => !v)}
+                  onClick={() => {
+                    setCollapseDone((v) => !v)
+                    setExpandedHostIds(new Set())
+                  }}
                   className="h-[22px] rounded-[6px] border px-2 text-[10.5px] font-medium transition"
                   style={{
                     background: collapseDone ? 'var(--bg-selected)' : 'var(--bg-app)',
@@ -369,9 +373,20 @@ export const WorkflowCollabPane = memo(function WorkflowCollabPane({
           <div className="max-h-[44vh] overflow-y-auto">
             <WorkflowGraphCanvas
               graph={graph}
-              visibleWorkers={isLargeFanOut ? partition.visible : undefined}
-              foldedDoneCount={isLargeFanOut ? partition.foldedDone.length : 0}
-              onExpandFoldedDone={() => setCollapseDone(false)}
+              visibleWorkers={isLargeFanOut ? partition.filtered : undefined}
+              collapseDone={isLargeFanOut && effectiveStatusFilter !== 'done' && !query.trim() && collapseDone}
+              expandedHostIds={expandedHostIds}
+              onExpandHost={(hostGroupId) =>
+                setExpandedHostIds((prev) => {
+                  const next = new Set(prev)
+                  next.add(hostGroupId)
+                  return next
+                })
+              }
+              onExpandFoldedDone={() => {
+                setCollapseDone(false)
+                setExpandedHostIds(new Set())
+              }}
               selectedKey={selectedNode?.key ?? null}
               onSelectNode={onSelectNode}
             />

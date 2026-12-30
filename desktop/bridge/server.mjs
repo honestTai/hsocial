@@ -1,11 +1,17 @@
 import { remoteMcpInput, remoteMcpResult } from './mcp/remote.mjs'
 import { mcpRpcModule } from './rpc/mcp.mjs'
 import { isCommandWrite, projectPublicCommandPayload, runPlatformCommand } from './platform-command.mjs'
-import { confirmationFields } from './remote-manage.mjs'
+import { remoteErrorFields, manageSpec } from './remote-manage.mjs'
 import { workspaceAppsRpc, WorkspaceMobileLink, WORKSPACE_CALL_TIMEOUT_MS } from './rpc/workspace-apps.mjs'
 import { WorkspaceAppManager } from './workspace-app-manager.mjs'
 import { createRpcRegistry } from './rpc/registry.mjs'
 import { dashboardRpc } from './rpc/dashboard.mjs'
+import { SessionImporter } from './session-importer.mjs'
+import { sessionImportRpc } from './rpc/session-import.mjs'
+import { WikiStore } from './wiki-store.mjs'
+import { projectGitRpc } from './rpc/project-git.mjs'
+import { wikiRpc } from './rpc/wiki.mjs'
+import { reversePeerRpc, startPeerSync, syncRpc } from './rpc/sync.mjs'
 import { sessionsRpc } from './rpc/sessions.mjs'
 import { systemRpc } from './rpc/system.mjs'
 import { desktopSessionsRpc } from './rpc/desktop-sessions.mjs'
@@ -85,7 +91,6 @@ import {
 import { DashboardStore, formatBusinessDatasetTitle, summarizeDashboardForPeer } from './dashboard-store.mjs'
 import { publicText, sanitizePublicBusinessError } from './structured-data.mjs'
 import {
-  listPreviewableFiles,
   openPreviewFileInOs,
   parsePptxBuffer,
   parseXlsxBuffer,
@@ -94,7 +99,8 @@ import {
 } from './file-preview.mjs'
 import { DEFAULT_ARTIFACT_GUIDE } from './artifacts.mjs'
 import { MediaStreamServer } from './media-server.mjs'
-import { isAgentFileTarget, openAgentFile, readAgentFile } from './agent-files.mjs'
+import { isAgentFileTarget, openAgentFile, listSessionFiles, readAgentFile, previewProjectsFor, sessionFileServices } from './agent-files.mjs'
+import { digestPage } from './sessions/digest.mjs'
 import { galleryThumb, listGallery, probeTargets, resolveAnyTarget } from './artifact-gallery.mjs'
 import { ACTIVE_PLATFORMS, EXCLUDED_PLATFORM_IDS, findActivePlatform } from './pack-filter.mjs'
 import { attachmentTargetId, TRANSFER_METHODS } from './file-transfers.mjs'
@@ -572,10 +578,10 @@ const getDesktopEntitlements = () => (!disposal ? OPEN_SOURCE_ENTITLEMENTS : nul
 let introductions = null
 const registry = createRpcRegistry({
   target: 'desktop',
-  modules: [sessionsRpc, desktopSessionsRpc, dashboardRpc, diagnosticsRpc, systemRpc, workspaceAppsRpc, mcpRpcModule],
+  modules: [sessionsRpc, sessionImportRpc, wikiRpc, syncRpc, projectGitRpc, desktopSessionsRpc, dashboardRpc, diagnosticsRpc, systemRpc, workspaceAppsRpc, mcpRpcModule],
   context: () => ({
-    store: dashboardStore, acpHost, botManager, workbenchManager, workspaceAppManager, diagnostics: diagnosticsManager, appVersion,
-    mobileLink, peerMesh, hostName: mobileLink.hostName,
+    store: dashboardStore, acpHost, botManager, wikiStore, sessionImporter, workbenchManager, workspaceAppManager, diagnostics: diagnosticsManager, appVersion,
+    mobileLink, peerMesh, syncEngine, hostName: mobileLink.hostName,
   }),
 })
 const mobileLink = new WorkspaceMobileLink({
@@ -594,17 +600,17 @@ const mobileLink = new WorkspaceMobileLink({
       const pub = serializeError(err)
       const wrapped = new Error(pub.message)
       wrapped.code = typeof err?.code === 'string' && err.code ? err.code : pub.code
-      Object.assign(wrapped, confirmationFields(err))
+      Object.assign(wrapped, remoteErrorFields(err))
       throw wrapped
     }
   },
-  readSessionDigests: async () => dashboardStore.readSessionDigests(acpHost.activeRuns),
+  readSessionDigests: async () => digestPage(dashboardStore.readSessionDigests(acpHost.activeRuns), dashboardStore.sessionCount),
   subscribeEvents: (sink) => {
     eventSinks.add(sink)
     return () => eventSinks.delete(sink)
   },
   fetchImage: async (args) => fetchProxiedImage(args),
-  previewProjects: (remote) => workbenchManager.previewProjects(remote),
+  ...sessionFileServices(() => workbenchManager, dashboardStore),
   onInboxChange: emitEvent,
   getPeerInfo: async () => ({
     agents: await readLocalAgentsSummary(),
@@ -652,6 +658,7 @@ const mediaServer = new MediaStreamServer()
 const grantMediaUrl = (item, liveStat) => mediaServer.grant(item, liveStat)
 mobileLink.transfers.mediaUrl = grantMediaUrl
 acpHost.attachDeviceGrantValidator((deviceId) => mobileLink.getDeviceGrantState(deviceId))
+let syncEngine
 const peerMesh = new PeerMesh({
   onDevicePaired,
   getRelayPolicy: origin => mobileLink.relayPolicy(origin),
@@ -673,7 +680,7 @@ const peerMesh = new PeerMesh({
     addresses: mobileLink.currentLanAddresses(),
     relays: mobileLink.advertisedRelays(),
   }),
-  onReverseRequest: (args) => mobileLink.handleExternalPeerRpc(args),
+  onReverseRequest: (args) => reversePeerRpc(peerMesh, mobileLink, args),
   authorizeInboundPeer: (args) => mobileLink.authorizePeerDevice(args),
   isInboundPeerAuthorized: (remoteStaticKey) => mobileLink.isInboundPeerAuthorized(remoteStaticKey),
   getInboundPeer: (hostId, expectedDeviceId) => mobileLink.getOpenInboundPeer(hostId, expectedDeviceId),
@@ -683,6 +690,7 @@ const peerMesh = new PeerMesh({
   getEntitlements: getDesktopEntitlements,
   onStatus: (status) => {
     emitEvent({ channel: 'peers:status', status })
+    syncEngine?.onStatus(status)
     introductions?.sync()
     if (meshDiscovery?.active) {
       meshDiscovery._emitIfChanged()
@@ -781,6 +789,10 @@ const agentLogin = createAgentLogin({ acpHost, providerSwitch, getQuotaReader: (
 const memoryStore = await new MemoryStore({ onChange: (memory) => emitEvent({ channel: 'memory:updated', memory }) }).init()
 acpHost.attachProviders(providerSwitch)
 acpHost.attachMemory(memoryStore)
+const wikiStore = new WikiStore({ workbenchManager })
+acpHost.attachWiki(wikiStore)
+syncEngine = await startPeerSync({ peerMesh, mobileLink, memoryStore, wikiStore, emitEvent })
+const sessionImporter = new SessionImporter({ store: dashboardStore, workbenchManager })
 const voiceInput = new VoiceInputController({ emitLocalEvent })
 acpHost.attachWorkbench(workbenchManager)
 const workspaceTools = new WorkspaceTools(acpHost, [Number(process.argv[process.argv.indexOf('--port') + 1])])
@@ -1656,14 +1668,11 @@ async function dispatchBusiness(method, params, remote) {
     case 'onboarding.save':
       return { onboarding: agentManager.saveOnboardingState(params) }
     // ==================== Right-Side Document & Artifact Preview (HTML / Word / PDF / Excel) ====================
-    case 'files.list': {
-      const list = await listPreviewableFiles({ projects: workbenchManager.previewProjects(params.remote), scope: params.projectId, forceRefresh: Boolean(params.forceRefresh) })
-      const files = list.map(({ realPath, mtimeMs, ...pub }) => pub)
-      return { files }
-    }
+    case 'files.list':
+      return listSessionFiles(workbenchManager, dashboardStore, params)
     case 'files.read':
       return readPreviewFilePayload(String(params.target || ''), {
-        projects: workbenchManager.previewProjects(params.remote),
+        remote: Boolean(params.remote), projects: await previewProjectsFor(workbenchManager, dashboardStore, params),
         original: params.original === true,
         stream: params.stream === true && !params.remote,
         mediaUrl: params.stream === true && !params.remote ? grantMediaUrl : undefined,
@@ -1675,8 +1684,8 @@ async function dispatchBusiness(method, params, remote) {
     case 'artifacts.list':
     case 'artifacts.thumb': {
       if (params.remote) throw new HsocialError('FORBIDDEN', '仅本机可用')
-      const context = { manager: workbenchManager, store: dashboardStore }
-      if (method === 'files.probe') return probeTargets(params.targets, context)
+      const context = { manager: workbenchManager, store: dashboardStore, sessionId: params.sessionId, worktreePath: params.worktreePath }
+      if (method === 'files.probe') return probeTargets(params.targets, { ...context, projectId: params.projectId })
       if (method === 'artifacts.list') return listGallery({ ...context, forceRefresh: Boolean(params.forceRefresh) })
       if (method === 'artifacts.thumb') return galleryThumb(params.target, context)
       const attId = attachmentTargetId(params.target)
@@ -1689,7 +1698,7 @@ async function dispatchBusiness(method, params, remote) {
       return readAgentFile(params, {
         manager: workbenchManager,
         store: dashboardStore,
-        remote: Boolean(params.remote),
+        remote: Boolean(params.remote), _grant: params._grant,
         mediaUrl: grantMediaUrl,
       })
     case 'files.parseXlsxBase64': {
@@ -1708,15 +1717,16 @@ async function dispatchBusiness(method, params, remote) {
       const parsed = await parsePptxBuffer(Buffer.from(b64, 'base64'))
       return { slides: parsed.slides, totalSlides: parsed.totalSlides, truncated: parsed.truncated }
     }
+    case 'files.open':
     case 'files.openExternal':
     case 'files.reveal':
       if (attachmentTargetId(params.target)) {
         return mobileLink.transfers.openInOs(attachmentTargetId(params.target), method === 'files.reveal')
       }
       if (isAgentFileTarget(params.target)) {
-        return openAgentFile(params.target, method === 'files.reveal', { manager: workbenchManager, store: dashboardStore })
+        return openAgentFile(params.target, method === 'files.reveal', { manager: workbenchManager, store: dashboardStore, sessionId: params.sessionId, worktreePath: params.worktreePath })
       }
-      return openPreviewFileInOs(String(params.target || ''), method === 'files.reveal', workbenchManager.projects)
+      return openPreviewFileInOs(String(params.target || ''), method === 'files.reveal', await previewProjectsFor(workbenchManager, dashboardStore, params))
     // ==================== Mobile & Multi-Device Peer Mesh (手机端 / 电脑 / Linux 服务器互联) ====================
     case 'mobile.status':
       return mobileLink.status()
@@ -1854,7 +1864,7 @@ async function dispatchBusiness(method, params, remote) {
         'acp.createSession',
         {
           expectedHostId: params.hostId,
-          projectId: params.projectId,
+          projectId: params.projectId, useWorktree: params.useWorktree, worktreeBranch: params.worktreeBranch,
           mcpServerIds: params.mcpServerIds,
           title: params.title,
           agentId: params.agentId,
@@ -1873,7 +1883,7 @@ async function dispatchBusiness(method, params, remote) {
           clientRequestId: params.clientRequestId,
           ...(['steer', 'queue'].includes(params.followUpMode) && { followUpMode: params.followUpMode }),
           attachmentIds: params.attachmentIds,
-          projectId: params.projectId,
+          projectId: params.projectId, useWorktree: params.useWorktree, worktreeBranch: params.worktreeBranch,
           mcpServerIds: params.mcpServerIds,
           sessionId: String(params.sessionId || ''),
           text: String(params.text || ''),
@@ -1965,12 +1975,12 @@ async function dispatchBusiness(method, params, remote) {
         20_000,
       )
     case 'peers.files':
-      return peerMesh.callPeer(String(params.hostId || ''), 'mobile.files.list', { expectedHostId: params.hostId, projectId: params.projectId, forceRefresh: Boolean(params.forceRefresh) }, 20_000)
+      return peerMesh.callPeer(String(params.hostId || ''), 'mobile.files.list', { expectedHostId: params.hostId, sessionId: params.sessionId, worktreePath: params.worktreePath, projectId: params.projectId, forceRefresh: Boolean(params.forceRefresh) }, 20_000)
     case 'peers.fileRead':
       return peerMesh.callPeer(
         String(params.hostId || ''),
         'mobile.files.read',
-        { expectedHostId: params.hostId, target: String(params.target || ''), original: params.original === true, forceRefresh: Boolean(params.forceRefresh) },
+        { expectedHostId: params.hostId, sessionId: params.sessionId, worktreePath: params.worktreePath, projectId: params.projectId, target: String(params.target || ''), original: params.original === true, forceRefresh: Boolean(params.forceRefresh) },
         30_000,
       )
     case 'peers.bots':
@@ -2070,10 +2080,13 @@ async function dispatchBusiness(method, params, remote) {
         'peer.info',
         'system.stats',
         'acp.workspace',
+        'projects.tree',
         'projects.files',
         'projects.readFile',
         'projects.gitStatus',
+        'projects.branches',
         'projects.gitBranches',
+        'projects.switchBranch',
         'projects.gitSwitch',
         'projects.gitDiff',
         'config.list',
@@ -2097,6 +2110,8 @@ async function dispatchBusiness(method, params, remote) {
         'acp.cancelAgentJob',
         ...PROVIDER_METHODS,
         ...LOGIN_METHODS,
+        ...Object.keys(projectGitRpc.methods),
+        ...Object.keys(wikiRpc.methods).filter(name => wikiRpc.methods[name].exposure === 'paired'),
         ...MEMORY_METHODS,
         ...SCHEDULER_METHODS,
         ...BOT_METHODS,
@@ -2123,9 +2138,9 @@ async function dispatchBusiness(method, params, remote) {
         const timeoutMs = targetMethod === 'workspaceApps.call' ? WORKSPACE_CALL_TIMEOUT_MS : 25_000
         return peerMesh.callPeer(hostId, targetMethod, { ...input, expectedHostId: hostId }, timeoutMs)
       }
-      const timeoutMs = targetMethod.includes('install') || targetMethod.includes('update') || targetMethod.includes('Setup')
+      const timeoutMs = manageSpec(targetMethod)?.timeoutMs ?? (targetMethod.includes('install') || targetMethod.includes('update') || targetMethod.includes('Setup')
         ? 120_000
-        : 25_000
+        : 25_000)
       return peerMesh.callPeer(hostId, targetMethod, (params?.params && typeof params.params === 'object') ? params.params : {}, timeoutMs)
     }
     // ==================== Personal Agent Workbench (Projects & Plugins) ====================
@@ -2142,23 +2157,26 @@ async function dispatchBusiness(method, params, remote) {
       if (ok) workspaceTools.clear((rec) => rec.project === params.id)
       return { ok }
     }
+    case 'projects.tree':
     case 'projects.files':
-      return workbenchManager.listProjectFiles(String(params.projectId || params.id || ''), String(params.relDir || ''))
+      return workbenchManager.listProjectFiles(String(params.projectId || params.id || ''), String(params.relDir || ''), params.worktreePath)
     case 'projects.readFile':
-      return workbenchManager.readProjectFile(String(params.projectId || params.id || ''), String(params.relPath || ''))
+      return workbenchManager.readProjectFile(String(params.projectId || params.id || ''), String(params.relPath || ''), params.worktreePath)
     case 'projects.gitReview':
       return workbenchManager.reviewProjectChanges(params)
     case 'projects.gitStatus':
-      return workbenchManager.getProjectGitStatus(String(params.projectId || params.id || ''))
+      return workbenchManager.getProjectGitStatus(String(params.projectId || params.id || ''), params.worktreePath)
+    case 'projects.branches':
     case 'projects.gitBranches':
       return workbenchManager.getProjectBranches(params)
+    case 'projects.switchBranch':
     case 'projects.gitSwitch':
       return acpHost.switchProjectBranch(params)
     case 'projects.gitDiff':
       return workbenchManager.getProjectGitDiff(
         String(params.projectId || params.id || ''),
         String(params.relPath || ''),
-        Boolean(params.staged),
+        Boolean(params.staged), true, params.worktreePath,
       )
     case 'plugins.list':
       return workbenchManager.getSnapshotAsync()
@@ -2432,7 +2450,7 @@ const PUBLIC_ERROR_CODES = new Set([
   'MESH_NODE_NOT_SYNCED', 'MESH_PEER_NOT_FOUND', 'MESH_PEER_KEY_CHANGED', 'INVITE_NOT_FOUND', 'RATE_LIMITED',
   'AGENT_ERROR', 'AGENT_UNAVAILABLE', 'AGENT_BUSY', 'AGENT_JOB_IN_PROGRESS', 'AGENT_INSTALL_FAILED',
   'AGENT_JOB_CANCELLED', 'SESSION_DELETED', 'STEER_FAILED', 'INIT_ABORTED',
-  'restricted', 'grant_required', 'invalid_target', 'invalid_params', 'DEVICE_REVOKED', 'GRANT_CHANGED', 'CANCELLED',
+  'restricted', 'grant_required', 'too_large', 'invalid_target', 'invalid_params', 'DEVICE_REVOKED', 'GRANT_CHANGED', 'CANCELLED',
   'PERMISSION_CHANGED', 'PROJECT_ACCESS', 'EVENT_LOG_DELETE_FAILED', 'SESSION_DELETE_FAILED',
   'PROVIDER_CONFIG', 'PROBE_NO_MODELS', 'PROBE_UNREACHABLE', 'PROBE_AUTH_FAILED',
   'COMMIT_IN_PROGRESS', 'COMMIT_UNCERTAIN', 'ACTIVE_CARD_SAVE_ONLY',
@@ -2451,7 +2469,7 @@ function serializeError(err) {
     if (cleanHint && !cleanHint.includes('\n')) out.hint = cleanHint.slice(0, 240)
   }
   // PeerMesh transports plain Errors, whose detail is lost by toHsocialError.
-  if (err?.code === 'CONFIRM_REQUIRED' && err.detail?.action) return { ...out, ...confirmationFields(err) }
+  if (err?.code === 'too_large' || (err?.code === 'CONFIRM_REQUIRED' && err.detail?.action)) return { ...out, ...remoteErrorFields(err) }
   if (raw.detail && typeof raw.detail === 'object' && !Array.isArray(raw.detail)) {
     const safeDetail = {}
     for (const [k, v] of Object.entries(raw.detail)) {
@@ -2487,11 +2505,13 @@ async function disposeResources(resume) {
   workbenchManager.dispose()
   marketplaceManager.dispose()
   meshDiscovery.dispose()
+  const syncStopped = syncEngine.dispose()
   peerMesh.dispose()
   if (resume) acpHost.suspendForUpdate()
   mediaServer.dispose()
   mobileLink.dispose()
   await Promise.allSettled([
+    syncStopped,
     mobileLink.remote.screen.dispose(),
     desktopViewer.dispose(),
     phoneScreens.dispose(),

@@ -1,4 +1,5 @@
 // What the Dynamic Island shows, and in which order. Pure data: the App feeds it, the HUD draws it.
+import { inspectPermissionDetails } from './approval-guard.ts'
 import type { NeedsYouItem } from './session-attention'
 
 export type IslandKind = 'approval' | 'question' | 'reply' | 'drive' | 'error' | 'done'
@@ -116,6 +117,8 @@ interface EntryLike {
   status?: string
   localOnly?: boolean
   command?: string
+  detailsAvailable?: boolean
+  commandTruncated?: boolean
   text?: string
   title?: string
   message?: string
@@ -179,7 +182,15 @@ export function islandItemFor(
     const e = list.find((x) => x.kind === 'permission' && x.status === 'pending' && !(need.hostId !== 'local' && x.localOnly))
     if (!e) return null
     const command = e.command || ''
-    return { ...base, kind: 'approval', id: `${need.key}:${e.id}`, permissionId: e.id, command, inline: opts.inlineApprovals && Boolean(command) && commandFits(command) }
+    const check = inspectPermissionDetails(e)
+    return {
+      ...base,
+      kind: 'approval',
+      id: `${need.key}:${e.id}`,
+      permissionId: e.id,
+      command,
+      inline: opts.inlineApprovals && check.verifiable && commandFits(command),
+    }
   }
   const e = list.find((x) => x.kind === 'question' && x.status === 'pending')
   if (!e) return null

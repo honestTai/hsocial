@@ -51,6 +51,7 @@ import { VpsDeployModal, type VpsDeployRole } from '../components/VpsDeployModal
 import { ExternalLinkText } from './SessionView'
 import { BridgeError, rpc, subscribeEvents } from '../lib/api'
 import { defaultCustomRelayUrl, formatRouteLabel, routeText, summarizeLink } from '../lib/device-link'
+import { inspectPermissionDetails } from '../lib/approval-guard'
 import { useDesktopI18n } from '../lib/i18n'
 import { displayValue, getPlatformVisual } from '../lib/platform-meta'
 import { isScheduledSession } from '../lib/session-organize'
@@ -2156,27 +2157,50 @@ export function MobileView({
                                       if (entry.kind === 'permission') {
                                         const busyKey = `perm:${peer.hostId}:${activeDrawerForPeer.sessionId}:${entry.id}`
                                         const permDisabled = !canAct || Boolean(remoteActionBusy[busyKey])
+                                        const check = entry.status === 'pending' ? inspectPermissionDetails(entry) : null
                                         return (
                                           <div
                                             key={entry.id}
-                                            className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-[11.5px]"
+                                            className="flex flex-col gap-2 rounded-[8px] border px-2.5 py-2 text-[11.5px]"
                                             style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card-soft)' }}
                                           >
-                                            <div className="min-w-0 flex-1">
-                                              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>{t('请求执行写入操作', 'Permission Request')}</div>
+                                            <div className="min-w-0">
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                                                  {t('请求执行写入操作', 'Permission Request')}
+                                                </span>
+                                                {entry.status !== 'pending' && (
+                                                  <span className="shrink-0 text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                                                    {entry.status === 'approved' ? t('已允许', 'Approved') : t('已拒绝', 'Rejected')}
+                                                  </span>
+                                                )}
+                                              </div>
                                               {entry.command && (
-                                                <div className="font-mono-code mt-0.5 truncate text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                                                <pre
+                                                  className="font-mono-code mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-[6px] border px-2 py-1.5 text-[10.5px] leading-relaxed"
+                                                  style={{
+                                                    borderColor: 'var(--border-subtle)',
+                                                    background: 'var(--bg-surface)',
+                                                    color: 'var(--text-secondary)',
+                                                  }}
+                                                >
                                                   {entry.command}
+                                                </pre>
+                                              )}
+                                              {entry.status === 'pending' && !check?.verifiable && (
+                                                <div className="mt-1 text-[10.5px]" style={{ color: 'var(--danger)' }}>
+                                                  {t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command; direct approval blocked')}
                                                 </div>
                                               )}
                                             </div>
-                                            {entry.status === 'pending' ? (
-                                              <div className="flex shrink-0 items-center gap-1">
+                                            {entry.status === 'pending' && (
+                                              <div className="flex items-center justify-end gap-1.5">
                                                 <button
                                                   type="button"
-                                                  disabled={permDisabled}
-                                                  onClick={() => void answerRemotePermission(peer.hostId, activeDrawerForPeer.sessionId, entry.id, 'allow_once')}
-                                                  className="hs-btn-primary h-6.5 px-2.5 text-[11px]"
+                                                  disabled={permDisabled || !check?.verifiable}
+                                                  title={!check?.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                                                  onClick={() => check?.verifiable && void answerRemotePermission(peer.hostId, activeDrawerForPeer.sessionId, entry.id, 'allow_once')}
+                                                  className="hs-btn-primary h-6.5 px-2.5 text-[11px] disabled:opacity-40"
                                                 >
                                                   {t('允许', 'Allow')}
                                                 </button>
@@ -2189,10 +2213,6 @@ export function MobileView({
                                                   {t('拒绝', 'Reject')}
                                                 </button>
                                               </div>
-                                            ) : (
-                                              <span className="text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                                                {entry.status === 'approved' ? t('已允许', 'Approved') : t('已拒绝', 'Rejected')}
-                                              </span>
                                             )}
                                           </div>
                                         )
@@ -2379,12 +2399,14 @@ export function MobileView({
                                             <div className="flex shrink-0 items-center gap-1">
                                               <button
                                                 type="button"
-                                                disabled={permDisabled}
-                                                onClick={() => void answerRemotePermission(peer.hostId, s.id, perm.id, 'allow_once')}
-                                                className="hs-btn-primary flex h-6 items-center gap-1 px-2 text-[10.5px] disabled:opacity-45"
+                                                onClick={() => {
+                                                  if (onOpenRemoteSession) onOpenRemoteSession(peer.hostId, s.id)
+                                                  else void openRemoteSessionDetail(peer.hostId, s.id)
+                                                }}
+                                                className="hs-btn-primary flex h-6 items-center gap-1 px-2 text-[10.5px]"
+                                                title={t('摘要已缩短，请打开完整会话核验操作详情后再放行', 'Summary is shortened — inspect full session before approving')}
                                               >
-                                                <Check size={10.5} />
-                                                <span>{t('允许', 'Allow')}</span>
+                                                <span>{t('核验审批', 'Inspect')}</span>
                                               </button>
                                               <button
                                                 type="button"

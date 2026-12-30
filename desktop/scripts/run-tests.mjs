@@ -11,6 +11,13 @@ const DESKTOP_ROOT = resolve(__dirname, '..')
 const coreOnly = process.argv.includes('--core')
 
 const CORE_TESTS = [
+  'scripts/license.test.mjs',
+  'scripts/wiki-store.test.mjs',
+  'scripts/session-handoff.test.mjs',
+  'scripts/peer-sync.test.mjs',
+  'scripts/sync.test.mjs',
+  'scripts/project-git-worktree.test.mjs',
+  'scripts/session-importer.test.mjs',
   'scripts/acp-harnesses.test.mjs',
   'scripts/antigravity-acp.test.mjs',
   'scripts/agent-directory.test.mjs',
@@ -38,6 +45,7 @@ const CORE_TESTS = [
   'scripts/transport-resume.test.mjs',
   'scripts/execution-context.test.mjs',
   'scripts/file-transfers.test.mjs',
+  'scripts/cross-device-files.test.mjs',
   'scripts/transfer-client.test.mjs',
   'scripts/marketplace-manager.test.mjs',
   'scripts/workspace-apps.test.mjs',
@@ -82,7 +90,10 @@ const CORE_TESTS = [
 const SECURITY_TESTS = ['scripts/updater.test.mjs']
 
 function runBatch(files, extraEnv) {
-  const res = spawnSync(process.execPath, ['--test', ...files], {
+  // Windows spawns native browser, PTY and agent fixtures in several suites.
+  // Leave headroom for those child processes on high-core machines.
+  const concurrency = process.platform === 'win32' ? ['--test-concurrency=3'] : []
+  const res = spawnSync(process.execPath, ['--test', ...concurrency, ...files], {
     cwd: DESKTOP_ROOT,
     stdio: 'inherit',
     env: { ...process.env, ...extraEnv },

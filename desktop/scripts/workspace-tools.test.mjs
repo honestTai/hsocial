@@ -13,6 +13,8 @@ import { managedChromeStdio, resolveAbsoluteNpxBin } from '../bridge/cli-runner.
 import { DashboardStore } from '../bridge/dashboard-store.mjs'
 import { digestSession, remoteSessionResult } from '../bridge/mobile-link.mjs'
 import { runHelper } from '../bridge/workspace-computer.mjs'
+import { projectPermission } from '../bridge/sessions/projection.mjs'
+import { WikiStore } from '../bridge/wiki-store.mjs'
 import { WorkspaceTools } from '../bridge/workspace-tools.mjs'
 
 function setup(t) {
@@ -1352,4 +1354,54 @@ for (typed, line) in try JSONDecoder().decode([[String]].self, from: Data(Comman
   ]
   const out = execFileSync('/usr/bin/swift', [join(dir, 'field.swift'), JSON.stringify(words.map(([pair]) => pair))], { encoding: 'utf8' })
   assert.deepEqual(out.trim().split('\n'), [...areas.map(([want]) => want), ...words.map(([, want]) => want)], areas.map(([, why]) => why).join('; '))
+})
+
+test('permission entries expose missing details and command truncation before fallback formatting', async t => {
+  const { host, session, allow } = setup(t)
+  const cases = [
+    ['请求执行写入或敏感操作', false, false], ['确认执行写入操作', false, false],
+    ['允许写入知识库页面？', false, false], [' '.repeat(4001), false, true],
+    ['执行写入或敏感操作', false, false], ['确认执行写入操作？', false, false],
+    ['确认执行写入操作：notes.md', true, false],
+    ['', false, false], ['  ', false, false], ['x'.repeat(4000), true, false], ['x'.repeat(4001), true, true],
+  ]
+  for (const [command, detailsAvailable, commandTruncated] of cases) {
+    const legacy = projectPermission({ command })
+    assert.equal(legacy.detailsAvailable, detailsAvailable)
+    // Old entries without explicit detail flags may have been cut near the former 4,000-character cap.
+    assert.equal(legacy.commandTruncated, commandTruncated || command.trim().length >= 3990)
+    const request = host._promptUserPermission(session, command)
+    for (const entry of [session.entries.at(-1), host.getSanitizedSession(session.id).entries.at(-1)]) {
+      assert.equal(entry.detailsAvailable, detailsAvailable)
+      assert.equal(entry.commandTruncated, commandTruncated)
+      assert.ok(entry.command)
+    }
+    allow('reject')
+    await request
+  }
+  assert.equal(host.store.saveNow(), true)
+  const restored = new DashboardStore(() => {}).getSession(session.id)
+  assert.deepEqual(restored.entries.map(e => [e.detailsAvailable, e.commandTruncated]),
+    cases.map(([, details, truncated]) => [details, truncated]))
+})
+
+test('wiki_upsert approvals distinguish the vault, slug and title without exposing the body', async t => {
+  const { host, session, agent, allow, home } = setup(t)
+  host.attachWiki(new WikiStore({ workbenchManager: { listProjects: () => [{ id: 'demo', name: 'Demo', path: home }] } }))
+  const commands = []
+  for (const input of [{ title: 'Alpha' }, { vault_id: 'project:demo', slug: 'beta', title: 'Beta' }]) {
+    const pending = agent('wiki_upsert', undefined, { ...input, confirm: true, body: 'private text' })
+    const entry = host.getSanitizedSession(session.id).entries.at(-1)
+    allow()
+    await pending
+    assert.equal(entry.detailsAvailable, true)
+    assert.equal(entry.commandTruncated, false)
+    assert.ok(entry.command.includes('wiki_upsert'))
+    assert.ok(entry.command.includes('vault_id="' + (input.vault_id ?? 'global') + '"'))
+    assert.ok(entry.command.includes('slug="' + (input.slug ?? '(new)') + '"'))
+    assert.ok(entry.command.includes('title="' + input.title + '"'))
+    assert.ok(!entry.command.includes('private text'))
+    commands.push(entry.command)
+  }
+  assert.notEqual(commands[0], commands[1])
 })
