@@ -12,6 +12,7 @@ import { ensureSecurePrivateDir, parseRelaySetting, readPrivateJsonStrict } from
 import { clientRelayOrigin, relayOrigin } from './mobile-noise.mjs'
 import { probeRelay } from './peer-client.mjs'
 import { officialRelayOptions } from './relay-policy.mjs'
+import { isTestPortal, PROD_PORTAL_SERVER_URL } from './portal-traffic.mjs'
 
 const CACHE_MS = 6 * 3600_000
 const RELAY_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/
@@ -180,12 +181,13 @@ function loadState(saved = {}) {
 }
 
 export class AccountAndRelayStore {
-  constructor({ homeDir = null, fetchImpl = globalThis.fetch, portalUrl = 'https://hsocial.app' } = {}) {
+  constructor({ homeDir = null, fetchImpl = globalThis.fetch, portalUrl = PROD_PORTAL_SERVER_URL } = {}) {
     this.dir = homeDir || hsocialHome()
     this.filePath = join(this.dir, 'workspace-account.json')
     this.lockPath = `${this.filePath}.lock`
     this.fetchImpl = fetchImpl
     this.portalUrl = portalUrl.replace(/\/+$/, '')
+    this.testPortal = isTestPortal(this.portalUrl, this.dir, fetchImpl)
     this.state = defaultState()
     this.ticketCache = new Map()
     this.ticketRequests = new Map()
@@ -233,6 +235,7 @@ export class AccountAndRelayStore {
   async _portal(path, options = {}) {
     const response = await this.fetchImpl(this.portalUrl + path, {
       method: 'GET', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(6000), ...options,
+      ...(this.testPortal && { headers: { ...options.headers, 'X-Hsocial-Test': '1' } }),
     })
     if (!response.ok) {
       void response.body?.cancel().catch(() => {})
@@ -258,7 +261,8 @@ export class AccountAndRelayStore {
     try {
       const { officialRelays } = await this._ensureLoaded()
       cached = officialRelays.cachedCatalog
-      if (!officialRelays.enabled || process.env.HSOCIAL_OFFLINE_TEST === '1' || (!force && fresh(officialRelays.fetchedAt))) return cached
+      if (!officialRelays.enabled || process.env.HSOCIAL_OFFLINE_TEST === '1') return cached
+      if (!force && (this.testPortal || fresh(officialRelays.fetchedAt))) return cached
       const headers = await this.getClientTelemetryHeaders(mobileStatus, appVersion)
       if (!this.state.officialRelays.enabled || process.env.HSOCIAL_OFFLINE_TEST === '1') return cached
       const data = await this._portal('/api/relays/catalog', { headers })
@@ -500,8 +504,10 @@ export class AccountAndRelayStore {
   }
 
   startRelayRefresh(mobileLink, appVersion, { sync = true } = {}) {
-    let stopped = false
     void this.recordStarMilestone('touch_day').catch(() => {})
+    // Both the desktop bridge and the headless daemon start this loop.
+    if (this.testPortal) return () => {}
+    let stopped = false
     const refresh = async (force) => {
       await this.fetchOfficialRelayCatalog({ force, mobileStatus: mobileLink.status(), appVersion })
       if (!stopped && sync && mobileLink.settings.enabled) await this.syncMobileRelays(mobileLink)

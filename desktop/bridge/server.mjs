@@ -106,6 +106,7 @@ import { PHONE, PhoneScreens } from './phone-screens.mjs'
 import { MeshDiscovery } from './mesh-discovery.mjs'
 import { VpsDeployer } from './vps-deployer.mjs'
 import { createUpdateManager } from './updater-client.mjs'
+import { isTestEnvironment } from './portal-traffic.mjs'
 
 const execFileAsync = promisify(execFile)
 const SAFE_DEPLOY_HOST_NAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,38}[a-zA-Z0-9])?$/
@@ -510,14 +511,15 @@ const agentManager = new AgentManager({
 acpHost.attachAgentManager(agentManager)
 // Checked against the clock so a computer waking from sleep catches up at once.
 const UPDATE_CHECK_MS = 2 * 60 * 60_000
+const skipBackgroundUpdates = workbenchProfile || skipUpdater || isTestEnvironment(hsocialHome())
 let nextUpdateCheck = Date.now() + 4500
-const updateTimer = setInterval(() => {
-  if (workbenchProfile || skipUpdater || Date.now() < nextUpdateCheck) return
+const updateTimer = skipBackgroundUpdates ? null : setInterval(() => {
+  if (Date.now() < nextUpdateCheck) return
   if (['checking', 'downloading', 'verifying', 'installing', 'restarting', 'manual'].includes(updateManager.getStatus().phase)) return
   nextUpdateCheck = Date.now() + UPDATE_CHECK_MS
   updateManager.checkForUpdates({ quiet: true }).catch(() => { nextUpdateCheck = Date.now() + 10 * 60_000 })
 }, 5000)
-updateTimer.unref()
+updateTimer?.unref()
 agentManager.startAutoUpdateLoop((opts) => acpHost.listAgents(opts))
 const readLocalAgentsSummary = async () => {
   try {

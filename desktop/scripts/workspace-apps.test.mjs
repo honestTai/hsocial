@@ -770,7 +770,8 @@ test('paired marketplace.status omits workspace distribution details', async (t)
 function stdioBridge(t, home) {
   const catalog = join(home, 'index.json')
   put(catalog, { items: [] })
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../bridge/server.mjs', import.meta.url)), '--stdio'], {
+  const guard = new URL('./block-production-portal.mjs', import.meta.url).href
+  const child = spawn(process.execPath, ['--import', guard, fileURLToPath(new URL('../bridge/server.mjs', import.meta.url)), '--stdio'], {
     env: { ...process.env, HOME: home, USERPROFILE: home, HSOCIAL_HOME: home, HSOCIAL_MARKETPLACE_URL: catalog, HSOCIAL_TEST_SKIP_UPDATER: '1' },
     stdio: ['pipe', 'pipe', 'ignore'],
   })

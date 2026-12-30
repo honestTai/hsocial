@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import {
@@ -49,6 +50,7 @@ async function fixture(t, data = zip, options = {}) {
     dir: join(homeDir, 'updates/1.0.0'), homeDir, state: join(homeDir, stateFile) }
   const fetchImpl = async (address, init) => {
     assert.equal(init.redirect, 'error')
+    assert.equal(init.headers['X-Hsocial-Test'], undefined)
     env.requests.push(address)
     if (address === url) return env.response ?? new Response(env.data)
     if (address.endsWith('/api/updater/latest.json')) return Response.json({ ok: true, ...hints, manifestToken: env.latest, changelog: env.inline })
@@ -311,6 +313,31 @@ test('esbuild 发布版移除开发覆盖，即使传入测试密钥和自定义
   assert.deepEqual(requests, ['https://hsocial.app/api/updater/latest.json'])
 })
 
+test('仅指定临时目录启动 stdio Bridge，经过首次自动更新周期仍不访问生产站点', { timeout: 20000 }, async t => {
+  const home = await temp(t)
+  const env = { ...process.env, HSOCIAL_HOME: home, HOME: home, USERPROFILE: home }
+  for (const key of ['NODE_TEST_CONTEXT', 'NODE_ENV', 'VITEST', 'CI', 'HSOCIAL_OFFLINE_TEST', 'HSOCIAL_DISABLE_TELEMETRY',
+    'HSOCIAL_TEST_SKIP_UPDATER', 'HSOCIAL_PORTAL_SERVER', 'HSOCIAL_APP_PROFILE', 'HSOCIAL_MARKETPLACE_URL']) delete env[key]
+  const guard = new URL('./block-production-portal.mjs', import.meta.url).href
+  const child = spawn(process.execPath, ['--import', guard, join(root, '../bridge/server.mjs'), '--stdio'], {
+    cwd: home, env, stdio: ['pipe', 'pipe', 'ignore'], timeout: 17000,
+  })
+  t.after(() => { if (child.exitCode === null) child.kill() })
+  const closed = once(child, 'close')
+  const lines = createInterface({ input: child.stdout })
+  child.stdin.write('{"id":"ready","method":"relay.list"}\n')
+  let ready = false
+  for await (const line of lines) {
+    const reply = JSON.parse(line)
+    if (reply.id !== 'ready') continue
+    ready = reply.ok
+    await sleep(5500)
+    child.stdin.end()
+  }
+  assert.equal((await closed)[0], 0, 'exit 95 means an unexpected production portal request')
+  assert.equal(ready, true)
+})
+
 test('未激活真实 stdio Bridge 请求与状态推送 · check → download → status', {timeout:15000}, async t => {
   const home = await temp(t)
   const bytes = process.platform === 'win32' ? exe : zip
@@ -321,6 +348,7 @@ test('未激活真实 stdio Bridge 请求与状态推送 · check → download �
       if (isUpdaterUrl && init?.redirect !== 'error') process.exit(92)
       if (isUpdaterUrl && address !== ${JSON.stringify(url)} && !/^[0-9a-f]{24}$/.test(init.headers['X-Hsocial-Install'])) process.exit(93)
       if (address === ${JSON.stringify(url)} && init.headers['X-Hsocial-Install']) process.exit(94)
+      if (isUpdaterUrl && init.headers['X-Hsocial-Test'] !== (address === ${JSON.stringify(url)} ? undefined : '1')) process.exit(95)
       if (address === ${JSON.stringify(url)}) return new Response(Buffer.from('${bytes.toString('hex')}','hex'))
       if (address === 'https://hsocial.app/api/updater/latest.json') return Response.json({ok:true,manifestToken:'${manifestToken}',notes:'unsafe'})
       if (address === 'https://hsocial.app/api/releases/changelog') return Response.json({ok:true,releases:[{version:'forged'}]})

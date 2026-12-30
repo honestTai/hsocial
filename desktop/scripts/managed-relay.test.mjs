@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { AccountAndRelayStore, selectRelayTargets } from '../bridge/account-store.mjs'
+import { isTestEnvironment } from '../bridge/portal-traffic.mjs'
 import { MobileLink } from '../bridge/mobile-link.mjs'
 import { PeerConnection } from '../bridge/peer-client.mjs'
 import { PeerMesh } from '../bridge/peer-mesh.mjs'
@@ -321,6 +322,7 @@ test('v2 migration, private telemetry, catalog cache and self-hosted priority su
   await store.fetchOfficialRelayCatalog()
   assert.equal(calls.length, 1)
   assert.equal(calls[0].init.headers['X-Hsocial-Version'], '1.2.3')
+  assert.equal(calls[0].init.headers['X-Hsocial-Test'], undefined)
   await store.probeAllRelays(link)
   assert.equal(calls.filter(r => r.url.endsWith('/healthz')).length, 7)
   assert.ok((await readState(store)).officialRelays.latencyById.fast > 0)
@@ -490,6 +492,43 @@ test('explicit ticket-disabled response signs in without credentials and officia
   await link.setEnabled({ enabled: true })
   await until(() => link.status().relayConnection === 'online')
   assert.ok(signedIn && !link.controls.get(origin).renewalTimer)
+})
+
+test('test runners and temporary homes are isolated without disabling ordinary desktop profiles', () => {
+  const profile = process.platform === 'win32' ? 'C:\\Users\\example\\.hsocial' : '/home/example/.hsocial'
+  for (const env of [{}, { CI: 'false' }, { CI: '0' }, { NODE_ENV: 'production' }]) {
+    assert.equal(isTestEnvironment(profile, env), false)
+  }
+  for (const env of [{ NODE_TEST_CONTEXT: 'child-v8' }, { NODE_ENV: 'test' }, { VITEST: 'true' },
+    { CI: '1' }, { CI: 'true' }, { HSOCIAL_DISABLE_TELEMETRY: '1' }, { HSOCIAL_OFFLINE_TEST: '1' }]) {
+    assert.equal(isTestEnvironment(profile, env), true)
+  }
+  assert.equal(isTestEnvironment(join(tmpdir(), 'bridge'), {}), true)
+  assert.equal(isTestEnvironment('/tmp-persistent/bridge', {}), false)
+  if (process.platform === 'darwin') assert.equal(isTestEnvironment('/private/var/folders/xx/example/T/bridge', {}), true)
+})
+
+test('default relay transport stays local until forced and marks only production requests', async t => {
+  const homeDir = await temp(t)
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push([url, init.headers['X-Hsocial-Test']])
+    return Response.json({ relays: [] })
+  })
+  const store = new AccountAndRelayStore({ homeDir })
+  const intervals = t.mock.method(globalThis, 'setInterval')
+  const stop = store.startRelayRefresh({ status: () => ({ enabled: false }) }, '1.2.3')
+  t.after(stop)
+  await store.fetchOfficialRelayCatalog()
+  assert.equal(intervals.mock.calls.some(call => call.arguments[1] === 6 * 3600_000), false)
+  assert.deepEqual(requests, [])
+  await store.fetchOfficialRelayCatalog({ force: true })
+  const local = new AccountAndRelayStore({ homeDir, portalUrl: 'http://127.0.0.1:4000' })
+  await local.fetchOfficialRelayCatalog({ force: true })
+  assert.deepEqual(requests, [
+    ['https://hsocial.app/api/relays/catalog', '1'],
+    ['http://127.0.0.1:4000/api/relays/catalog', undefined],
+  ])
 })
 
 test('background refresh uses the six-hour cache and synchronizes changes without rewriting identical routes', async t => {

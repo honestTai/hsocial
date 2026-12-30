@@ -248,7 +248,8 @@ test('Bridge HTTP RPC: acp.agents lifecycle metadata, acp.updateAgentSettings, o
   const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-agm-rpc-'))
   const port = 29720 + Math.floor(Math.random() * 500)
   const serverPath = join(DESKTOP_ROOT, 'bridge', 'server.mjs')
-  const serverProc = spawn(process.execPath, [serverPath, '--http', '--port', String(port)], {
+  const guard = new URL('./block-production-portal.mjs', import.meta.url).href
+  const serverProc = spawn(process.execPath, ['--import', guard, serverPath, '--http', '--port', String(port)], {
     cwd: DESKTOP_ROOT,
     env: {
       ...process.env,

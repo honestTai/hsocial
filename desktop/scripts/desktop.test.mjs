@@ -406,12 +406,8 @@ test('DashboardStore 数据摄取、系统诊断过滤与热榜/数据集持久�
 async function withTestBridge(run, preload = '') {
   const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-server-test-'))
   const port = 28620 + Math.floor(Math.random() * 1000)
-  const offlineCatalog = `
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = (url, options) => url === 'https://hsocial.app/api/relays/catalog'
-      ? Promise.resolve(Response.json({ relays: [] })) : originalFetch(url, options)
-  `
-  const preloads = [offlineCatalog, preload].filter(Boolean).flatMap(source => ['--import', `data:text/javascript,${encodeURIComponent(source)}`])
+  const preloads = ['--import', new URL('./block-production-portal.mjs', import.meta.url).href]
+  if (preload) preloads.push('--import', `data:text/javascript,${encodeURIComponent(preload)}`)
   const serverProc = spawn(process.execPath, [...preloads, SERVER_PATH, '--http', '--port', String(port)], {
     cwd: DESKTOP_ROOT,
     env: { ...process.env, HSOCIAL_HOME: tempHome },

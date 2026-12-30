@@ -16,6 +16,7 @@ import { writePrivateJson } from './mcp/policy-store.mjs'
 import { catalogView, marketEntry } from './mcp/catalog.mjs'
 import { sanitizeUrlForPublic, redactMcpText } from './mcp/identity.mjs'
 import { hsocialHome, pluginsDir } from '../../dist/core/paths.js'
+import { isTestEnvironment, PROD_PORTAL_SERVER_URL } from './portal-traffic.mjs'
 import { ensureSecurePrivateDir, readPrivateJsonStrict } from './mobile-link.mjs'
 import { activeWorkspacePlatforms, readAppManifest, refreshPluginPlatforms, validateWorkspaceAppManifest } from './workspace-app-manager.mjs'
 
@@ -223,6 +224,7 @@ export class MarketplaceManager {
   }
 
   async startRegistry() {
+    if (URL.parse(this.effectiveRegistryUrl)?.origin === PROD_PORTAL_SERVER_URL && isTestEnvironment(this.homeDir)) return
     if (!this._disposed && this.autoSync && this.effectiveRegistryUrl) {
       await this.refreshRegistry().catch(() => {})
       if (this.autoUpdate && this.state.autoUpdatePlugins && !this._disposed) {

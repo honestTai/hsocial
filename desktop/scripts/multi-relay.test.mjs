@@ -408,7 +408,8 @@ function startBridge(clients, root, relays, setup = '') {
       this.lanPort = 0; this.lanHost = '127.0.0.1'; this.advertiseLan = false; return start.call(this)
     }
     ${setup}`
-  const child = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`,
+  const guard = new URL('./block-production-portal.mjs', import.meta.url).href
+  const child = spawn(process.execPath, ['--import', guard, '--import', `data:text/javascript,${encodeURIComponent(preload)}`,
     fileURLToPath(new URL('../bridge/server.mjs', import.meta.url)), '--stdio'], {
     env: { ...process.env, HOME: root, HSOCIAL_HOME: root, HSOCIAL_TEST_SKIP_UPDATER: '1', HSOCIAL_MOBILE_RELAY_URL: '' },
   })

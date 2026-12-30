@@ -5,8 +5,9 @@ import { join, resolve } from 'node:path'
 import { withFileTransaction, writeFileAtomic } from '../../dist/core/fsutil.js'
 import { hsocialHome } from '../../dist/core/paths.js'
 import { installVerifiedPackage, launchDetached, lockInstaller } from './updater-install.mjs'
+import { isTestPortal, PROD_PORTAL_SERVER_URL } from './portal-traffic.mjs'
 
-export const PROD_PORTAL_SERVER_URL = 'https://hsocial.app'
+export { PROD_PORTAL_SERVER_URL }
 export const PROD_UPDATER_PUBLIC_KEY_SPKI_B64 = 'MCowBQYDK2VwAyEA+Z0KZbcOU6bRULgVcT1TDGEJ/SPPWmEfF7OdEpZS9Fc='
 export const PROD_DOWNLOAD_HOST_ALLOWLIST = Object.freeze(['dl.hsocial.app', 'hsocial.app'])
 const IS_PACKAGED_RELEASE = typeof __HSOCIAL_PACKAGED_RELEASE__ !== 'undefined' && __HSOCIAL_PACKAGED_RELEASE__ === true
@@ -249,6 +250,7 @@ export function createUpdateManager(options = {}) {
     launch = options.launch ?? launch
   }
   const key = { publicKeySpkiB64: keyFor(options) }
+  const testPortal = isTestPortal(portal, home, fetchImpl)
   const statePath = join(resolve(home), 'updater-state.json')
   const target = `${platform}-${arch}`
   let offer, downloaded, pending
@@ -289,11 +291,13 @@ export function createUpdateManager(options = {}) {
     return dir
   }
   function checkForUpdates({ quiet = false } = {}) {
+    if (quiet && testPortal) return Promise.resolve(getStatus())
     return single('check', async () => {
       if (!quiet) publish({ phase: 'checking', error: undefined })
       // Optional local telemetry must never gate updates or reach download hosts.
       let headers
       try { headers = await options.getClientTelemetryHeaders?.() } catch {}
+      if (testPortal) headers = { ...headers, 'X-Hsocial-Test': '1' }
       const latest = await metadata(fetchImpl, portal + '/api/updater/latest.json', headers)
       const payload = verifySignedUpdateManifest(latest.manifestToken, key)
       const digest = createHash('sha256').update(latest.manifestToken).digest('hex')
