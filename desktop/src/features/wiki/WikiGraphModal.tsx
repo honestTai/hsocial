@@ -3,23 +3,25 @@ import {
   AlertTriangle,
   FilePlus2,
   FileText,
+  GripHorizontal,
   LocateFixed,
   Maximize2,
   Network,
+  Pause,
+  Play,
   RotateCcw,
   Search,
+  Sparkles,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 import { useDesktopI18n } from '../../lib/i18n'
 import type { WikiGraphData } from '../../types'
-import {
-  computeForceGraphLayout,
-  filterGraphSubgraph,
-  relaxDraggedGraph,
-  type PositionedGraphNode,
-} from './graph-layout'
+import { WikiSelect } from './WikiControls'
+import { filterGraphSubgraph } from './graph-layout'
+import { WikiLiveGraphCanvas, type WikiLiveGraphHandle } from './WikiLiveGraphCanvas'
+import type { LiveGraphNode } from './wiki-graph-sim'
 
 interface WikiGraphModalProps {
   open: boolean
@@ -32,13 +34,10 @@ interface WikiGraphModalProps {
   onOpenNode: (slug: string, missing?: boolean) => void
 }
 
-const CANVAS_W = 1120
-const CANVAS_H = 680
-
 /**
- * Full-screen interactive force-directed knowledge graph.
- * Restrained monochrome studio canvas with zoom, pan, live node dragging,
- * neighborhood dimming, tag/search filtering, and direct jump/create actions.
+ * Full-screen living force-directed knowledge graph modal.
+ * Powered by a 60fps HiDPI physics canvas with curved flowing wikilinks,
+ * elastic spring dragging, pointer-anchored zoom, and a draggable inspector card.
  */
 export function WikiGraphModal({
   open,
@@ -56,46 +55,35 @@ export function WikiGraphModal({
   const [showMissing, setShowMissing] = useState(true)
   const [hopLimit, setHopLimit] = useState<'all' | 1 | 2>('all')
   const [layoutSeed, setLayoutSeed] = useState(0)
+  const [motionPaused, setMotionPaused] = useState(false)
 
-  const [focusedId, setFocusedId] = useState<string | null>(activeSlug)
-  const [hoveredId, setHoveredId] = useState<string | null>(null)
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  // Start without harsh spotlight dimming so the full flowing network is legible on open;
+  // hover previews neighborhood live, and clicking any node opens its detail card.
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [zoomPct, setZoomPct] = useState(100)
+  const [nodesMeta, setNodesMeta] = useState<{
+    nodeById: Map<string, LiveGraphNode>
+    neighborsById: Map<string, Set<string>>
+  }>({ nodeById: new Map(), neighborsById: new Map() })
 
-  const svgRef = useRef<SVGSVGElement | null>(null)
-  const rafRef = useRef<number | null>(null)
-  const pendingMoveRef = useRef<{ clientX: number; clientY: number } | null>(null)
+  // Draggable offset for the floating right node inspector card
+  const [inspectorOffset, setInspectorOffset] = useState({ x: 0, y: 0 })
+  const cardDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
+
+  const graphRef = useRef<WikiLiveGraphHandle | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const prevOpenRef = useRef(false)
-  const prevActiveSlugRef = useRef<string | null>(activeSlug)
-  const dragRef = useRef<
-    | { kind: 'pan'; startSvgX: number; startSvgY: number; origX: number; origY: number }
-    | { kind: 'node'; id: string; startX: number; startY: number; moved: boolean }
-    | null
-  >(null)
 
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current)
-        rafRef.current = null
-      }
-    }
-  }, [])
-
-  // Initialize focus only when opening the modal or when the active Wiki page genuinely changes.
   useEffect(() => {
     const justOpened = open && !prevOpenRef.current
-    const activeChanged = activeSlug !== prevActiveSlugRef.current
     prevOpenRef.current = open
-    prevActiveSlugRef.current = activeSlug
-    if (open && (justOpened || activeChanged)) {
-      setFocusedId(activeSlug)
+    if (justOpened) {
+      setFocusedId(null)
+      setInspectorOffset({ x: 0, y: 0 })
     }
-  }, [activeSlug, open])
+  }, [open])
 
-  // Escape-key dismissal kept isolated from focus state so parent re-renders never reset node focus.
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -120,177 +108,72 @@ export function WikiGraphModal({
     [graph, hopFocus, hopLimit, open, query, selectedTag, showMissing],
   )
 
-  const computed = useMemo(
-    () =>
-      computeForceGraphLayout(filtered, {
-        width: CANVAS_W,
-        height: CANVAS_H,
-        activeSlug,
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeSlug, filtered, layoutSeed],
-  )
-
-  const [nodes, setNodes] = useState<PositionedGraphNode[]>(computed.nodes)
-  useEffect(() => {
-    setNodes(computed.nodes)
-  }, [computed.nodes])
-
-  const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes])
-  const highlightId = hoveredId ?? focusedId
-  const highlightNeighbors = useMemo(() => {
-    if (!highlightId) return null
-    return computed.neighborsById.get(highlightId) ?? new Set<string>()
-  }, [computed.neighborsById, highlightId])
-
-  const selectedNode = focusedId ? nodeById.get(focusedId) ?? null : null
+  const selectedNode = focusedId ? nodesMeta.nodeById.get(focusedId) ?? null : null
   const selectedNeighbors = useMemo(() => {
     if (!selectedNode) return []
-    const ids = computed.neighborsById.get(selectedNode.id)
+    const ids = nodesMeta.neighborsById.get(selectedNode.id)
     if (!ids) return []
     return [...ids]
-      .map((id) => nodeById.get(id))
-      .filter((n): n is PositionedGraphNode => Boolean(n))
+      .map((id) => nodesMeta.nodeById.get(id))
+      .filter((n): n is LiveGraphNode => Boolean(n))
       .sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title))
-  }, [computed.neighborsById, nodeById, selectedNode])
+  }, [nodesMeta.neighborsById, nodesMeta.nodeById, selectedNode])
 
-  const clientToSvgPoint = useCallback((clientX: number, clientY: number) => {
-    const svg = svgRef.current
-    if (!svg) return { x: CANVAS_W / 2, y: CANVAS_H / 2 }
-    const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null
-    if (ctm && typeof DOMPoint !== 'undefined') {
-      const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse())
-      return { x: pt.x, y: pt.y }
-    }
-    const rect = svg.getBoundingClientRect()
-    return {
-      x: ((clientX - rect.left) / Math.max(rect.width, 1)) * CANVAS_W,
-      y: ((clientY - rect.top) / Math.max(rect.height, 1)) * CANVAS_H,
-    }
+  const handleSelectNode = useCallback((slug: string | null) => {
+    setFocusedId(slug)
   }, [])
 
-  const clientToCanvas = useCallback(
-    (clientX: number, clientY: number) => {
-      const { x: sx, y: sy } = clientToSvgPoint(clientX, clientY)
-      return {
-        x: (sx - CANVAS_W / 2 - pan.x) / zoom + CANVAS_W / 2,
-        y: (sy - CANVAS_H / 2 - pan.y) / zoom + CANVAS_H / 2,
-      }
+  const handleOpenNode = useCallback(
+    (slug: string, missing?: boolean) => {
+      if (missing && !canWrite) return
+      onOpenNode(slug, missing)
+      onClose()
     },
-    [clientToSvgPoint, pan.x, pan.y, zoom],
+    [canWrite, onClose, onOpenNode],
   )
 
-  const handleWheel = useCallback((e: React.WheelEvent<SVGSVGElement>) => {
-    const factor = e.deltaY < 0 ? 1.12 : 0.89
-    setZoom((prev) => Math.max(0.35, Math.min(2.8, Number((prev * factor).toFixed(3)))))
+  const handleZoomChange = useCallback((z: number) => {
+    setZoomPct(Math.round(z * 100))
   }, [])
 
-  const handleCanvasPointerDown = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>) => {
-      if (e.button !== 0) return
-      const pt = clientToSvgPoint(e.clientX, e.clientY)
-      dragRef.current = { kind: 'pan', startSvgX: pt.x, startSvgY: pt.y, origX: pan.x, origY: pan.y }
-      e.currentTarget.setPointerCapture(e.pointerId)
+  const handleNodesMetaChange = useCallback(
+    (meta: { nodeById: Map<string, LiveGraphNode>; neighborsById: Map<string, Set<string>> }) => {
+      setNodesMeta(meta)
     },
-    [clientToSvgPoint, pan.x, pan.y],
+    [],
   )
 
-  const handleNodePointerDown = useCallback((e: React.PointerEvent<SVGGElement>, id: string) => {
-    if (e.button !== 0) return
-    e.stopPropagation()
-    dragRef.current = { kind: 'node', id, startX: e.clientX, startY: e.clientY, moved: false }
-    svgRef.current?.setPointerCapture(e.pointerId)
-  }, [])
-
-  const flushPointerMove = useCallback(() => {
-    rafRef.current = null
-    const drag = dragRef.current
-    const move = pendingMoveRef.current
-    pendingMoveRef.current = null
-    if (!drag || !move) return
-    if (drag.kind === 'pan') {
-      const pt = clientToSvgPoint(move.clientX, move.clientY)
-      setPan({
-        x: drag.origX + (pt.x - drag.startSvgX),
-        y: drag.origY + (pt.y - drag.startSvgY),
-      })
-      return
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+    cardDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: inspectorOffset.x,
+      origY: inspectorOffset.y,
     }
-    const dist = Math.hypot(move.clientX - drag.startX, move.clientY - drag.startY)
-    if (dist > 3) drag.moved = true
-    if (!drag.moved) return
-    const pos = clientToCanvas(move.clientX, move.clientY)
-    setNodes((prev) =>
-      relaxDraggedGraph(prev, computed.edges, drag.id, pos, { width: CANVAS_W, height: CANVAS_H }),
-    )
-  }, [clientToCanvas, clientToSvgPoint, computed.edges])
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
 
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!dragRef.current) return
-      pendingMoveRef.current = { clientX: e.clientX, clientY: e.clientY }
-      if (rafRef.current === null) {
-        rafRef.current = window.requestAnimationFrame(flushPointerMove)
-      }
-    },
-    [flushPointerMove],
-  )
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = cardDragRef.current
+    if (!drag) return
+    setInspectorOffset({
+      x: drag.origX + (e.clientX - drag.startX),
+      y: drag.origY + (e.clientY - drag.startY),
+    })
+  }
 
-  const handlePointerUp = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>) => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current)
-        rafRef.current = null
-      }
-      if (pendingMoveRef.current) {
-        flushPointerMove()
-      }
-      const drag = dragRef.current
-      dragRef.current = null
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId)
-      }
-      if (drag?.kind === 'node' && !drag.moved) {
-        setFocusedId(drag.id)
-      }
-    },
-    [flushPointerMove],
-  )
-
-  const handlePointerCancel = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current)
-      rafRef.current = null
-    }
-    pendingMoveRef.current = null
-    dragRef.current = null
+  const handleCardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    cardDragRef.current = null
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
-  }, [])
-
-  const resetView = useCallback(() => {
-    setZoom(1)
-    setPan({ x: 0, y: 0 })
-  }, [])
-
-  const centerOnFocused = useCallback(() => {
-    if (!selectedNode) {
-      resetView()
-      return
-    }
-    setZoom(1.25)
-    setPan({
-      x: (CANVAS_W / 2 - selectedNode.x) * 1.25,
-      y: (CANVAS_H / 2 - selectedNode.y) * 1.25,
-    })
-  }, [resetView, selectedNode])
+  }
 
   if (!open) return null
 
-  const totalNodes = nodes.length
-  const totalEdges = computed.edges.length
-  const showAllLabels = totalNodes <= 36 || zoom >= 1.25
+  const totalNodes = filtered?.nodes.length ?? 0
+  const totalEdges = filtered?.edges.length ?? 0
 
   return (
     <div
@@ -302,26 +185,26 @@ export function WikiGraphModal({
     >
       {/* Top Studio Control Bar */}
       <header
-        className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4"
+        className="flex min-h-[46px] shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-1.5"
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card)' }}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Network size={15} style={{ color: 'var(--text-primary)' }} />
+          <Network size={15} className="shrink-0" style={{ color: 'var(--text-primary)' }} />
           <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             {t('知识关系图谱', 'Knowledge Graph')}
           </span>
-          <span className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
+          <span className="hidden truncate text-[11.5px] sm:inline" style={{ color: 'var(--text-tertiary)' }}>
             · {vaultName} · {totalNodes} {t('节点', 'nodes')} · {totalEdges} {t('连线', 'links')}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Search filter */}
           <div
-            className="flex h-7.5 w-[180px] items-center gap-1.5 rounded-[7px] border px-2"
+            className="flex h-[28px] w-[176px] items-center gap-1.5 rounded-[7px] border px-2"
             style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card-soft)' }}
           >
-            <Search size={12} style={{ color: 'var(--text-tertiary)' }} />
+            <Search size={12} className="shrink-0" style={{ color: 'var(--text-tertiary)' }} />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -333,7 +216,7 @@ export function WikiGraphModal({
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                className="shrink-0 rounded p-0.5 hover:bg-[var(--bg-hover)]"
                 style={{ color: 'var(--text-tertiary)' }}
               >
                 <X size={11} />
@@ -343,15 +226,12 @@ export function WikiGraphModal({
 
           {/* Tag selector */}
           {tags.length > 0 && (
-            <select
+            <WikiSelect
+              size="sm"
               value={selectedTag || ''}
               onChange={(e) => setSelectedTag(e.target.value || null)}
-              className="h-7.5 max-w-[130px] rounded-[7px] border px-2 text-[11.5px] outline-none"
-              style={{
-                borderColor: 'var(--border-default)',
-                background: 'var(--bg-card-soft)',
-                color: 'var(--text-secondary)',
-              }}
+              aria-label={t('按标签筛选图谱', 'Filter graph by tag')}
+              wrapperClassName="w-[132px]"
             >
               <option value="">{t('全部标签', 'All tags')}</option>
               {tags.map((tg) => (
@@ -359,17 +239,17 @@ export function WikiGraphModal({
                   #{tg.tag} ({tg.count})
                 </option>
               ))}
-            </select>
+            </WikiSelect>
           )}
 
           {/* Hop neighborhood filter */}
-          <div className="hs-seg inline-flex">
+          <div className="hs-seg inline-flex shrink-0">
             {(['all', 1, 2] as const).map((hop) => (
               <button
                 key={String(hop)}
                 type="button"
                 onClick={() => setHopLimit(hop)}
-                className={`hs-seg-btn !px-2 !py-0.5 !text-[11px] ${hopLimit === hop ? 'hs-seg-btn-active' : ''}`}
+                className={`hs-seg-btn !h-[24px] !px-2 !text-[11px] ${hopLimit === hop ? 'hs-seg-btn-active' : ''}`}
               >
                 {hop === 'all' ? t('全部', 'All') : hop === 1 ? t('1 跳', '1-hop') : t('2 跳', '2-hop')}
               </button>
@@ -378,39 +258,39 @@ export function WikiGraphModal({
 
           {/* Show missing toggle */}
           <label
-            className="flex cursor-pointer select-none items-center gap-1.5 rounded-[7px] border px-2 py-1 text-[11px]"
+            className="inline-flex h-[28px] shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2 text-[11px]"
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
             <input
               type="checkbox"
               checked={showMissing}
               onChange={(e) => setShowMissing(e.target.checked)}
-              className="h-3 w-3 accent-neutral-800"
+              className="h-3 w-3 shrink-0 accent-[var(--fill-ink)]"
             />
             <span>{t('待建双链', 'Missing')}</span>
           </label>
 
-          {/* Zoom controls */}
+          {/* Zoom & camera controls */}
           <div
-            className="flex items-center rounded-[7px] border"
+            className="flex h-[28px] shrink-0 items-center rounded-[7px] border"
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}
           >
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.35, Number((z / 1.18).toFixed(2))))}
-              className="p-1.5 hover:bg-[var(--bg-hover)]"
+              onClick={() => graphRef.current?.zoomBy(1 / 1.2)}
+              className="inline-flex h-full items-center px-1.5 hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-secondary)' }}
               title={t('缩小', 'Zoom out')}
             >
               <ZoomOut size={12.5} />
             </button>
             <span className="min-w-[40px] text-center text-[11px] tabular-nums" style={{ color: 'var(--text-tertiary)' }}>
-              {Math.round(zoom * 100)}%
+              {zoomPct}%
             </span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(2.8, Number((z * 1.18).toFixed(2))))}
-              className="p-1.5 hover:bg-[var(--bg-hover)]"
+              onClick={() => graphRef.current?.zoomBy(1.2)}
+              className="inline-flex h-full items-center px-1.5 hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-secondary)' }}
               title={t('放大', 'Zoom in')}
             >
@@ -418,8 +298,8 @@ export function WikiGraphModal({
             </button>
             <button
               type="button"
-              onClick={centerOnFocused}
-              className="border-l p-1.5 hover:bg-[var(--bg-hover)]"
+              onClick={() => graphRef.current?.focusNode(focusedId || activeSlug)}
+              className="inline-flex h-full items-center border-l px-1.5 hover:bg-[var(--bg-hover)]"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               title={t('定位当前节点', 'Focus active node')}
             >
@@ -428,12 +308,12 @@ export function WikiGraphModal({
             <button
               type="button"
               onClick={() => {
-                resetView()
                 setLayoutSeed((n) => n + 1)
+                graphRef.current?.fitView()
               }}
-              className="border-l p-1.5 hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-full items-center border-l px-1.5 hover:bg-[var(--bg-hover)]"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-              title={t('重置视图与布局', 'Reset view & layout')}
+              title={t('重新布局并适配视野', 'Re-layout & fit view')}
             >
               <RotateCcw size={12.5} />
             </button>
@@ -442,16 +322,17 @@ export function WikiGraphModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-[7px] border p-1.5 transition hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[7px] border transition hover:bg-[var(--bg-hover)]"
             style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
             title={t('关闭图谱 (Esc)', 'Close graph (Esc)')}
+            aria-label={t('关闭图谱 (Esc)', 'Close graph (Esc)')}
           >
             <X size={14} />
           </button>
         </div>
       </header>
 
-      {/* Main Interactive Canvas + Floating Node Inspector */}
+      {/* Main Living 60fps Canvas + Floating Controls */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {totalNodes === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center" style={{ color: 'var(--text-tertiary)' }}>
@@ -464,166 +345,117 @@ export function WikiGraphModal({
             </div>
           </div>
         ) : (
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
-            className="h-full w-full cursor-grab select-none active:cursor-grabbing"
-            onWheel={handleWheel}
-            onPointerDown={handleCanvasPointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerCancel}
-          >
-            <defs>
-              <pattern id="hs-wiki-dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                <circle cx="1" cy="1" r="0.85" fill="var(--border-default)" opacity="0.55" />
-              </pattern>
-            </defs>
-            <rect x="0" y="0" width={CANVAS_W} height={CANVAS_H} fill="url(#hs-wiki-dot-grid)" />
-
-            <g
-              transform={`translate(${CANVAS_W / 2 + pan.x}, ${CANVAS_H / 2 + pan.y}) scale(${zoom}) translate(${-CANVAS_W / 2}, ${-CANVAS_H / 2})`}
-            >
-              {/* Edges */}
-              {computed.edges.map((edge, idx) => {
-                const from = nodeById.get(edge.source)
-                const to = nodeById.get(edge.target)
-                if (!from || !to) return null
-                const isDirect =
-                  Boolean(highlightId) && (edge.source === highlightId || edge.target === highlightId)
-                const dimmed = Boolean(highlightId) && !isDirect
-                return (
-                  <line
-                    key={`${edge.source}->${edge.target}:${idx}`}
-                    x1={from.x}
-                    y1={from.y}
-                    x2={to.x}
-                    y2={to.y}
-                    stroke={isDirect ? 'var(--text-primary)' : 'var(--border-strong)'}
-                    strokeWidth={isDirect ? 1.4 / Math.sqrt(zoom) : 0.9 / Math.sqrt(zoom)}
-                    strokeOpacity={dimmed ? 0.12 : isDirect ? 0.72 : 0.42}
-                  />
-                )
-              })}
-
-              {/* Nodes */}
-              {nodes.map((node) => {
-                const isFocused = node.id === focusedId
-                const isActivePage = node.id === activeSlug
-                const isConflict = node.tags.includes('sync-conflict')
-                const isNeighbor = Boolean(highlightNeighbors?.has(node.id))
-                const isHighlighted = !highlightId || node.id === highlightId || isNeighbor
-                const baseR = Math.max(5, Math.min(10.5, 4.8 + Math.sqrt(node.degree) * 1.45))
-                const r = isFocused ? baseR + 1.5 : baseR
-                const showLabel =
-                  isFocused ||
-                  node.id === hoveredId ||
-                  isNeighbor ||
-                  showAllLabels ||
-                  node.degree >= 4
-
-                return (
-                  <g
-                    key={node.id}
-                    transform={`translate(${node.x}, ${node.y})`}
-                    className="cursor-pointer"
-                    opacity={isHighlighted ? 1 : 0.18}
-                    onPointerDown={(e) => handleNodePointerDown(e, node.id)}
-                    onPointerEnter={() => setHoveredId(node.id)}
-                    onPointerLeave={() => setHoveredId((cur) => (cur === node.id ? null : cur))}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation()
-                      if (node.missing && !canWrite) return
-                      onOpenNode(node.id, node.missing)
-                      onClose()
-                    }}
-                  >
-                    {(isFocused || isConflict) && (
-                      <circle
-                        r={r + 4}
-                        fill="none"
-                        stroke={isConflict ? 'var(--danger)' : 'var(--fox)'}
-                        strokeWidth={1.2}
-                        strokeOpacity={0.55}
-                      />
-                    )}
-                    <circle
-                      r={r}
-                      fill={
-                        node.missing
-                          ? 'var(--bg-card)'
-                          : isFocused || isActivePage
-                            ? 'var(--fox)'
-                            : isNeighbor
-                              ? 'var(--text-primary)'
-                              : 'var(--text-tertiary)'
-                      }
-                      stroke={
-                        isConflict
-                          ? 'var(--danger)'
-                          : node.missing
-                            ? 'var(--text-secondary)'
-                            : 'var(--bg-card)'
-                      }
-                      strokeWidth={node.missing ? 1.3 : 1.5}
-                      strokeDasharray={node.missing ? '2.5 1.8' : undefined}
-                    />
-                    {showLabel && (
-                      <text
-                        y={r + 12}
-                        textAnchor="middle"
-                        fontSize={isFocused ? 11 : 10}
-                        fontWeight={isFocused ? 600 : 400}
-                        fill={
-                          isFocused
-                            ? 'var(--text-primary)'
-                            : node.missing
-                              ? 'var(--text-tertiary)'
-                              : 'var(--text-secondary)'
-                        }
-                      >
-                        {node.title.length > 22 ? `${node.title.slice(0, 21)}…` : node.title}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
-            </g>
-          </svg>
+          <WikiLiveGraphCanvas
+            ref={graphRef}
+            graph={filtered}
+            activeSlug={activeSlug}
+            focusedId={focusedId}
+            paused={motionPaused}
+            rightInset={selectedNode ? 290 : 0}
+            layoutSeed={layoutSeed}
+            onSelectNode={handleSelectNode}
+            onOpenNode={handleOpenNode}
+            onZoomChange={handleZoomChange}
+            onNodesMetaChange={handleNodesMetaChange}
+          />
         )}
 
-        {/* Bottom-left minimal legend */}
+        {/* Bottom-left minimal kinetic controls & restrained legend */}
         <div
-          className="pointer-events-none absolute bottom-3 left-4 flex items-center gap-3 rounded-[8px] border px-2.5 py-1.5 text-[11px]"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card)', color: 'var(--text-tertiary)' }}
+          className="absolute bottom-3.5 left-4 flex flex-wrap items-center gap-2 rounded-[9px] border px-2.5 py-1.5 text-[11px] backdrop-blur-sm"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            background: 'color-mix(in srgb, var(--bg-card) 90%, transparent)',
+            color: 'var(--text-tertiary)',
+            boxShadow: 'var(--shadow-card)',
+          }}
         >
-          <span>{t('滚轮缩放 · 拖动画布平移 · 拖动节点调整 · 双击打开词条', 'Wheel to zoom · Drag canvas to pan · Drag node · Double-click to open')}</span>
+          <button
+            type="button"
+            onClick={() => setMotionPaused((v) => !v)}
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] border px-2 py-0.5 text-[11px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            style={{
+              borderColor: 'var(--border-default)',
+              color: motionPaused ? 'var(--text-tertiary)' : 'var(--text-primary)',
+              background: 'var(--bg-card)',
+            }}
+            title={motionPaused ? t('恢复流动动画', 'Resume live motion') : t('暂停流动动画', 'Pause live motion')}
+          >
+            {motionPaused ? <Play size={10.5} /> : <Pause size={10.5} />}
+            <span>{motionPaused ? t('已暂停', 'Paused') : t('流动中', 'Live')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => graphRef.current?.rebloom()}
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] border px-2 py-0.5 text-[11px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            style={{
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-secondary)',
+              background: 'var(--bg-card)',
+            }}
+            title={t('重新触发布局弹性舒展动画', 'Trigger organic spring bloom')}
+          >
+            <Sparkles size={10.5} />
+            <span>{t('舒展', 'Bloom')}</span>
+          </button>
+
+          <span className="h-3 w-px" style={{ background: 'var(--border-subtle)' }} />
+
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="h-2 w-2 rounded-full" style={{ background: 'var(--fox)' }} />
+            <span>{t('当前词条', 'Active')}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="h-2 w-2 rounded-full border border-dashed" style={{ borderColor: 'var(--text-tertiary)' }} />
+            <span>{t('待建双链', 'Missing')}</span>
+          </span>
+          <span className="hidden whitespace-nowrap md:inline">
+            · {t('拖动节点可带动整网弹性流动 · 双击打开词条', 'Drag any node to ripple the network · Double-click to open')}
+          </span>
         </div>
 
-        {/* Right Floating Selected Node Inspector */}
+        {/* Right Floating Selected Node Inspector (draggable by header!) */}
         {selectedNode && (
           <aside
-            className="absolute right-4 top-4 flex max-h-[calc(100%-32px)] w-[272px] flex-col overflow-hidden rounded-[11px] border shadow-sm"
-            style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card)' }}
+            className="absolute right-4 top-4 flex max-h-[calc(100%-32px)] w-[276px] flex-col overflow-hidden rounded-[11px] border"
+            style={{
+              borderColor: 'var(--border-default)',
+              background: 'var(--bg-card)',
+              boxShadow: 'var(--shadow-card-hover)',
+              transform: `translate3d(${inspectorOffset.x}px, ${inspectorOffset.y}px, 0)`,
+            }}
           >
-            <div className="border-b px-3.5 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {selectedNode.title}
-                  </div>
-                  <div className="font-mono-code mt-0.5 truncate text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                    {selectedNode.id}.md
-                  </div>
-                </div>
+            <div
+              className="cursor-grab border-b px-3.5 py-3 active:cursor-grabbing"
+              style={{ borderColor: 'var(--border-subtle)' }}
+              onPointerDown={handleCardPointerDown}
+              onPointerMove={handleCardPointerMove}
+              onPointerUp={handleCardPointerUp}
+              onPointerCancel={handleCardPointerUp}
+            >
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: 'var(--text-tertiary)' }}>
+                  <GripHorizontal size={11} />
+                  <span>{t('词条节点', 'Node')}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => setFocusedId(null)}
                   className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-tertiary)' }}
+                  aria-label={t('取消选中节点', 'Deselect node')}
                 >
                   <X size={12.5} />
                 </button>
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {selectedNode.title}
+                </div>
+                <div className="font-mono-code mt-0.5 truncate text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                  {selectedNode.id}.md
+                </div>
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
@@ -671,12 +503,8 @@ export function WikiGraphModal({
                     ? t('当前远端设备为只读，无法新建词条', 'Read-only host — cannot create page')
                     : undefined
                 }
-                onClick={() => {
-                  if (selectedNode.missing && !canWrite) return
-                  onOpenNode(selectedNode.id, selectedNode.missing)
-                  onClose()
-                }}
-                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-[7px] px-3 py-1.5 text-[12px] font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => handleOpenNode(selectedNode.id, selectedNode.missing)}
+                className="mt-3 inline-flex h-[30px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 text-[12px] font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
               >
                 {selectedNode.missing ? <FilePlus2 size={13} /> : <FileText size={13} />}
@@ -704,7 +532,10 @@ export function WikiGraphModal({
                     <button
                       key={nb.id}
                       type="button"
-                      onClick={() => setFocusedId(nb.id)}
+                      onClick={() => {
+                        setFocusedId(nb.id)
+                        graphRef.current?.focusNode(nb.id)
+                      }}
                       className="flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left text-[11.5px] transition hover:bg-[var(--bg-hover)]"
                       style={{ color: nb.missing ? 'var(--text-tertiary)' : 'var(--text-primary)' }}
                     >

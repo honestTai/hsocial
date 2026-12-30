@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   ArrowUpRight,
   BookOpen,
@@ -20,6 +21,7 @@ import {
 import { HsocialMarkdownProse } from '../sessions/markdown/MarkdownDocument'
 import { useDesktopI18n } from '../../lib/i18n'
 import type { WikiGraphData, WikiPageDetail, WikiVaultSummary } from '../../types'
+import { formatWikiVaultName } from './WikiControls'
 import { formatUpdatedShort, type WikiDraft } from './useWikiWorkspace'
 import { WikiGraphCanvas } from './WikiGraphCanvas'
 
@@ -54,6 +56,20 @@ interface WikiDocumentPaneProps {
   onAskAgentAboutPage?: () => void
 }
 
+const INSPECTOR_WIDTH_KEY = 'hsocial:wiki-inspector-width'
+const INSPECTOR_DEFAULT_WIDTH = 284
+const INSPECTOR_WIDE_WIDTH = 440
+const INSPECTOR_MIN_WIDTH = 240
+const INSPECTOR_MAX_WIDTH = 560
+
+function readStoredInspectorWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(INSPECTOR_WIDTH_KEY))
+    if (Number.isFinite(raw) && raw >= INSPECTOR_MIN_WIDTH && raw <= INSPECTOR_MAX_WIDTH) return raw
+  } catch {}
+  return INSPECTOR_DEFAULT_WIDTH
+}
+
 export function WikiDocumentPane({
   activeVault,
   canWrite,
@@ -86,6 +102,18 @@ export function WikiDocumentPane({
 }: WikiDocumentPaneProps) {
   const { isEn, t } = useDesktopI18n()
   const isEditing = draft !== null
+  const [inspectorWidth, setInspectorWidth] = useState<number>(readStoredInspectorWidth)
+  const [draggingSplit, setDraggingSplit] = useState(false)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INSPECTOR_WIDTH_KEY, String(Math.round(inspectorWidth)))
+    } catch {}
+  }, [inspectorWidth])
+
+  const toggleInspectorWidth = () => {
+    setInspectorWidth((w) => (w >= 380 ? INSPECTOR_DEFAULT_WIDTH : INSPECTOR_WIDE_WIDTH))
+  }
 
   return (
     <>
@@ -93,16 +121,16 @@ export function WikiDocumentPane({
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Document Header */}
         <div
-          className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-4"
+          className="flex h-[42px] shrink-0 items-center justify-between gap-2 border-b px-4"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div className="flex min-w-0 items-center gap-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
             <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
-              {activeVault?.name || t('全局知识库', 'Global Wiki')}
+              {formatWikiVaultName(activeVault, t)}
             </span>
             {(isEditing ? draft?.slug : pageDetail?.slug) && (
               <>
-                <span>/</span>
+                <span className="shrink-0">/</span>
                 <span className="font-mono-code truncate text-[11.5px]">
                   {isEditing ? `${draft?.slug || 'new'}.md` : pageDetail?.path}
                 </span>
@@ -110,7 +138,7 @@ export function WikiDocumentPane({
             )}
             {isEditing && isDraftDirty && (
               <span
-                className="rounded-full border px-1.5 py-0.2 text-[10px]"
+                className="shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.2 text-[10px]"
                 style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
               >
                 {t('未保存', 'Unsaved')}
@@ -124,7 +152,7 @@ export function WikiDocumentPane({
                 <button
                   type="button"
                   onClick={onCancelEdit}
-                  className="rounded-[7px] border px-2.5 py-1 text-[11.5px] transition hover:bg-[var(--bg-hover)]"
+                  className="inline-flex h-[28px] shrink-0 items-center whitespace-nowrap rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                   style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
                 >
                   {t('取消', 'Cancel')}
@@ -140,10 +168,10 @@ export function WikiDocumentPane({
                       : undefined
                   }
                   onClick={onSavePage}
-                  className="inline-flex items-center gap-1 rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition hover:opacity-90 disabled:opacity-45"
+                  className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-medium transition hover:opacity-90 disabled:opacity-45"
                   style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
                 >
-                  {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                  {saving ? <Loader2 size={12} className="shrink-0 animate-spin" /> : <Save size={12} className="shrink-0" />}
                   <span>{t('保存', 'Save')}</span>
                 </button>
               </>
@@ -153,10 +181,10 @@ export function WikiDocumentPane({
                   <button
                     type="button"
                     onClick={onAskAgentAboutPage}
-                    className="inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[11.5px] transition hover:bg-[var(--bg-hover)]"
+                    className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                     style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' }}
                   >
-                    <MessageSquare size={12} />
+                    <MessageSquare size={12} className="shrink-0" />
                     <span>{t('让 Agent 协作', 'Ask Agent')}</span>
                   </button>
                 )}
@@ -176,18 +204,19 @@ export function WikiDocumentPane({
                           ? t('该词条包含脱敏内容，已开启只读保护', 'Read-only: file contains redacted secrets')
                           : undefined
                       }
-                      className="inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[11.5px] transition hover:bg-[var(--bg-hover)] disabled:opacity-45"
+                      className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:opacity-45"
                       style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
                     >
-                      <Pencil size={12} />
+                      <Pencil size={12} className="shrink-0" />
                       <span>{t('编辑', 'Edit')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={onDeletePage}
-                      className="rounded-[7px] border p-1 transition hover:bg-[var(--bg-hover)]"
-                      style={{ borderColor: 'var(--border-default)', color: 'var(--text-tertiary)' }}
+                      className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[7px] border transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+                      style={{ borderColor: 'var(--border-default)', color: 'var(--text-tertiary)', background: 'var(--bg-card)' }}
                       title={t('删除词条', 'Delete page')}
+                      aria-label={t('删除词条', 'Delete page')}
                     >
                       <Trash2 size={12.5} />
                     </button>
@@ -199,20 +228,21 @@ export function WikiDocumentPane({
             <button
               type="button"
               onClick={onOpenFullGraph}
-              className="inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[11.5px] transition hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
               style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
               title={t('全屏交互式知识拓扑图谱', 'Open full-screen interactive knowledge graph')}
             >
-              <Network size={12} />
+              <Network size={12} className="shrink-0" />
               <span>{t('拓扑图', 'Graph')}</span>
             </button>
 
             <button
               type="button"
               onClick={onToggleRightOpen}
-              className="rounded-[7px] p-1 transition hover:bg-[var(--bg-hover)]"
+              className="hidden h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[7px] transition hover:bg-[var(--bg-hover)] @[920px]/wiki:inline-flex"
               style={{ color: 'var(--text-tertiary)' }}
               title={rightOpen ? t('收起右侧信息栏', 'Hide inspector') : t('展开右侧信息栏', 'Show inspector')}
+              aria-label={rightOpen ? t('收起右侧信息栏', 'Hide inspector') : t('展开右侧信息栏', 'Show inspector')}
             >
               {rightOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
             </button>
@@ -277,7 +307,7 @@ export function WikiDocumentPane({
               <span>{t('读取词条…', 'Loading page…')}</span>
             </div>
           ) : !pageDetail ? (
-            <div className="mx-auto flex h-full max-w-[460px] flex-col items-center justify-center text-center">
+            <div className="mx-auto flex min-h-full max-w-[460px] flex-col items-center justify-center py-8 text-center">
               <div
                 className="mb-3 flex h-11 w-11 items-center justify-center rounded-[12px] border"
                 style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card-soft)', color: 'var(--text-secondary)' }}
@@ -298,10 +328,10 @@ export function WikiDocumentPane({
                   <button
                     type="button"
                     onClick={onStartNewPage}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12.5px] font-medium"
+                    className="inline-flex h-[32px] items-center gap-1.5 whitespace-nowrap rounded-[8px] px-3.5 text-[12.5px] font-medium transition hover:opacity-90"
                     style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
                   >
-                    <FilePlus2 size={13.5} />
+                    <FilePlus2 size={13.5} className="shrink-0" />
                     <span>{t('新建词条', 'New Page')}</span>
                   </button>
                 )}
@@ -309,10 +339,10 @@ export function WikiDocumentPane({
                   <button
                     type="button"
                     onClick={onOpenMountModal}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-[12.5px] font-medium transition hover:bg-[var(--bg-hover)]"
+                    className="inline-flex h-[32px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border px-3 text-[12.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                     style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' }}
                   >
-                    <FolderOpen size={13.5} />
+                    <FolderOpen size={13.5} className="shrink-0" />
                     <span>{t('挂载 Obsidian 目录', 'Mount Obsidian Vault')}</span>
                   </button>
                 )}
@@ -410,56 +440,98 @@ export function WikiDocumentPane({
         </div>
       </main>
 
-      {/* RIGHT INSPECTOR */}
+      {/* RIGHT INSPECTOR (drag-resizable studio splitter) */}
       {rightOpen && (
-        <aside
-          className="hidden w-[268px] shrink-0 flex-col border-l lg:flex"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}
-        >
-          <div className="flex h-11 shrink-0 items-center justify-between border-b px-3" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="hs-seg inline-flex">
-              <button
-                type="button"
-                onClick={() => onChangeRightTab('context')}
-                className={`hs-seg-btn !px-2 !py-0.5 !text-[11px] ${rightTab === 'context' ? 'hs-seg-btn-active' : ''}`}
-              >
-                {t('反链与目录', 'Context')}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeRightTab('graph')}
-                className={`hs-seg-btn !inline-flex !items-center !gap-1 !px-2 !py-0.5 !text-[11px] ${rightTab === 'graph' ? 'hs-seg-btn-active' : ''}`}
-              >
-                <Network size={11} />
-                <span>{t('关系图谱', 'Graph')}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-            {rightTab === 'graph' ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-                    {t('局部邻域预览', 'Local neighborhood')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onOpenFullGraph}
-                    className="inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] transition hover:bg-[var(--bg-hover)]"
-                    style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' }}
-                  >
-                    <Maximize2 size={10.5} />
-                    <span>{t('全屏展开', 'Expand')}</span>
-                  </button>
-                </div>
-                <WikiGraphCanvas
-                  graph={graph}
-                  activeSlug={selectedSlug}
-                  onSelectNode={(slug, missing) => onClickWikilink(slug, !missing, slug)}
-                />
+        <>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('拖动调整右侧知识栏宽度', 'Resize wiki inspector')}
+            tabIndex={0}
+            data-dragging={draggingSplit ? 'true' : undefined}
+            title={t('拖动调节宽度，双击在标准和宽之间切换', 'Drag to resize; double-click to toggle standard / wide')}
+            className="ks-split-handle z-10 -mx-[5px] hidden @[920px]/wiki:block"
+            onDoubleClick={toggleInspectorWidth}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault()
+                setInspectorWidth((w) =>
+                  Math.max(INSPECTOR_MIN_WIDTH, Math.min(INSPECTOR_MAX_WIDTH, w + (e.key === 'ArrowLeft' ? 20 : -20))),
+                )
+              } else if (e.key === 'Enter') {
+                toggleInspectorWidth()
+              }
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              setDraggingSplit(true)
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerMove={(e) => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+              const parent = e.currentTarget.parentElement
+              if (!parent) return
+              const rect = parent.getBoundingClientRect()
+              // Keep at least 320px for center reader + 276px left sidebar
+              const maxAllowed = Math.min(INSPECTOR_MAX_WIDTH, Math.max(INSPECTOR_MIN_WIDTH, rect.width - 596))
+              const next = Math.round(rect.right - e.clientX)
+              setInspectorWidth(Math.max(INSPECTOR_MIN_WIDTH, Math.min(maxAllowed, next)))
+            }}
+            onPointerUp={() => setDraggingSplit(false)}
+            onPointerCancel={() => setDraggingSplit(false)}
+          />
+          <aside
+            className="hidden shrink-0 flex-col border-l @[920px]/wiki:flex"
+            style={{
+              width: `${inspectorWidth}px`,
+              borderColor: 'var(--border-subtle)',
+              background: 'var(--bg-card-soft)',
+            }}
+          >
+            <div className="flex h-[42px] shrink-0 items-center justify-between border-b px-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="hs-seg inline-flex">
+                <button
+                  type="button"
+                  onClick={() => onChangeRightTab('context')}
+                  className={`hs-seg-btn !h-[24px] !px-2 !text-[11px] ${rightTab === 'context' ? 'hs-seg-btn-active' : ''}`}
+                >
+                  {t('反链与目录', 'Context')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeRightTab('graph')}
+                  className={`hs-seg-btn !inline-flex !h-[24px] !items-center !gap-1 !px-2 !text-[11px] ${rightTab === 'graph' ? 'hs-seg-btn-active' : ''}`}
+                >
+                  <Network size={11} />
+                  <span>{t('关系图谱', 'Graph')}</span>
+                </button>
               </div>
-            ) : (
+            </div>
+
+            <div className={`min-h-0 flex-1 overflow-y-auto p-3 ${rightTab === 'graph' ? 'flex flex-col' : 'space-y-4'}`}>
+              {rightTab === 'graph' ? (
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  <div className="flex shrink-0 items-center justify-between">
+                    <span className="truncate text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                      {t('实时图谱', 'Live Graph')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onOpenFullGraph}
+                      className="inline-flex h-[24px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] border px-2 text-[11px] transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+                      style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' }}
+                    >
+                      <Maximize2 size={10.5} />
+                      <span>{t('全屏展开', 'Expand')}</span>
+                    </button>
+                  </div>
+                  <WikiGraphCanvas
+                    graph={graph}
+                    activeSlug={selectedSlug}
+                    onSelectNode={(slug, missing) => onClickWikilink(slug, !missing, slug)}
+                  />
+                </div>
+              ) : (
               <>
                 <div>
                   <div className="mb-1.5 text-[11px] font-semibold" style={{ color: 'var(--text-tertiary)' }}>
@@ -536,7 +608,8 @@ export function WikiDocumentPane({
               </>
             )}
           </div>
-        </aside>
+          </aside>
+        </>
       )}
     </>
   )

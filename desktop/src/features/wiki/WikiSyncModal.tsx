@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { AlertTriangle, Check, Loader2, MessageSquare, RefreshCw, Shield, X } from 'lucide-react'
 import { useDesktopI18n } from '../../lib/i18n'
 import type { PeerSyncConflictItem, PeerSyncMode, PeerSyncStatusSnapshot } from '../../types'
+import { WikiSelect } from './WikiControls'
 import { formatUpdatedShort } from './useWikiWorkspace'
 
 interface WikiSyncModalProps {
@@ -68,15 +69,16 @@ export function WikiSyncModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'var(--scrim)' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={t('多设备自动同步设置', 'Device-to-Device Auto Sync')}
     >
       <div
-        className="flex max-h-[84vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[12px] border shadow-lg"
-        style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
+        className="flex max-h-[84vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[12px] border"
+        style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-modal)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -100,10 +102,10 @@ export function WikiSyncModal({
               type="button"
               disabled={!settings.enabled || allSyncing}
               onClick={() => onSyncNow()}
-              className="inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[11.5px] font-medium transition hover:opacity-90 disabled:opacity-45"
+              className="inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-medium transition hover:opacity-90 disabled:opacity-45"
               style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
             >
-              {allSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+              {allSyncing ? <Loader2 size={12} className="shrink-0 animate-spin" /> : <RefreshCw size={12} className="shrink-0" />}
               <span>{t('立即全部同步', 'Sync all now')}</span>
             </button>
             <button
@@ -111,6 +113,7 @@ export function WikiSyncModal({
               onClick={onClose}
               className="rounded-[7px] p-1.5 transition hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-tertiary)' }}
+              aria-label={t('关闭', 'Close')}
             >
               <X size={14} />
             </button>
@@ -138,7 +141,7 @@ export function WikiSyncModal({
                 disabled={configuring}
                 checked={settings.enabled}
                 onChange={(e) => onUpdateSettings({ enabled: e.target.checked })}
-                className="h-4 w-4 accent-neutral-900"
+                className="h-4 w-4 shrink-0 accent-[var(--fill-ink)]"
               />
             </label>
 
@@ -156,7 +159,7 @@ export function WikiSyncModal({
                 disabled={configuring || !settings.enabled}
                 checked={settings.autoSync}
                 onChange={(e) => onUpdateSettings({ autoSync: e.target.checked })}
-                className="h-4 w-4 accent-neutral-900"
+                className="h-4 w-4 shrink-0 accent-[var(--fill-ink)]"
               />
             </label>
 
@@ -174,7 +177,7 @@ export function WikiSyncModal({
                 disabled={configuring || !settings.enabled}
                 checked={settings.syncWiki}
                 onChange={(e) => onUpdateSettings({ syncWiki: e.target.checked })}
-                className="h-4 w-4 accent-neutral-900"
+                className="h-4 w-4 shrink-0 accent-[var(--fill-ink)]"
               />
             </label>
 
@@ -192,7 +195,7 @@ export function WikiSyncModal({
                 disabled={configuring || !settings.enabled}
                 checked={settings.syncMemory}
                 onChange={(e) => onUpdateSettings({ syncMemory: e.target.checked })}
-                className="h-4 w-4 accent-neutral-900"
+                className="h-4 w-4 shrink-0 accent-[var(--fill-ink)]"
               />
             </label>
           </div>
@@ -274,7 +277,8 @@ export function WikiSyncModal({
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <select
+                        <WikiSelect
+                          size="sm"
                           value={peer.mode}
                           disabled={configuring || peer.revoked}
                           onChange={(e) =>
@@ -285,27 +289,27 @@ export function WikiSyncModal({
                               },
                             })
                           }
-                          className="h-7 rounded-[6px] border bg-transparent px-1.5 text-[11px] outline-none"
-                          style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
+                          aria-label={t(`设置 ${peer.name} 同步方式`, `Sync mode for ${peer.name}`)}
+                          wrapperClassName="w-[88px]"
                         >
                           <option value="auto">{t('自动', 'Auto')}</option>
                           <option value="manual">{t('仅手动', 'Manual')}</option>
                           <option value="off">{t('关闭', 'Off')}</option>
-                        </select>
+                        </WikiSelect>
 
                         <button
                           type="button"
                           disabled={!settings.enabled || !peer.online || peer.revoked || peer.mode === 'off' || rowSyncing}
                           onClick={() => onSyncNow(peer.hostId)}
-                          className="inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[11px] transition hover:bg-[var(--bg-hover)] disabled:opacity-40"
-                          style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
+                          className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                          style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card)', color: 'var(--text-primary)' }}
                         >
                           {rowSyncing ? (
-                            <Loader2 size={11} className="animate-spin" />
+                            <Loader2 size={11} className="shrink-0 animate-spin" />
                           ) : peer.state === 'synced' ? (
-                            <Check size={11} />
+                            <Check size={11} className="shrink-0" />
                           ) : (
-                            <RefreshCw size={11} />
+                            <RefreshCw size={11} className="shrink-0" />
                           )}
                           <span>{t('同步', 'Sync')}</span>
                         </button>
@@ -347,7 +351,7 @@ export function WikiSyncModal({
                           onOpenConflictPage(item.conflictSlug)
                           onClose()
                         }}
-                        className="rounded-[6px] border px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+                        className="inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-[6px] border px-2 text-[11px] hover:bg-[var(--bg-hover)]"
                         style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
                       >
                         {t('查看副本', 'Open')}
@@ -359,10 +363,10 @@ export function WikiSyncModal({
                             onAskAgentMergeConflict(item)
                             onClose()
                           }}
-                          className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-medium hover:opacity-90"
+                          className="inline-flex h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-2 text-[11px] font-medium hover:opacity-90"
                           style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
                         >
-                          <MessageSquare size={11} />
+                          <MessageSquare size={11} className="shrink-0" />
                           <span>{t('让 Agent 合并', 'Ask Agent to merge')}</span>
                         </button>
                       )}

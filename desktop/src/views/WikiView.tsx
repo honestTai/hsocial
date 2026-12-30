@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback } from 'react'
 import type { ConfirmRequest } from '../components/ConfirmModal'
+import { formatWikiVaultName } from '../features/wiki/WikiControls'
 import { useWikiWorkspace } from '../features/wiki/useWikiWorkspace'
 import { WikiDocumentPane } from '../features/wiki/WikiDocumentPane'
 import { WikiModals } from '../features/wiki/WikiModals'
@@ -56,7 +57,7 @@ export function WikiView({
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-1 overflow-hidden" style={{ background: 'var(--bg-app)' }}>
+    <div className="@container/wiki flex h-full min-h-0 flex-1 overflow-hidden" style={{ background: 'var(--bg-app)' }}>
       <WikiSidebarPane
         hostId={ws.hostId}
         activePeer={ws.activePeer}
@@ -150,7 +151,7 @@ export function WikiView({
           <LazyWikiGraphModal
             open
             canWrite={ws.canWrite}
-            vaultName={ws.activeVault?.name || ws.t('全局知识库', 'Global Wiki')}
+            vaultName={formatWikiVaultName(ws.activeVault, ws.t)}
             graph={ws.graph}
             activeSlug={ws.selectedSlug}
             tags={ws.tags}

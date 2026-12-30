@@ -2,15 +2,19 @@ import {
   ArrowLeftRight,
   BookOpen,
   FilePlus2,
+  FolderGit2,
   FolderMinus,
+  FolderOpen,
   FolderPlus,
   Loader2,
+  Monitor,
   RefreshCw,
   Search,
   Sparkles,
   Upload,
   X,
 } from 'lucide-react'
+import { OsGlyph } from '../../components/OsGlyph'
 import { useDesktopI18n } from '../../lib/i18n'
 import type {
   PeerSyncStatusSnapshot,
@@ -20,6 +24,7 @@ import type {
   WikiSearchResult,
   WikiVaultSummary,
 } from '../../types'
+import { formatWikiVaultOption, WikiSelect } from './WikiControls'
 import { formatBytes, formatUpdatedShort } from './useWikiWorkspace'
 
 interface WikiSidebarPaneProps {
@@ -99,54 +104,81 @@ export function WikiSidebarPane({
 }: WikiSidebarPaneProps) {
   const { isEn, t } = useDesktopI18n()
   const showHostSelect = Boolean(onSwitchHost && (onlinePeers.length > 0 || hostId !== 'local'))
+  const vaultIcon =
+    activeVault?.kind === 'project' ? (
+      <FolderGit2 size={13} />
+    ) : activeVault?.kind === 'custom' ? (
+      <FolderOpen size={13} />
+    ) : (
+      <BookOpen size={13} />
+    )
 
   return (
     <aside
-      className="flex w-[264px] shrink-0 flex-col border-r"
+      className="flex w-[276px] shrink-0 flex-col border-r"
       style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}
     >
-      {/* Top Header */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b px-3" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="flex min-w-0 items-center gap-1.5">
-          <BookOpen size={14.5} style={{ color: 'var(--text-primary)' }} />
-          <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {t('共享知识库', 'Shared Wiki')}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          {showHostSelect && onSwitchHost && (
-            <select
-              value={hostId}
-              onChange={(e) => onSwitchHost(e.target.value)}
-              aria-label={t('切换设备知识库', 'Switch host wiki')}
-              className="max-w-[96px] truncate rounded-[6px] border bg-transparent px-1.5 py-0.5 text-[11px] outline-none"
-              style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
-            >
-              <option value="local">{t('本机', 'Local')}</option>
-              {hostOffline && hostId !== 'local' && (
-                <option value={hostId}>
-                  {activePeer?.name || hostId} ({t('离线', 'Offline')})
-                </option>
-              )}
-              {onlinePeers.map((p) => (
-                <option key={p.hostId} value={p.hostId}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          )}
+      {/* Top Header: device scope + P2P sync + refresh */}
+      <div
+        className="flex h-[42px] shrink-0 items-center justify-between gap-1.5 border-b px-3"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        {showHostSelect && onSwitchHost ? (
+          <WikiSelect
+            size="sm"
+            value={hostId}
+            onChange={(e) => onSwitchHost(e.target.value)}
+            aria-label={t('切换设备知识库', 'Switch host wiki')}
+            wrapperClassName="flex-1"
+            leadingIcon={
+              hostId === 'local' ? (
+                <Monitor size={12.5} />
+              ) : (
+                <OsGlyph platform={activePeer?.platform || 'linux'} headless={activePeer?.headless} size={12.5} />
+              )
+            }
+          >
+            <option value="local">{t('本机', 'This device')}</option>
+            {hostOffline && hostId !== 'local' && (
+              <option value={hostId}>
+                {activePeer?.name || hostId} ({t('离线', 'Offline')})
+              </option>
+            )}
+            {onlinePeers.map((p) => (
+              <option key={p.hostId} value={p.hostId}>
+                {p.name}
+              </option>
+            ))}
+          </WikiSelect>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <BookOpen size={14} className="shrink-0" style={{ color: 'var(--text-secondary)' }} />
+            <span className="truncate text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('本机知识库', 'Local Wiki')}
+            </span>
+          </div>
+        )}
+
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onOpenSyncModal}
-            className="relative inline-flex items-center gap-1 rounded-[6px] border px-1.5 py-0.5 text-[11px] transition hover:bg-[var(--bg-hover)]"
-            style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
+            className="relative inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border px-2 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            style={{
+              borderColor: 'var(--border-default)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-secondary)',
+            }}
             title={t('设备间 P2P 自动同步（知识库与记忆）', 'Device-to-device P2P sync (Wiki & Memory)')}
           >
-            <ArrowLeftRight size={11.5} className={syncingNow || syncStatus?.syncing ? 'animate-pulse' : ''} />
+            <ArrowLeftRight
+              size={12}
+              className={`shrink-0 ${syncingNow || syncStatus?.syncing ? 'animate-pulse' : ''}`}
+            />
             <span>{t('同步', 'Sync')}</span>
             {(syncStatus?.recentConflicts?.length ?? 0) > 0 && (
               <span
-                className="h-1.5 w-1.5 rounded-full"
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
                 style={{ background: 'var(--danger)' }}
               />
             )}
@@ -154,11 +186,12 @@ export function WikiSidebarPane({
           <button
             type="button"
             onClick={onRefresh}
-            className="rounded-[6px] p-1 transition hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[7px] transition hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-tertiary)' }}
             title={t('刷新知识库', 'Refresh wiki')}
+            aria-label={t('刷新知识库', 'Refresh wiki')}
           >
-            <RefreshCw size={12.5} className={loadingVaults || loadingList ? 'animate-spin' : ''} />
+            <RefreshCw size={13} className={loadingVaults || loadingList ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
@@ -181,48 +214,44 @@ export function WikiSidebarPane({
       ) : (
         <>
           {/* Vault Selector */}
-          <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="shrink-0 border-b px-3 py-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex items-center gap-1.5">
-              <select
+              <WikiSelect
+                size="md"
                 value={activeVaultId}
                 onChange={(e) => onSwitchVault(e.target.value)}
-                className="min-w-0 flex-1 rounded-[7px] border px-2 py-1 text-[12px] font-medium outline-none"
-                style={{
-                  background: 'var(--bg-card)',
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-primary)',
-                }}
+                aria-label={t('选择知识库', 'Select vault')}
+                wrapperClassName="flex-1"
+                leadingIcon={vaultIcon}
               >
                 {vaults.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.kind === 'global'
-                      ? `${t('全局', 'Global')} · ${v.name} (${v.pageCount})`
-                      : v.kind === 'project'
-                        ? `${t('项目', 'Project')} · ${v.name} (${v.pageCount})`
-                        : `${t('外部', 'Vault')} · ${v.name} (${v.pageCount})`}
+                    {formatWikiVaultOption(v, t)}
                   </option>
                 ))}
-              </select>
+              </WikiSelect>
               {canMount && (
                 <button
                   type="button"
                   onClick={onOpenMountModal}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border transition hover:bg-[var(--bg-hover)]"
+                  className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                   style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
                   title={t('挂载本地 Markdown / Obsidian 目录', 'Mount local Markdown / Obsidian folder')}
+                  aria-label={t('挂载本地 Markdown / Obsidian 目录', 'Mount local Markdown / Obsidian folder')}
                 >
-                  <FolderPlus size={13} />
+                  <FolderPlus size={13.5} />
                 </button>
               )}
               {canMount && activeVault?.kind === 'custom' && (
                 <button
                   type="button"
                   onClick={onUnmountActiveVault}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border transition hover:bg-[var(--bg-hover)]"
+                  className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                   style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
                   title={t('解除挂载外部知识库', 'Unmount external vault')}
+                  aria-label={t('解除挂载外部知识库', 'Unmount external vault')}
                 >
-                  <FolderMinus size={13} />
+                  <FolderMinus size={13.5} />
                 </button>
               )}
             </div>
@@ -235,10 +264,10 @@ export function WikiSidebarPane({
 
             {/* Search box */}
             <div
-              className="mt-2 flex h-7 items-center gap-1.5 rounded-[7px] border px-2"
-              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+              className="mt-2 flex h-[30px] items-center gap-1.5 rounded-[7px] border px-2.5 transition focus-within:border-[var(--border-strong)]"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
             >
-              <Search size={12} style={{ color: 'var(--text-tertiary)' }} />
+              <Search size={12.5} className="shrink-0" style={{ color: 'var(--text-tertiary)' }} />
               <input
                 value={searchQuery}
                 onChange={(e) => onChangeSearch(e.target.value)}
@@ -250,7 +279,7 @@ export function WikiSidebarPane({
                 <button
                   type="button"
                   onClick={() => onChangeSearch('')}
-                  className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                  className="shrink-0 rounded p-0.5 hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-tertiary)' }}
                 >
                   <X size={11} />
@@ -261,18 +290,18 @@ export function WikiSidebarPane({
             {/* Pages / Raw Tabs & Primary Action */}
             {!searchQuery.trim() && (
               <div className="mt-2 flex items-center justify-between gap-1.5">
-                <div className="hs-seg inline-flex">
+                <div className="hs-seg inline-flex min-w-0">
                   <button
                     type="button"
                     onClick={() => onChangeListMode('pages')}
-                    className={`hs-seg-btn !px-2 !py-0.5 !text-[11px] ${listMode === 'pages' ? 'hs-seg-btn-active' : ''}`}
+                    className={`hs-seg-btn !h-[24px] !px-2 !text-[11px] ${listMode === 'pages' ? 'hs-seg-btn-active' : ''}`}
                   >
                     {t('词条', 'Pages')} ({pages.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeListMode('raw')}
-                    className={`hs-seg-btn !px-2 !py-0.5 !text-[11px] ${listMode === 'raw' ? 'hs-seg-btn-active' : ''}`}
+                    className={`hs-seg-btn !h-[24px] !px-2 !text-[11px] ${listMode === 'raw' ? 'hs-seg-btn-active' : ''}`}
                   >
                     {t('原始素材', 'Raw')} ({rawItems.length})
                   </button>
@@ -282,20 +311,20 @@ export function WikiSidebarPane({
                     <button
                       type="button"
                       onClick={onNewPage}
-                      className="inline-flex h-6 items-center gap-1 rounded-[6px] px-2 text-[11px] font-medium transition hover:opacity-90"
+                      className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-medium transition hover:opacity-90"
                       style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
                     >
-                      <FilePlus2 size={11.5} />
+                      <FilePlus2 size={12} className="shrink-0" />
                       <span>{t('新建', 'New')}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={onOpenIngestModal}
-                      className="inline-flex h-6 items-center gap-1 rounded-[6px] px-2 text-[11px] font-medium transition hover:opacity-90"
+                      className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-medium transition hover:opacity-90"
                       style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
                     >
-                      <Upload size={11.5} />
+                      <Upload size={12} className="shrink-0" />
                       <span>{t('归档', 'Archive')}</span>
                     </button>
                   ))}
@@ -431,10 +460,14 @@ export function WikiSidebarPane({
                   <button
                     type="button"
                     onClick={onNewPage}
-                    className="mt-2.5 inline-flex items-center gap-1 rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium"
-                    style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
+                    className="mt-2.5 inline-flex h-[28px] items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 text-[11.5px] font-medium transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+                    style={{
+                      borderColor: 'var(--border-default)',
+                      background: 'var(--bg-card)',
+                      color: 'var(--text-primary)',
+                    }}
                   >
-                    <FilePlus2 size={12} />
+                    <FilePlus2 size={12} className="shrink-0" />
                     <span>{t('创建第一篇词条', 'Create first page')}</span>
                   </button>
                 )}

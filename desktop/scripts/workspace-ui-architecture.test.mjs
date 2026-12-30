@@ -745,3 +745,95 @@ test('workspace-app plugin host enforces sidebar modes, strict sandbox isolation
   const schedulesSrc = readFileSync(join(DESKTOP_ROOT, 'src/views/SchedulesView.tsx'), 'utf8')
   assert.ok(schedulesSrc.includes('item.job.sourcePlugin'), 'SchedulesView must surface sourcePlugin attribution badge')
 })
+
+test('wiki UI keeps pane headers aligned, prevents sync/action button wrapping, and formats global vault labels cleanly', async () => {
+  const { outputFiles } = await build({
+    entryPoints: [join(DESKTOP_ROOT, 'src/features/wiki/WikiControls.tsx')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    jsx: 'transform',
+    jsxFactory: '__h',
+    jsxFragment: '__F',
+    external: ['lucide-react', 'react'],
+    banner: { js: 'const __h = () => null, __F = () => null, ChevronDown = () => null;' },
+  })
+  const stripped = Buffer.from(outputFiles[0].contents)
+    .toString('utf8')
+    .replace(/^import .*?;\r?\n/gm, '')
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(stripped).toString('base64')}`)
+  const zh = (z, _e) => z
+  const en = (_z, e) => e
+
+  assert.equal(mod.formatWikiVaultName({ kind: 'global', name: '全局知识库' }, zh), '全局知识库')
+  assert.equal(mod.formatWikiVaultName({ kind: 'global', name: '全局知识库' }, en), 'Global Wiki')
+  assert.equal(mod.formatWikiVaultOption({ kind: 'global', name: '全局知识库', pageCount: 0 }, zh), '全局知识库 (0)')
+  assert.equal(mod.formatWikiVaultOption({ kind: 'global', name: '全局知识库', pageCount: 5 }, en), 'Global Wiki (5)')
+  assert.equal(mod.formatWikiVaultOption({ kind: 'project', name: 'hsocial', pageCount: 3 }, zh), '项目 · hsocial (3)')
+  assert.equal(mod.formatWikiVaultOption({ kind: 'custom', name: 'Obsidian', pageCount: 12 }, en), 'Vault · Obsidian (12)')
+
+  const wikiViewSrc = readFileSync(join(DESKTOP_ROOT, 'src/views/WikiView.tsx'), 'utf8')
+  const sidebarSrc = readFileSync(join(DESKTOP_ROOT, 'src/features/wiki/WikiSidebarPane.tsx'), 'utf8')
+  const docSrc = readFileSync(join(DESKTOP_ROOT, 'src/features/wiki/WikiDocumentPane.tsx'), 'utf8')
+  const syncSrc = readFileSync(join(DESKTOP_ROOT, 'src/features/wiki/WikiSyncModal.tsx'), 'utf8')
+  const graphSrc = readFileSync(join(DESKTOP_ROOT, 'src/features/wiki/WikiGraphModal.tsx'), 'utf8')
+
+  assert.ok(wikiViewSrc.includes('@container/wiki'), 'WikiView must establish a container query context for responsive inspector visibility')
+  assert.ok(sidebarSrc.includes('h-[42px]'), 'WikiSidebarPane header must use fixed 42px height')
+  assert.equal((docSrc.match(/h-\[42px\]/g) || []).length, 2, 'WikiDocumentPane center and right inspector headers must match 42px height')
+  assert.ok(sidebarSrc.includes('whitespace-nowrap rounded-[7px] border px-2'), 'WikiSidebarPane Sync button must enforce whitespace-nowrap and shrink-0')
+  assert.ok(!sidebarSrc.includes("t('共享知识库', 'Shared Wiki')"), 'WikiSidebarPane header must not cram redundant Shared Wiki title beside host selector')
+  assert.ok(docSrc.includes('@[920px]/wiki:flex') && docSrc.includes('@[920px]/wiki:inline-flex'), 'WikiDocumentPane inspector and its toggle must share the same container breakpoint')
+  assert.ok(docSrc.includes('ks-split-handle') && docSrc.includes('hsocial:wiki-inspector-width'), 'WikiDocumentPane right inspector must be drag-resizable')
+  assert.ok(!syncSrc.includes('accent-neutral-900') && !graphSrc.includes('accent-neutral-800'), 'Wiki modals must use theme-adaptive checkbox accent colors')
+  assert.ok(graphSrc.includes('WikiLiveGraphCanvas') && graphSrc.includes('motionPaused'), 'WikiGraphModal must render the live flowing graph canvas with motion controls')
+})
+
+test('live wiki graph simulation steps smoothly, computes trimmed Bezier curves, and fits viewport', async () => {
+  const { outputFiles } = await build({
+    entryPoints: [join(DESKTOP_ROOT, 'src/features/wiki/wiki-graph-sim.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+  })
+  const simMod = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
+  const sample = {
+    vaultId: 'global',
+    nodes: [
+      { id: 'arch', title: 'Architecture', tags: ['架构'], degree: 3 },
+      { id: 'sync', title: 'Sync', tags: ['同步'], degree: 2 },
+      { id: 'wiki', title: 'Wiki', tags: ['规范'], degree: 2 },
+      { id: 'draft', title: 'Draft', tags: [], degree: 1, missing: true },
+    ],
+    edges: [
+      { source: 'arch', target: 'sync' },
+      { source: 'sync', target: 'arch' },
+      { source: 'arch', target: 'wiki' },
+      { source: 'wiki', target: 'draft' },
+    ],
+  }
+  const sim = simMod.createLiveGraphSim(sample, { activeSlug: 'arch', bloom: true })
+  assert.equal(sim.nodes.length, 4)
+  assert.equal(sim.edges.length, 4)
+  assert.ok(sim.alpha > 0.5, 'bloom simulation starts energized for opening animation')
+  assert.equal(sim.edges.filter((e) => e.bidirectional).length, 2, 'bidirectional pair should curve oppositely')
+
+  // Step physics forward and verify finite coordinates and cooling alpha
+  const initialAlpha = sim.alpha
+  for (let i = 0; i < 40; i++) simMod.stepLiveGraphSim(sim, 1 / 60)
+  assert.ok(sim.alpha < initialAlpha, 'simulation alpha must cool smoothly over frames')
+  for (const n of sim.nodes) {
+    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y))
+  }
+
+  // Curved Bezier edge geometry & sampling
+  const curve = simMod.computeCurvedEdgeGeometry(0, 0, 8, 120, 0, 8, 0.14)
+  assert.ok(curve && curve.sx > 8 && curve.tx < 112, 'curve must trim cleanly outside node radii')
+  const mid = simMod.sampleQuadraticBezier(curve, 0.5)
+  assert.ok(Math.abs(mid.y) > 2, 'curved edge midpoint must bend off the straight axis')
+
+  // Viewport auto-fit framing
+  const cam = simMod.computeGraphFitTransform(sim.nodes, 1200, 720, { rightInset: 280 })
+  assert.ok(cam.zoom >= 0.35 && cam.zoom <= 1.48)
+  assert.ok(Number.isFinite(cam.x) && Number.isFinite(cam.y))
+})
