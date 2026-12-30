@@ -1,20 +1,30 @@
 # hsocial
 
-> Open-source personal AI Agent workbench, CLI, and 26-tool stdio MCP runtime with hot-loadable platform plugins.
+> Where your agents and devices socialize — Open-source, local-first AI agent workbench for macOS, Windows, Linux, iOS, and Android. Orchestrate 29 AI engines across devices over Noise IK end-to-end encryption, share MCP tools via MCP Control Center v2, silently control macOS apps, or take over your desktop in 4K/60fps.
+
+- Website: https://hsocial.app
+- Repository: https://github.com/honestTai/hsocial
+- iOS Companion (Open Source, SwiftUI): https://github.com/honestTai/hsocial-mobile
+- Android Companion (Open Source, Kotlin + Compose, Zero GMS): https://github.com/honestTai/hsocial-android
+- License: AGPL-3.0
 
 ## Overview
 - [README (EN)](README.md)
 - [README (简体中文)](README.zh-CN.md)
-- [Desktop Workbench (EN)](desktop/README.md)
-- [Desktop Workbench (简体中文)](desktop/README.zh-CN.md)
+- [Desktop Workbench & Execution Nodes (EN)](desktop/README.md)
+- [Desktop Workbench & Execution Nodes (简体中文)](desktop/README.zh-CN.md)
 - [Linux Node & Self-Hosted Relay (EN)](deploy/linux-node/README.md)
 - [Linux Node & Self-Hosted Relay (简体中文)](deploy/linux-node/README.zh-CN.md)
 
 ## Documentation
-- [Docs Index](docs/README.md)
+- [Docs Index (EN)](docs/README.md)
+- [Docs Index (简体中文)](docs/zh-CN/README.md)
+- [Coding Agent Compatibility (29 Engines)](docs/en/harnesses.md)
 - [CLI Quick Start](docs/en/quick-start.md)
 - [MCP & Chrome CDP](docs/en/mcp.md)
 - [Plugin SDK & Marketplace](docs/en/plugins.md)
+- [Workspace App Plugin Spec (v1)](docs/en/workspace-plugins.md)
+- [Google Sign-In (13 Services)](docs/en/google-sign-in.md)
 - [Login, Isolation & Health](docs/en/login.md)
 - [Configuration & Proxy](docs/en/configuration.md)
 - [Output Formats & Paging](docs/en/output.md)
@@ -26,4 +36,5 @@
 - [AGENTS.md](AGENTS.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 - [SECURITY.md](SECURITY.md)
+- [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)
 - [CHANGELOG.md](CHANGELOG.md)

@@ -10,7 +10,7 @@
 
 ---
 
-hsocial 桌面客户端将你的 macOS / Windows 电脑、Linux 无头服务器与移动端连成一套私密的 **Noise IK / IKpsk1** 端到端加密个人 AI Agent 工作台 —— 零云端账号、零官方托管中继。
+hsocial 桌面工作台将你的 macOS / Windows 电脑、7×24 Linux 无头服务器与开源 iOS / Android 伴侣端连成一套私密的 **Noise IK / IKpsk1** 端到端加密 AI Agent 协作网络 —— 零云端账号，优先局域网 / Tailscale 直连，支持官方免费零知识中继与自建私有中继。
 
 ---
 

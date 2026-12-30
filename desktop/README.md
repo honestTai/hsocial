@@ -10,7 +10,7 @@
 
 ---
 
-The hsocial desktop application connects your macOS/Windows computers, headless Linux servers, and mobile devices into one private, **Noise IK / IKpsk1** end-to-end encrypted AI Agent workbench — with zero cloud accounts and zero hosted relays.
+The hsocial desktop workbench connects your macOS/Windows computers, 24/7 headless Linux servers, and open-source iOS/Android companions into one private, **Noise IK / IKpsk1** end-to-end encrypted AI agent mesh — with zero cloud accounts, LAN/Tailscale direct routing, optional official free zero-knowledge relays, and self-hosted relays.
 
 ---
 
