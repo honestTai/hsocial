@@ -11,6 +11,7 @@ import {
   FolderGit2,
   Globe2,
   Minimize2,
+  Network,
   PanelLeft,
   PanelRight,
   SquarePen,
@@ -67,6 +68,13 @@ interface TopBarProps {
   /** Back action shown on full-page Settings to return to the previous conversation or tab. */
   settingsBackLabel?: string
   onExitSettings?: () => void
+  /** Active global live topology / split monitor overlay replacing single-session header. */
+  monitorOpen?: boolean
+  monitorSummary?: {
+    runningCount: number
+    waitingCount: number
+    activeDeviceCount: number
+  } | null
 }
 
 export const TopBar = memo(function TopBar({
@@ -104,6 +112,8 @@ export const TopBar = memo(function TopBar({
   onNewSession,
   settingsBackLabel,
   onExitSettings,
+  monitorOpen = false,
+  monitorSummary = null,
 }: TopBarProps) {
   const { isEn, t } = useDesktopI18n()
   const [editingTitle, setEditingTitle] = useState(false)
@@ -156,7 +166,7 @@ export const TopBar = memo(function TopBar({
   }
 
   const meta = getWorkbenchViewDescriptor(activeTab)
-  const showBoardToggle = activeTab === 'session' || activeTab === 'new-session'
+  const showBoardToggle = (!monitorOpen && activeTab === 'session') || activeTab === 'new-session'
   const liveSpeed = telemetry?.live?.tokPerSec ?? telemetry?.avgTokPerSec ?? null
 
   return (
@@ -185,7 +195,45 @@ export const TopBar = memo(function TopBar({
           </div>
         )}
 
-        {activeTab === 'session' && activeSession ? (
+        {activeTab === 'session' && monitorOpen ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <Network size={15} className="shrink-0" style={{ color: 'var(--fox)' }} />
+            <h1 className="shrink-0 whitespace-nowrap text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('实时会话拓扑', 'Live Session Topology')}
+            </h1>
+            {monitorSummary && (
+              <div className="tabular hidden items-center gap-1.5 text-[11.5px] @[520px]:inline-flex" style={{ color: 'var(--text-tertiary)' }}>
+                {monitorSummary.waitingCount > 0 && (
+                  <span
+                    className="rounded-full px-2 py-0.5 font-semibold"
+                    style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
+                  >
+                    {t(`${monitorSummary.waitingCount} 待确认`, `${monitorSummary.waitingCount} waiting`)}
+                  </span>
+                )}
+                {monitorSummary.runningCount > 0 ? (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold"
+                    style={{ background: 'var(--fox-soft)', color: 'var(--fox-ink)' }}
+                  >
+                    <span className="ks-wf-sq-spinner" aria-hidden="true">
+                      <span className="ks-wf-sq-spinner-beam" />
+                      <span className="ks-wf-sq-spinner-core" />
+                    </span>
+                    <span>{t(`${monitorSummary.runningCount} 运行中`, `${monitorSummary.runningCount} live`)}</span>
+                  </span>
+                ) : monitorSummary.waitingCount === 0 ? (
+                  <span className="rounded-full px-2 py-0.5" style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}>
+                    {t('0 运行中 · 最近活跃', '0 live · Recent')}
+                  </span>
+                ) : null}
+                {monitorSummary.activeDeviceCount > 0 && (
+                  <span>{t(`${monitorSummary.activeDeviceCount} 台设备活跃`, `${monitorSummary.activeDeviceCount} active devices`)}</span>
+                )}
+              </div>
+            )}
+          </div>
+        ) : activeTab === 'session' && activeSession ? (
           <div className="flex min-w-0 items-center gap-2">
             <AgentMark agentId={activeSession.agentId} size={16} />
             {editingTitle ? (
@@ -337,7 +385,7 @@ export const TopBar = memo(function TopBar({
 
       <div className="flex shrink-0 items-center gap-1">
         {/* Live Workspace Token & Output Speed Telemetry Pill */}
-        {activeTab === 'session' && telemetry && telemetry.totalTokens > 0 && (
+        {!monitorOpen && activeTab === 'session' && telemetry && telemetry.totalTokens > 0 && (
           <div ref={telemetryRef} className="relative hidden @[560px]:block">
             <button
               type="button"

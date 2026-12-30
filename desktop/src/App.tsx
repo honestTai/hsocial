@@ -26,6 +26,7 @@ import {
 } from './app/session-summary'
 import { useConfirmQueue } from './app/useConfirmQueue'
 import { useSplitMonitor } from './app/useSplitMonitor'
+import { isHiddenMonitorSession } from './features/sessions/split/live-topology-model'
 import { useToastStack } from './app/useToastStack'
 import { useWorkbenchExtras } from './app/useWorkbenchExtras'
 import { useWorkbenchTheme } from './app/useWorkbenchTheme'
@@ -619,7 +620,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     const hostLabel = hostId === 'local' ? '' : `${remotePeers.find((p) => p.hostId === hostId)?.name || t('远程设备', 'Remote device')} · `
     const sessionTitle = s.title || t('会话', 'Session')
     const open = { label: t('查看', 'Open'), onClick: () => openSessionRef.current(hostId, s.id) }
-    const viewingFocused = activeSessionIdRef.current === s.id && activeSessionHostIdRef.current === hostId && document.hasFocus()
+    const viewingFocused = splitMonitorLayoutRef.current === 1 && activeSessionIdRef.current === s.id && activeSessionHostIdRef.current === hostId && document.hasFocus()
     const send = (kind: 'approval' | 'done' | 'error', title: string, body: string, attention: boolean) =>
       void dispatchDesktopNotification({
         title,
@@ -1457,7 +1458,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
       ),
     [acpSessions, botSessionIds],
   )
-  const openKey = activeTab === 'session' && activeSession ? `${activeSessionHostId}:${activeSession.id}` : null
+  const openKey = activeTab === 'session' && !splitMonitor.open && activeSession ? `${activeSessionHostId}:${activeSession.id}` : null
   // Behind another app the open session is not being read.
   const viewingKey = windowFocused ? openKey : null
   const needsYouItems = useMemo(
@@ -3443,8 +3444,44 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
 
   const platforms = catalog?.platforms ?? []
   const isCompactSidebar = viewportWidth < 940
-  const showRightToolRail = activeTab === 'session' || activeTab === 'new-session' || activeTab === 'bots'
-  const showSidePanel = sidePanelOpen && (activeTab === 'session' || activeTab === 'new-session' || (activeTab === 'bots' && (sidePanelTab === 'preview' || (sidePanelTab === 'browser' && !!toolSession))) || (activeTab === 'schedules' && sidePanelTab === 'preview'))
+  const monitorActive = activeTab === 'session' && splitMonitor.open
+  const monitorTopSummary = useMemo(() => {
+    if (!monitorActive) return null
+    let runningCount = 0
+    let waitingCount = 0
+    const activeHosts = new Set<string>()
+    for (const s of visibleAcpSessions) {
+      if (isHiddenMonitorSession(s, botSessionIds)) continue
+      const wait = Math.max(s.pendingCount ?? 0, s.questionCount ?? 0)
+      const run = runningSessionIds.has(s.id)
+      if (wait > 0) {
+        waitingCount++
+        activeHosts.add('local')
+      } else if (run) {
+        runningCount++
+        activeHosts.add('local')
+      }
+    }
+    for (const peer of remotePeers) {
+      if (!peer.online || peer.revoked) continue
+      const runSet = new Set(peerRunningIdsByHost[peer.hostId] ?? [])
+      for (const s of peerSessionsByHost[peer.hostId] ?? []) {
+        if (isHiddenMonitorSession(s)) continue
+        const wait = Math.max(s.pendingCount ?? 0, s.questionCount ?? 0)
+        const run = runSet.has(s.id)
+        if (wait > 0) {
+          waitingCount++
+          activeHosts.add(peer.hostId)
+        } else if (run) {
+          runningCount++
+          activeHosts.add(peer.hostId)
+        }
+      }
+    }
+    return { runningCount, waitingCount, activeDeviceCount: activeHosts.size }
+  }, [botSessionIds, monitorActive, peerRunningIdsByHost, peerSessionsByHost, remotePeers, runningSessionIds, visibleAcpSessions])
+  const showRightToolRail = (!monitorActive && activeTab === 'session') || activeTab === 'new-session' || activeTab === 'bots'
+  const showSidePanel = sidePanelOpen && ((!monitorActive && activeTab === 'session') || activeTab === 'new-session' || (activeTab === 'bots' && (sidePanelTab === 'preview' || (sidePanelTab === 'browser' && !!toolSession))) || (activeTab === 'schedules' && sidePanelTab === 'preview'))
   const panelHostId = composingNew ? selectedHostId : activeTab === 'session' ? activeSessionHostId
     : (activeTab === 'bots' || activeTab === 'schedules') ? botPreviewHostId : 'local'
   const panelPeer = remotePeers.find((p) => p.hostId === panelHostId)
@@ -3612,6 +3649,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
     activeSessionHostIdRef,
     panelCeiling,
     acpSessions,
+    botSessionIds,
     runningSessionIds,
     remotePeers,
     peerSessionsByHost,
@@ -3911,6 +3949,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
               onOpenOnboarding={() => setOnboardingOpen(true)}
               settingsBackLabel={settingsBackLabel}
               onExitSettings={activeTab === 'settings' ? closeSettings : undefined}
+              monitorOpen={monitorActive}
+              monitorSummary={monitorTopSummary}
             />
 
             {computer?.active && !(activeTab === 'session' && activeSession?.id === computer.active.session) && <div className="flex items-center justify-center gap-2 bg-[var(--fox-soft)] p-1.5 text-xs text-[var(--fox-ink)]">
@@ -4052,23 +4092,34 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
                 )
               })()}
 
-              {activeTab === 'session' && splitMonitor.layout > 1 && (
+              {activeTab === 'session' && splitMonitor.open && (
                 <Suspense fallback={lazyFallback}>
                   <LazySplitMonitorView
                     layout={splitMonitor.layout}
+                    viewMode={splitMonitor.viewMode}
+                    scope={splitMonitor.scope}
                     slots={splitMonitor.slots}
+                    localHost={localHost}
                     localSessions={visibleAcpSessions}
                     localRunningIds={runningSessionIds}
+                    localAgents={acpAgents}
+                    botSessionIds={botSessionIds}
                     remotePeers={remotePeers}
                     peerSessionsByHost={peerSessionsByHost}
                     peerRunningIdsByHost={peerRunningIdsByHost}
+                    peerAgentsByHost={peerAgentsByHost}
+                    hostCtx={sessionCollabHostCtx}
                     onChangeLayout={splitMonitor.setLayout}
+                    onChangeViewMode={splitMonitor.setViewMode}
+                    onChangeScope={splitMonitor.setScope}
                     onAssignSlot={splitMonitor.assignSlot}
                     onFocusSession={(hid: string, sid: string) => {
                       splitMonitor.setLayout(1)
                       if (hid === 'local') void handleSelectAcpSession(sid)
                       else void handleSelectPeerSession(hid, sid)
                     }}
+                    onJumpCollabTarget={handleJumpCollabTarget}
+                    onCopyText={(txt: string, label: string) => void copyText(txt, label, pushToast)}
                     onToast={pushToast}
                   />
                 </Suspense>

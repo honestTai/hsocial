@@ -45,6 +45,7 @@ export interface WorkflowNode {
   /** True only for real child sessions owned by this parent (not foreign contacted sessions or native telemetry). */
   owned: boolean
   canFollowUp: boolean
+  canApprove?: boolean
   canStop: boolean
   canArchive: boolean
   readOnlyReason?: string
@@ -111,6 +112,7 @@ function resolveHostMeta(
   headless?: boolean
   transportLabel: string
   online: boolean
+  canApprove: boolean
   grant: 'readonly' | 'confirm_writes' | 'full'
 } {
   if (hostId === 'local') {
@@ -120,6 +122,7 @@ function resolveHostMeta(
       headless: ctx.localHost?.headless ?? fallback?.headless,
       transportLabel: isEn ? 'Local' : '本机',
       online: true,
+      canApprove: true,
       grant: 'full',
     }
   }
@@ -130,6 +133,7 @@ function resolveHostMeta(
     headless: peer?.headless ?? fallback?.headless,
     transportLabel: formatTransportLabel(hostId, peer, isEn),
     online: Boolean(peer?.online),
+    canApprove: !!peer?.online && (peer.grant === 'confirm_writes' || peer.grant === 'full'),
     grant: peer?.grant ?? 'readonly',
   }
 }
@@ -300,6 +304,7 @@ export function buildSessionWorkflowGraph(
         durationMs: item.totalDurationMs ?? c.durationMs ?? undefined,
         turnCount: 1,
         online: rootHostMeta.online,
+        canApprove: rootHostMeta.canApprove,
         owned: false,
         canFollowUp: caps.canFollowUp,
         canStop: caps.canStop,
@@ -401,6 +406,7 @@ export function buildSessionWorkflowGraph(
       durationMs: item.totalDurationMs ?? c.durationMs ?? undefined,
       turnCount: turnCount > 0 ? turnCount : undefined,
       online: hostMeta.online,
+      canApprove: hostMeta.canApprove,
       owned: ownedChild,
       canFollowUp: caps.canFollowUp,
       canStop: caps.canStop,
@@ -461,6 +467,7 @@ export function buildSessionWorkflowGraph(
         }),
         startedAt: child.createdAt,
         online: hostMeta.online,
+        canApprove: hostMeta.canApprove,
         owned: true,
         canFollowUp: caps.canFollowUp,
         canStop: caps.canStop,
@@ -523,6 +530,7 @@ export function buildSessionWorkflowGraph(
         }),
         startedAt: child.createdAt,
         online: rootHostMeta.online,
+        canApprove: rootHostMeta.canApprove,
         owned: true,
         canFollowUp: caps.canFollowUp,
         canStop: caps.canStop,
@@ -563,6 +571,7 @@ export function buildSessionWorkflowGraph(
     status: parentRunning ? 'running' : 'done',
     startedAt: session.createdAt,
     online: rootHostMeta.online,
+    canApprove: rootHostMeta.canApprove,
     owned: false,
     canFollowUp: false,
     canStop: false,

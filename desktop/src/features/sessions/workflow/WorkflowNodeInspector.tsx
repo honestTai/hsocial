@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   ChevronRight,
   GitBranch,
-  Loader2,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -560,35 +559,73 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
 
   const nativeDurationText = node.native && !effectiveRunning ? formatCollabDuration(node.durationMs, isEn) : ''
 
+  const canApproveNode = node.canApprove ?? (!isRemote || node.canStop)
+
   const handlePermission = useCallback(
-    (permissionId: string, decision: 'allow_once' | 'allow_always' | 'reject') => {
+    (permissionId: string, decision: 'allow_once' | 'allow_always' | 'reject', localOnly?: boolean) => {
       if (!sessionId) return
-      void rpc(isRemote ? 'peers.permission' : 'acp.permission', {
+      if (isRemote && localOnly) {
+        setSendError(t('该审批仅限原设备本机处理', 'This approval can only be handled on the local device'))
+        return
+      }
+      if (decision !== 'reject' && !canApproveNode) {
+        setSendError(t('当前远端设备仅开放只读授权，不能批准写入操作', 'Remote device grant is read-only; write approvals are disabled'))
+        return
+      }
+      const targetNodeKey = node.key
+      setSendError(null)
+      void rpc<{ ok?: boolean }>(isRemote ? 'peers.permission' : 'acp.permission', {
         ...(isRemote && { hostId: node.hostId }),
         sessionId,
         permissionId,
         decision,
       })
-        .then(() => setRefreshNonce((n) => n + 1))
-        .catch(() => {})
+        .then((res) => {
+          if (!mountedRef.current || activeNodeKeyRef.current !== targetNodeKey) return
+          if (res?.ok === false) {
+            setSendError(t('该审批请求已被处理或已过期', 'Approval already handled or expired'))
+          }
+          setRefreshNonce((n) => n + 1)
+        })
+        .catch((err) => {
+          if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) {
+            setSendError(err instanceof Error ? err.message : String(err))
+          }
+        })
     },
-    [isRemote, node.hostId, sessionId],
+    [canApproveNode, isRemote, node.hostId, node.key, sessionId, t],
   )
 
   const handleAnswerQuestion = useCallback(
     (questionId: string, action: 'accept' | 'decline' | 'cancel', answers?: Record<string, unknown>) => {
       if (!sessionId) return
-      void rpc(isRemote ? 'peers.answerQuestion' : 'acp.answerQuestion', {
+      if (!canApproveNode) {
+        setSendError(t('当前远端设备仅开放只读授权，不能提交问题回复', 'Remote device grant is read-only; answering questions is disabled'))
+        return
+      }
+      const targetNodeKey = node.key
+      setSendError(null)
+      void rpc<{ ok?: boolean }>(isRemote ? 'peers.answerQuestion' : 'acp.answerQuestion', {
         ...(isRemote && { hostId: node.hostId }),
         sessionId,
         questionId,
         action,
         answers: answers || {},
       })
-        .then(() => setRefreshNonce((n) => n + 1))
-        .catch(() => {})
+        .then((res) => {
+          if (!mountedRef.current || activeNodeKeyRef.current !== targetNodeKey) return
+          if (res?.ok === false) {
+            setSendError(t('该问题已被回答或已过期', 'Question already answered or expired'))
+          }
+          setRefreshNonce((n) => n + 1)
+        })
+        .catch((err) => {
+          if (mountedRef.current && activeNodeKeyRef.current === targetNodeKey) {
+            setSendError(err instanceof Error ? err.message : String(err))
+          }
+        })
     },
-    [isRemote, node.hostId, sessionId],
+    [canApproveNode, isRemote, node.hostId, node.key, sessionId, t],
   )
 
   return (
@@ -650,7 +687,14 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:brightness-95 disabled:opacity-50"
               style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
             >
-              {stopping ? <Loader2 size={10.5} className="animate-spin" /> : <Square size={9.5} fill="currentColor" />}
+              {stopping ? (
+                <span className="ks-wf-sq-spinner" style={{ color: 'var(--danger)' }} aria-hidden="true">
+                  <span className="ks-wf-sq-spinner-beam" />
+                  <span className="ks-wf-sq-spinner-core" />
+                </span>
+              ) : (
+                <Square size={9.5} fill="currentColor" />
+              )}
               <span>{t('停止', 'Stop')}</span>
             </button>
           )}
@@ -664,7 +708,14 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)] disabled:opacity-50"
               style={{ color: 'var(--text-secondary)' }}
             >
-              {archiving ? <Loader2 size={11.5} className="animate-spin" /> : <Archive size={11.5} />}
+              {archiving ? (
+                <span className="ks-wf-sq-spinner" style={{ color: 'var(--text-secondary)' }} aria-hidden="true">
+                  <span className="ks-wf-sq-spinner-beam" />
+                  <span className="ks-wf-sq-spinner-core" />
+                </span>
+              ) : (
+                <Archive size={11.5} />
+              )}
               <span>{t('归档', 'Archive')}</span>
             </button>
           )}
@@ -762,13 +813,23 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
           </div>
         ) : !sessionId ? (
           <div className="flex flex-col items-center justify-center py-12 text-center text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-            <Loader2 size={16} className="mb-2 animate-spin" style={{ color: 'var(--accent)' }} />
+            <span
+              className="ks-wf-sq-spinner mb-2"
+              style={{ width: 14, height: 14, color: isRemote ? 'var(--accent)' : 'var(--fox-ink)' }}
+              aria-hidden="true"
+            >
+              <span className="ks-wf-sq-spinner-beam" />
+              <span className="ks-wf-sq-spinner-core" style={{ inset: 2 }} />
+            </span>
             <div>{t('节点会话正在建立中，稍后自动展示详细过程…', 'Node session is starting…')}</div>
           </div>
         ) : loading && !detail ? (
           <div className="space-y-3 py-6 opacity-70" aria-busy="true">
             <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-              <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent)' }} />
+              <span className="ks-wf-sq-spinner" style={{ color: isRemote ? 'var(--accent)' : 'var(--fox-ink)' }} aria-hidden="true">
+                <span className="ks-wf-sq-spinner-beam" />
+                <span className="ks-wf-sq-spinner-core" />
+              </span>
               <span>{t(`正在读取「${node.hostName}」详细执行过程…`, `Loading process from ${node.hostName}…`)}</span>
             </div>
             <div className="h-7 w-[68%] animate-pulse rounded-[9px]" style={{ background: 'var(--bg-subtle)' }} />
@@ -884,29 +945,49 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
                     )}
                     {pending && (() => {
                       const check = inspectPermissionDetails(entry)
+                      const blockedLocalOnly = isRemote && Boolean(entry.localOnly)
+                      const allowWriteDecision = !blockedLocalOnly && canApproveNode && check.verifiable
+                      if (blockedLocalOnly) {
+                        return (
+                          <div className="mt-2 inline-flex rounded-full border px-2 py-0.5 text-[11px]" style={{ borderColor: 'var(--border-default)', color: 'var(--text-tertiary)' }}>
+                            {t('仅限原设备本机审批', 'Local device approval only')}
+                          </div>
+                        )
+                      }
                       return (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          {canApproveNode ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={!allowWriteDecision}
+                                title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                                onClick={() => allowWriteDecision && handlePermission(entry.id, 'allow_once', entry.localOnly)}
+                                className="hs-btn-primary h-7 px-2.5 text-[11.5px] disabled:opacity-40"
+                              >
+                                {t('允许一次', 'Allow once')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!allowWriteDecision}
+                                title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
+                                onClick={() => allowWriteDecision && handlePermission(entry.id, 'allow_always', entry.localOnly)}
+                                className="hs-btn-surface h-7 px-2.5 text-[11.5px] disabled:opacity-40"
+                              >
+                                {t('始终允许', 'Allow always')}
+                              </button>
+                            </>
+                          ) : (
+                            <span
+                              className="rounded-full border px-2 py-0.5 text-[11px]"
+                              style={{ borderColor: 'var(--border-default)', color: 'var(--text-tertiary)' }}
+                            >
+                              {t('只读设备 · 不可放行', 'Read-only device')}
+                            </span>
+                          )}
                           <button
                             type="button"
-                            disabled={!check.verifiable}
-                            title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
-                            onClick={() => check.verifiable && handlePermission(entry.id, 'allow_once')}
-                            className="hs-btn-primary h-7 px-2.5 text-[11.5px] disabled:opacity-40"
-                          >
-                            {t('允许一次', 'Allow once')}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!check.verifiable}
-                            title={!check.verifiable ? t('缺少可核验详情或命令已截断，禁止直接放行', 'Unverifiable or truncated command') : undefined}
-                            onClick={() => check.verifiable && handlePermission(entry.id, 'allow_always')}
-                            className="hs-btn-surface h-7 px-2.5 text-[11.5px] disabled:opacity-40"
-                          >
-                            {t('始终允许', 'Allow always')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handlePermission(entry.id, 'reject')}
+                            onClick={() => handlePermission(entry.id, 'reject', entry.localOnly)}
                             className="hs-btn-ghost h-7 px-2.5 text-[11.5px]"
                           >
                             {t('拒绝', 'Reject')}
@@ -923,7 +1004,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
                   <AgentQuestionCard
                     key={entry.id}
                     entry={entry}
-                    disabled={!node.canFollowUp}
+                    disabled={!node.canFollowUp || !canApproveNode}
                     onSubmit={handleAnswerQuestion}
                   />
                 )
@@ -995,7 +1076,14 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] transition hover:brightness-95 disabled:opacity-50"
                 style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
               >
-                {stopping ? <Loader2 size={11.5} className="animate-spin" /> : <Square size={11} fill="currentColor" />}
+                {stopping ? (
+                  <span className="ks-wf-sq-spinner" style={{ color: 'var(--danger)' }} aria-hidden="true">
+                    <span className="ks-wf-sq-spinner-beam" />
+                    <span className="ks-wf-sq-spinner-core" />
+                  </span>
+                ) : (
+                  <Square size={11} fill="currentColor" />
+                )}
               </button>
             )}
 
@@ -1007,7 +1095,14 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               aria-label={t('发送追问', 'Send follow-up')}
               className="hs-btn-primary flex h-7 shrink-0 items-center gap-1 px-2.5 text-[11.5px] disabled:opacity-40"
             >
-              {sending ? <Loader2 size={12} className="animate-spin" /> : <Send size={11.5} />}
+              {sending ? (
+                <span className="ks-wf-sq-spinner" style={{ color: 'var(--on-fill)' }} aria-hidden="true">
+                  <span className="ks-wf-sq-spinner-beam" />
+                  <span className="ks-wf-sq-spinner-core" style={{ background: 'var(--fill-ink)' }} />
+                </span>
+              ) : (
+                <Send size={11.5} />
+              )}
               <span>{t('追问', 'Send')}</span>
             </button>
           </div>

@@ -28,6 +28,7 @@ const CORE_TESTS = [
   'scripts/session-persistence.test.mjs',
   'scripts/collab-protocol.test.mjs',
   'scripts/collab-view.test.mjs',
+  'scripts/live-topology-monitor.test.mjs',
   'scripts/agent-event-log.test.mjs',
   'scripts/bridge-perf-arch.test.mjs',
   'scripts/ui-session-perf.test.mjs',

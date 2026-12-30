@@ -15,7 +15,6 @@ import {
   ChevronRight,
   ChevronUp,
   Clapperboard,
-  Columns2,
   CornerDownRight,
   Download,
   ExternalLink,
@@ -25,6 +24,7 @@ import {
   Globe,
   LayoutGrid,
   Megaphone,
+  Network,
   Palette,
   PlugZap,
   Puzzle,
@@ -774,11 +774,11 @@ export const Sidebar = memo(function Sidebar({
                 onToggleSplitMonitor()
                 autoHideIfOverlay()
               }}
-              title={splitLayout > 1 ? t('返回单窗会话', 'Back to single session') : t('多会话并排监控 (2/4 宫格)', 'Multi-session split monitor (2/4 grid)')}
+              title={splitLayout > 1 ? t('返回单窗会话', 'Back to single session') : t('实时会话拓扑与分屏监控', 'Live session topology & split monitor')}
               className="hs-icon-btn !h-7 !w-7"
               style={splitLayout > 1 ? { background: 'var(--bg-selected)', color: 'var(--fox)' } : undefined}
             >
-              <Columns2 size={14} />
+              <Network size={14} />
             </button>
           )}
           {onOpenImportSessions && (

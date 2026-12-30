@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { rpc } from '../lib/api'
 import { notifyProjectChange } from '../lib/execution'
 import { useDesktopI18n } from '../lib/i18n'
@@ -10,7 +10,11 @@ import type {
   NavTab,
   RemotePeerSummary,
 } from '../types'
-import type { SplitPaneLayout } from './useSplitMonitor'
+import { selectSplitSyncCandidates, type useSplitMonitor } from './useSplitMonitor'
+import {
+  buildLiveTopologySnapshot,
+  isHiddenMonitorSession,
+} from '../features/sessions/split/live-topology-model.ts'
 
 interface UseWorkbenchExtrasOptions {
   activeTab: NavTab
@@ -20,6 +24,7 @@ interface UseWorkbenchExtrasOptions {
   activeSessionHostIdRef: MutableRefObject<string>
   panelCeiling: AcpPermissionMode
   acpSessions: AcpSessionSummary[]
+  botSessionIds?: ReadonlySet<string>
   runningSessionIds: Set<string>
   remotePeers: RemotePeerSummary[]
   peerSessionsByHost: Record<string, AcpSessionSummary[]>
@@ -28,12 +33,7 @@ interface UseWorkbenchExtrasOptions {
   peerSessionsLoadedRef: MutableRefObject<Set<string>>
   loadedSessionsTick: number
   wikiHostId: string
-  splitMonitor: {
-    layout: SplitPaneLayout
-    setLayout: (next: SplitPaneLayout) => void
-    seedFromSessions: (candidates: Array<{ hostId: string; sessionId: string }>) => void
-    pruneSlots: (validKeys: ReadonlySet<string>, hydratedHosts?: ReadonlySet<string>) => void
-  }
+  splitMonitor: Pick<ReturnType<typeof useSplitMonitor>, 'layout' | 'setLayout' | 'setViewMode' | 'syncSlotsFromLive' | 'pruneSlots'>
   setActiveSession: Dispatch<SetStateAction<AcpSessionDetail | null>>
   setSelectedProjectId: Dispatch<SetStateAction<string | null>>
   setPeerProjects: Dispatch<SetStateAction<Record<string, string | null>>>
@@ -61,6 +61,7 @@ export function useWorkbenchExtras({
   activeSessionHostIdRef,
   panelCeiling,
   acpSessions,
+  botSessionIds,
   runningSessionIds,
   remotePeers,
   peerSessionsByHost,
@@ -86,54 +87,31 @@ export function useWorkbenchExtras({
 }: UseWorkbenchExtrasOptions) {
   const { isEn, t } = useDesktopI18n()
 
+  const { layout, setLayout, setViewMode, syncSlotsFromLive, pruneSlots } = splitMonitor
+  const open = layout > 1
+  const wasMonitorOpenRef = useRef(false)
+
   const handleToggleSplitMonitor = useCallback(() => {
-    if (splitMonitor.layout > 1) {
-      splitMonitor.setLayout(1)
+    if (open) {
+      setLayout(1)
       return
     }
-    const candidates: Array<{ hostId: string; sessionId: string }> = []
-    if (activeSession?.id) {
-      candidates.push({ hostId: activeSessionHostId, sessionId: activeSession.id })
-    }
-    for (const sid of runningSessionIds) {
-      candidates.push({ hostId: 'local', sessionId: sid })
-    }
-    for (const s of acpSessions) {
-      if (!s.archived) candidates.push({ hostId: 'local', sessionId: s.id })
-    }
-    for (const peer of remotePeers) {
-      if (!peer.online || peer.revoked) continue
-      for (const sid of peerRunningIdsByHost[peer.hostId] ?? []) {
-        candidates.push({ hostId: peer.hostId, sessionId: sid })
-      }
-      for (const s of peerSessionsByHost[peer.hostId] ?? []) {
-        if (!s.archived) candidates.push({ hostId: peer.hostId, sessionId: s.id })
-      }
-    }
-    splitMonitor.seedFromSessions(candidates)
-    splitMonitor.setLayout(2)
+    setViewMode('topology')
+    setLayout(2)
     if (activeTab !== 'session') navigate('session')
-  }, [
-    acpSessions,
-    activeSession?.id,
-    activeSessionHostId,
-    activeTab,
-    navigate,
-    peerRunningIdsByHost,
-    peerSessionsByHost,
-    remotePeers,
-    runningSessionIds,
-    splitMonitor,
-  ])
+  }, [activeTab, navigate, open, setLayout, setViewMode])
 
-  // Prune persisted Split Monitor slots ONLY for hosts whose full session list has successfully resolved!
+  // Clear invalid pins before filling auto slots in the same render. Only prune hydrated hosts.
   useEffect(() => {
+    const wasOpen = wasMonitorOpenRef.current
+    wasMonitorOpenRef.current = open
+    if (!open) return
     const loadedHosts = new Set<string>()
     const validKeys = new Set<string>()
     if (localSessionsLoadedRef.current) {
       loadedHosts.add('local')
       for (const s of acpSessions) {
-        if (!s.archived) validKeys.add(`local:${s.id}`)
+        if (!isHiddenMonitorSession(s, botSessionIds)) validKeys.add(`local:${s.id}`)
       }
     }
     for (const peer of remotePeers) {
@@ -146,12 +124,27 @@ export function useWorkbenchExtras({
       if (!list) continue
       loadedHosts.add(peer.hostId)
       for (const s of list) {
-        if (!s.archived) validKeys.add(`${peer.hostId}:${s.id}`)
+        if (!isHiddenMonitorSession(s)) validKeys.add(`${peer.hostId}:${s.id}`)
       }
     }
-    if (loadedHosts.size === 0) return
-    splitMonitor.pruneSlots(validKeys, loadedHosts)
-  }, [acpSessions, loadedSessionsTick, localSessionsLoadedRef, peerSessionsByHost, peerSessionsLoadedRef, remotePeers, splitMonitor])
+    if (loadedHosts.size) pruneSlots(validKeys, loadedHosts)
+
+    // Refill on opening, restoring an open layout, and updates to live sessions.
+    // Recent sessions can fill spare panes even if there is only one active session.
+    const snapshot = buildLiveTopologySnapshot({
+      localHost: null, localAgents: [], peerAgentsByHost: {}, isEn,
+      localSessions: acpSessions, localRunningIds: runningSessionIds, botSessionIds,
+      remotePeers, peerSessionsByHost, peerRunningIdsByHost,
+      scope: 'recent', deviceFilter: 'all', agentFilter: 'all',
+    })
+    const { candidates, retainKeys } = selectSplitSyncCandidates(snapshot)
+    const visibleCount = layout === 4 ? 4 : 2
+    syncSlotsFromLive(candidates, !wasOpen && open, visibleCount, retainKeys)
+  }, [
+    acpSessions, botSessionIds, isEn, layout, loadedSessionsTick, localSessionsLoadedRef, open,
+    peerRunningIdsByHost, peerSessionsByHost, peerSessionsLoadedRef, pruneSlots,
+    remotePeers, runningSessionIds, syncSlotsFromLive,
+  ])
 
   const handleActiveProjectGitChange = useCallback(
     (hostId: string, projectId: string | null, isGit: boolean) => {

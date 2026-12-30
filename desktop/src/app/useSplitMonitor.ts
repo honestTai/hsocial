@@ -1,6 +1,14 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
+import {
+  selectAutoSplitCandidates,
+  type LiveMonitorScope,
+  type LiveMonitorViewMode,
+  type LiveTopologySnapshot,
+} from '../features/sessions/split/live-topology-model.ts'
 
 export type SplitPaneLayout = 1 | 2 | 4
+export type MonitorViewMode = LiveMonitorViewMode
+export type MonitorScope = LiveMonitorScope
 
 export interface SplitPaneSlot {
   slotId: string
@@ -8,99 +16,138 @@ export interface SplitPaneSlot {
   sessionId: string | null
 }
 
-const STORAGE_LAYOUT_KEY = 'hsocial-split-monitor-layout'
-const STORAGE_SLOTS_KEY = 'hsocial-split-monitor-slots'
+type Candidate = { hostId: string; sessionId: string }
+type SlotAction =
+  | { type: 'assign'; index: number; hostId: string; sessionId: string | null }
+  | {
+      type: 'sync'
+      candidates: readonly Candidate[]
+      forceReplace: boolean
+      visibleCount?: number
+      retainKeys?: ReadonlySet<string>
+    }
+  | { type: 'prune'; validKeys: ReadonlySet<string>; hydratedHosts?: ReadonlySet<string> }
+  | { type: 'close' }
 
-function defaultSlots(): SplitPaneSlot[] {
-  return [
-    { slotId: 'slot-1', hostId: 'local', sessionId: null },
-    { slotId: 'slot-2', hostId: 'local', sessionId: null },
-    { slotId: 'slot-3', hostId: 'local', sessionId: null },
-    { slotId: 'slot-4', hostId: 'local', sessionId: null },
-  ]
+interface SlotState {
+  slots: SplitPaneSlot[]
+  manualSlots: boolean[]
 }
 
-function persistSlots(next: SplitPaneSlot[]) {
-  try {
-    localStorage.setItem(STORAGE_SLOTS_KEY, JSON.stringify(next))
-  } catch {}
+const STORAGE_LAYOUT_KEY = 'hsocial-split-monitor-layout'
+const STORAGE_MODE_KEY = 'hsocial-monitor-view-mode'
+const empty = { hostId: 'local', sessionId: null }
+
+function readSetting(key: string) {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+// Slot choices belong to this monitor visit. Never hydrate old automatic or manual pins from disk.
+export function createSplitSlots(): SlotState {
+  return {
+    slots: Array.from({ length: 4 }, (_, i) => ({ slotId: `slot-${i + 1}`, ...empty })),
+    manualSlots: [false, false, false, false],
+  }
+}
+
+function slotKey(slot: Pick<SplitPaneSlot, 'hostId' | 'sessionId'>) {
+  return `${slot.hostId}:${slot.sessionId}`
+}
+
+/** Rank every candidate for vacancies. Retention is independent of rank and pane count. */
+export function selectSplitSyncCandidates(snapshot: LiveTopologySnapshot) {
+  const candidates = selectAutoSplitCandidates(snapshot, snapshot.nodes.length)
+  const live = snapshot.nodes.filter(node => node.running || node.waitingCount > 0)
+  const retainKeys = new Set((live.length ? live : snapshot.nodes).map(node => node.key))
+  return { candidates, retainKeys }
+}
+
+export function reduceSplitSlots(state: SlotState, action: SlotAction): SlotState {
+  if (action.type === 'close') return createSplitSlots()
+  const { slots, manualSlots } = state
+  const next = { slots: slots.slice(), manualSlots: manualSlots.slice() }
+  function put(index: number, value: Candidate | typeof empty, manual = false) {
+    next.slots[index] = { slotId: slots[index].slotId, hostId: value.hostId, sessionId: value.sessionId }
+    next.manualSlots[index] = manual
+  }
+  if (action.type === 'assign') {
+    if (!slots[action.index]) return state
+    const { index, hostId, sessionId } = action
+    const duplicate = slots.findIndex(s => s.hostId === hostId && s.sessionId === sessionId)
+    if (sessionId && duplicate >= 0 && duplicate !== index) {
+      next.slots[duplicate] = { ...slots[index], slotId: slots[duplicate].slotId }
+      next.manualSlots[duplicate] = manualSlots[index]
+    }
+    put(index, sessionId ? { hostId, sessionId } : empty, !!sessionId)
+  } else if (action.type === 'prune') {
+    slots.forEach((slot, i) => {
+      if (!slot.sessionId || (action.hydratedHosts && !action.hydratedHosts.has(slot.hostId))) return
+      if (!action.validKeys.has(slotKey(slot))) put(i, empty)
+    })
+  } else {
+    const count = Math.trunc(action.visibleCount ?? 4)
+    const visibleCount = Number.isNaN(count) ? 4 : Math.max(1, Math.min(4, count))
+    const available = new Map(action.candidates.map(c => [slotKey(c), c]))
+    const retain = action.retainKeys ?? available
+    const vacant: number[] = []
+    // Only visible editors can reserve candidates. Fill vacancies after all survivors are known.
+    for (let i = 0; i < visibleCount; i++) {
+      const slot = slots[i]
+      const key = slotKey(slot)
+      if (manualSlots[i] || (slot.sessionId && !action.forceReplace && retain.has(key))) available.delete(key)
+      else vacant.push(i)
+    }
+    const candidates = available.values()
+    for (const index of vacant) put(index, candidates.next().value ?? empty)
+
+    // Keep hidden manual picks unless the same session moved into view. In that case its pin follows it.
+    for (let i = visibleCount; i < slots.length; i++) {
+      if (!slots[i].sessionId) continue
+      if (manualSlots[i]) {
+        const key = slotKey(slots[i])
+        const visible = next.slots.findIndex((slot, index) => index < visibleCount && slotKey(slot) === key)
+        if (visible < 0) continue
+        next.manualSlots[visible] = true
+      }
+      put(i, empty)
+    }
+  }
+  return slots.every((slot, i) => slot.hostId === next.slots[i].hostId && slot.sessionId === next.slots[i].sessionId &&
+    manualSlots[i] === next.manualSlots[i]) ? state : next
 }
 
 export function useSplitMonitor() {
   const [layout, setLayoutState] = useState<SplitPaneLayout>(() => {
-    const saved = Number(localStorage.getItem(STORAGE_LAYOUT_KEY) || '1')
+    const saved = Number(readSetting(STORAGE_LAYOUT_KEY))
     return saved === 2 || saved === 4 ? saved : 1
   })
-  const [slots, setSlotsState] = useState<SplitPaneSlot[]>(() => {
+  const [viewMode, setViewMode] = useState<MonitorViewMode>(() => readSetting(STORAGE_MODE_KEY) === 'split' ? 'split' : 'topology')
+  const [scope, setScope] = useState<MonitorScope>('live')
+  const [{ slots, manualSlots }, dispatch] = useReducer(reduceSplitSlots, undefined, createSplitSlots)
+  useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_SLOTS_KEY)
-      if (!raw) return defaultSlots()
-      const parsed = JSON.parse(raw)
-      if (!Array.isArray(parsed) || parsed.length < 4) return defaultSlots()
-      return parsed.slice(0, 4).map((item, idx) => ({
-        slotId: `slot-${idx + 1}`,
-        hostId: typeof item?.hostId === 'string' && item.hostId ? item.hostId : 'local',
-        sessionId: typeof item?.sessionId === 'string' && item.sessionId ? item.sessionId : null,
-      }))
-    } catch {
-      return defaultSlots()
-    }
-  })
+      localStorage.setItem(STORAGE_LAYOUT_KEY, String(layout))
+      localStorage.setItem(STORAGE_MODE_KEY, viewMode)
+    } catch {}
+  }, [layout, viewMode])
 
   const setLayout = useCallback((next: SplitPaneLayout) => {
     setLayoutState(next)
-    try {
-      localStorage.setItem(STORAGE_LAYOUT_KEY, String(next))
-    } catch {}
+    if (next === 1) dispatch({ type: 'close' })
   }, [])
-
-  const assignSlot = useCallback((slotIndex: number, hostId: string, sessionId: string | null) => {
-    setSlotsState((prev) => {
-      const next = prev.map((slot, idx) => (idx === slotIndex ? { ...slot, hostId, sessionId } : slot))
-      persistSlots(next)
-      return next
-    })
+  const assignSlot = useCallback((index: number, hostId: string, sessionId: string | null) => {
+    dispatch({ type: 'assign', index, hostId, sessionId })
   }, [])
-
-  const seedFromSessions = useCallback(
-    (candidates: Array<{ hostId: string; sessionId: string }>) => {
-      setSlotsState((prev) => {
-        const used = new Set(prev.filter((s) => s.sessionId).map((s) => `${s.hostId}:${s.sessionId}`))
-        let changed = false
-        const next = prev.map((slot) => {
-          if (slot.sessionId) return slot
-          const candidate = candidates.find((c) => !used.has(`${c.hostId}:${c.sessionId}`))
-          if (!candidate) return slot
-          used.add(`${candidate.hostId}:${candidate.sessionId}`)
-          changed = true
-          return { ...slot, hostId: candidate.hostId, sessionId: candidate.sessionId }
-        })
-        if (changed) persistSlots(next)
-        return changed ? next : prev
-      })
-    },
-    [],
-  )
-
-  /** Clear persisted slots pointing to deleted, archived, or revoked sessions for hydrated hosts only. */
-  const pruneSlots = useCallback(
-    (validKeys: ReadonlySet<string>, hydratedHosts?: ReadonlySet<string>) => {
-      setSlotsState((prev) => {
-        let changed = false
-        const next = prev.map((slot) => {
-          if (!slot.sessionId) return slot
-          if (hydratedHosts && !hydratedHosts.has(slot.hostId)) return slot
-          const key = `${slot.hostId}:${slot.sessionId}`
-          if (validKeys.has(key)) return slot
-          changed = true
-          return { ...slot, hostId: 'local', sessionId: null }
-        })
-        if (changed) persistSlots(next)
-        return changed ? next : prev
-      })
-    },
-    [],
-  )
-
-  return { layout, setLayout, slots, assignSlot, seedFromSessions, pruneSlots }
+  const syncSlotsFromLive = useCallback((
+    candidates: readonly Candidate[], forceReplace = false, visibleCount = 4, retainKeys?: ReadonlySet<string>,
+  ) => {
+    dispatch({ type: 'sync', candidates, forceReplace, visibleCount, retainKeys })
+  }, [])
+  const pruneSlots = useCallback((validKeys: ReadonlySet<string>, hydratedHosts?: ReadonlySet<string>) => {
+    dispatch({ type: 'prune', validKeys, hydratedHosts })
+  }, [])
+  return {
+    open: layout > 1, layout, setLayout, viewMode, setViewMode, scope, setScope, slots, manualSlots,
+    assignSlot, syncSlotsFromLive, seedFromSessions: syncSlotsFromLive, pruneSlots,
+  }
 }
