@@ -1,6 +1,6 @@
 cask "hsocial" do
-  version "0.8.1"
-  sha256 "853b16bf6eccda3e10a747aee1fe084471730ab9a54c5d62cb2f10be673dc80e"
+  version "0.8.2"
+  sha256 "5dbfe085a8f4cbab13b88187c4c41d2d0c4178593b444e6cc2c3f5a94e10b12b"
 
   url "https://github.com/honestTai/hsocial/releases/download/v#{version}/hsocial_#{version}_macos_aarch64.dmg"
   name "hsocial"
