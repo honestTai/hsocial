@@ -16,7 +16,6 @@ import {
   Paperclip,
   Inbox,
   ListTodo,
-  Loader2,
   Magnet,
   Mail,
   PenTool,
@@ -57,6 +56,7 @@ import type {
   PromptAttachment,
 } from '../types'
 import { ExternalLinkText, HsocialMarkdownProse } from './SessionView'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 interface Props {
   onSelectBot: (botId: string | null) => void
@@ -887,7 +887,7 @@ export function BotsView({
         })}
         {mainRunning && (
           <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-            <Loader2 size={13} className="animate-spin" />
+            <BrandOrbitLoader size="xs" />
             <span>
               {runningTools.length > 0
                 ? t(`正在执行：${runningTools[runningTools.length - 1].title || '工具调用'}…`, `Running: ${runningTools[runningTools.length - 1].title || 'tool'}…`)
@@ -908,7 +908,7 @@ export function BotsView({
     <div className="relative flex h-full min-h-0 w-full overflow-hidden">
       <section className="flex min-w-0 flex-1 flex-col" style={{ background: 'var(--bg-app)' }}>
         {!selectedBot && waiting ? (
-          <div className="flex flex-1 items-center justify-center" style={{ color: 'var(--text-tertiary)' }}><Loader2 size={18} className="animate-spin" /></div>
+          <div className="flex flex-1 items-center justify-center" style={{ color: 'var(--text-tertiary)' }}><BrandOrbitLoader size="sm" /></div>
         ) : !selectedBot ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl text-white" style={{ background: '#18181B' }}>
@@ -935,7 +935,7 @@ export function BotsView({
                   else setShowTemplatePicker(true)
                 }}
                 className="hs-btn-primary mt-5 flex h-9 items-center gap-2 px-5 text-[13px]">
-                {creatingTpl ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}{t('启用助理', 'Start the assistant')}
+                {creatingTpl ? <BrandOrbitLoader size="xs" /> : <Sparkles size={14} />}{t('启用助理', 'Start the assistant')}
               </button>
             )}
           </div>
@@ -1052,14 +1052,14 @@ export function BotsView({
               <div className="mx-auto flex w-full max-w-[var(--thread-max-w)] flex-col gap-4">
                 {loadingSession && !mainSession ? (
                   <div className="flex items-center justify-center py-20 text-[13px]" style={{ color: 'var(--text-tertiary)' }}>
-                    <Loader2 size={16} className="mr-2 animate-spin" />
+                    <BrandOrbitLoader size="xs" className="mr-2" />
                     <span>{t('加载对话中…', 'Loading chat…')}</span>
                   </div>
                 ) : !mainSession || mainSession.entries.length === 0 ? (
                   /* Grok-style Empty Welcome Stage */
                   <div className="flex flex-col items-center justify-center py-14 text-center">
                     <div
-                      className="flex h-14 w-14 items-center justify-center rounded-[18px] text-white shadow-sm"
+                      className="flex h-14 w-14 items-center justify-center rounded-[18px] text-white"
                       style={{ background: selectedBot.accent }}
                     >
                       {botAvatarIcon(selectedBot.avatar, 26)}
@@ -1115,7 +1115,7 @@ export function BotsView({
                       <div className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{t('登录一次，以后都能用', 'Sign in once')}</div>
                     </div>
                     <button type="button" disabled={signingIn || offline} onClick={() => void handleGoogleSignIn()} className="hs-btn-primary h-8 px-4 text-[12.5px] disabled:opacity-45">
-                      {signingIn ? <Loader2 size={13} className="animate-spin" /> : t('登录', 'Sign in')}
+                      {signingIn ? <BrandOrbitLoader size="xs" /> : t('登录', 'Sign in')}
                     </button>
                   </div>
                 )}
@@ -1126,7 +1126,7 @@ export function BotsView({
                   const mail = draft.actionType === 'email' ? draft.email : null
                   const busy = resolvingDraftId === draft.id || offline
                   return (
-                    <div key={draft.id} className="rounded-[14px] border p-4" style={{ background: 'var(--bg-card)', borderColor: 'rgb(250 86 21 / 38%)', boxShadow: 'var(--shadow-card)' }}>
+                    <div key={draft.id} className="rounded-[14px] border p-4" style={{ background: 'var(--bg-card)', borderColor: 'rgb(250 86 21 / 38%)' }}>
                       <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                         {draft.title}
                         {draft.platform && !mail && <span className="ml-1.5 text-[11.5px] font-normal" style={{ color: 'var(--text-tertiary)' }}>{draft.platform}</span>}
@@ -1146,7 +1146,7 @@ export function BotsView({
                       )}
                       <div className="mt-3 flex flex-wrap gap-2">
                         <button type="button" disabled={busy} onClick={() => void handleResolveDraft(draft, 'approve')} className="hs-btn-primary flex h-8 items-center gap-1.5 px-4 text-[12.5px] disabled:opacity-45">
-                          {resolvingDraftId === draft.id && <Loader2 size={12.5} className="animate-spin" />}
+                          {resolvingDraftId === draft.id && <BrandOrbitLoader size="xs" />}
                           {mail ? t('发送', 'Send') : t('同意', 'Approve')}
                         </button>
                         <button type="button" disabled={busy} onClick={() => {
@@ -1250,7 +1250,7 @@ export function BotsView({
                     ))}
                     {uploadingFile && (
                       <span className="inline-flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                        <Loader2 size={12} className="animate-spin" />
+                        <BrandOrbitLoader size={14} />
                         <span>{t('正在传输', 'Uploading')} {Math.round((uploadingJob?.progress ?? 0) * 100)}%</span>
                         {uploadingJob && <button type="button" onClick={uploadingJob.cancel}>{t('取消', 'Cancel')}</button>}
                       </span>
@@ -1314,7 +1314,7 @@ export function BotsView({
                       style={{ background: 'var(--accent)' }}
                       title={t('发送', 'Send')}
                     >
-                      {sending ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} strokeWidth={2.4} />}
+                      {sending ? <BrandOrbitLoader size="xs" /> : <ArrowUp size={15} strokeWidth={2.4} />}
                     </button>
                   )}
                 </div>
@@ -1327,7 +1327,7 @@ export function BotsView({
       {/* Right Collapsible Inspector Drawer */}
       {drawerOpen && selectedBot && (
         <aside
-          className="absolute inset-y-0 right-0 z-20 flex w-[336px] max-w-full shrink-0 flex-col border-l shadow-lg @[860px]:static @[860px]:shadow-none"
+          className="absolute inset-y-0 right-0 z-20 flex w-[336px] max-w-full shrink-0 flex-col border-l @[860px]:static @[860px]:"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card)' }}
         >
           <div className="flex items-center justify-between border-b px-3.5 py-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -1458,7 +1458,7 @@ export function BotsView({
                   onClick={() => void handleSaveConfig()}
                   className="hs-btn-primary flex h-8 w-full items-center justify-center gap-1.5 text-[12px]"
                 >
-                  {savingConfig ? <Loader2 size={12.5} className="animate-spin" /> : <Check size={12.5} />}
+                  {savingConfig ? <BrandOrbitLoader size="xs" /> : <Check size={12.5} />}
                   <span>{t('保存配置', 'Save Settings')}</span>
                 </button>
 
@@ -1753,7 +1753,7 @@ export function BotsView({
                     onClick={() => void createFromTemplate(tpl)}
                     className="hs-btn-primary shrink-0 px-3 py-1.5 text-[11.5px]"
                   >
-                    {creatingTpl === tpl.id ? <Loader2 size={12} className="animate-spin" /> : t('添加', 'Add')}
+                    {creatingTpl === tpl.id ? <BrandOrbitLoader size={14} /> : t('添加', 'Add')}
                   </button>
                 </div>
               ))}

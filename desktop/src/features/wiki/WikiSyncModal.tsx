@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
-import { AlertTriangle, Check, Loader2, MessageSquare, RefreshCw, Shield, X } from 'lucide-react'
+import { AlertTriangle, Check, MessageSquare, RefreshCw, Shield, X } from 'lucide-react'
 import { useDesktopI18n } from '../../lib/i18n'
 import type { PeerSyncConflictItem, PeerSyncMode, PeerSyncStatusSnapshot } from '../../types'
 import { WikiSelect } from './WikiControls'
 import { formatUpdatedShort } from './useWikiWorkspace'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 interface WikiSyncModalProps {
   open: boolean
@@ -78,7 +79,7 @@ export function WikiSyncModal({
     >
       <div
         className="flex max-h-[84vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[12px] border"
-        style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-modal)' }}
+        style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -105,7 +106,7 @@ export function WikiSyncModal({
               className="inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-medium transition hover:opacity-90 disabled:opacity-45"
               style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
             >
-              {allSyncing ? <Loader2 size={12} className="shrink-0 animate-spin" /> : <RefreshCw size={12} className="shrink-0" />}
+              {allSyncing ? <BrandOrbitLoader size={14} tone="remote" /> : <RefreshCw size={12} className="shrink-0" />}
               <span>{t('立即全部同步', 'Sync all now')}</span>
             </button>
             <button
@@ -305,7 +306,7 @@ export function WikiSyncModal({
                           style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card)', color: 'var(--text-primary)' }}
                         >
                           {rowSyncing ? (
-                            <Loader2 size={11} className="shrink-0 animate-spin" />
+                            <BrandOrbitLoader size={14} tone="remote" />
                           ) : peer.state === 'synced' ? (
                             <Check size={11} className="shrink-0" />
                           ) : (

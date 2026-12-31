@@ -6,7 +6,6 @@ import {
   Download,
   ExternalLink,
   Link2,
-  Loader2,
   ShieldAlert,
   ShieldCheck,
   X,
@@ -17,6 +16,7 @@ import { useDesktopI18n } from '../lib/i18n'
 import type { RemotePeerSummary } from '../types'
 import { AgentMark } from './AgentMark'
 import { AGENT_LABELS, PROVIDER_AGENTS, buildRedactedPreview } from './settings/ProvidersPage'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 type ClaudeModels = { sonnet: string; opus: string; haiku: string }
 type Models = string | ClaudeModels
@@ -562,10 +562,10 @@ export function ProviderDeepLinkModal({
                       disabled={Boolean(busy)}
                       onClick={() => setBase(ep)}
                       className={`rounded-md border px-2 py-0.5 font-mono-code text-[11px] transition-colors ${
-                        base.trim() === ep
-                          ? 'border-[var(--control-on)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                          : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                      }`}
+ base.trim() === ep
+ ? 'border-[var(--control-on)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+ : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+ }`}
                     >
                       {idx === 0 ? t('主线路', 'Primary') : `${t('备用', 'Backup')} ${idx}`}
                       {cross ? ` · ${t('跨域名', 'cross-origin')}` : ''}: {ep.replace(/^https?:\/\//, '')}
@@ -605,10 +605,10 @@ export function ProviderDeepLinkModal({
                     disabled={Boolean(busy)}
                     onClick={() => setProtocol(proto)}
                     className={`h-8 rounded-lg border px-3 text-[12.5px] transition-colors ${
-                      protocol === proto
-                        ? 'border-[var(--control-on)] bg-[var(--accent-soft)] font-medium text-[var(--text-primary)]'
-                        : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                    }`}
+ protocol === proto
+ ? 'border-[var(--control-on)] bg-[var(--accent-soft)] font-medium text-[var(--text-primary)]'
+ : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
+ }`}
                   >
                     {proto === 'openai' ? 'OpenAI Chat' : 'Anthropic'}
                   </button>
@@ -627,7 +627,7 @@ export function ProviderDeepLinkModal({
                 disabled={actionsDisabled}
                 onClick={() => void handleTest()}
               >
-                {busy === 'test' ? <Loader2 size={12.5} className="animate-spin" /> : <Download size={12.5} />}
+                {busy === 'test' ? <BrandOrbitLoader size="xs" /> : <Download size={12.5} />}
                 {t('检测连通与拉取模型', 'Test & load models')}
               </button>
             </span>
@@ -668,12 +668,12 @@ export function ProviderDeepLinkModal({
               <div className="mt-1.5 flex items-center gap-1.5 text-[12px]">
                 <span
                   className={`prov-tag tabular-nums ${
-                    testResult.status === 'ok'
-                      ? 'prov-tag-ok'
-                      : testResult.status === 'reachable'
-                        ? ''
-                        : 'prov-tag-bad'
-                  }`}
+ testResult.status === 'ok'
+ ? 'prov-tag-ok'
+ : testResult.status === 'reachable'
+ ? ''
+ : 'prov-tag-bad'
+ }`}
                 >
                   {testResult.status === 'ok' && <Check size={11} />}
                   {testResult.status === 'ok'
@@ -716,7 +716,7 @@ export function ProviderDeepLinkModal({
                   onClick={() => void handleCommit('apply')}
                   className="hs-btn-surface h-7 shrink-0 px-2.5 text-[12px]"
                 >
-                  {busy === 'apply' && <Loader2 size={12} className="animate-spin" />}
+                  {busy === 'apply' && <BrandOrbitLoader size={14} />}
                   {t('跳过检测直接启用', 'Activate without probe')}
                 </button>
               )}
@@ -746,7 +746,7 @@ export function ProviderDeepLinkModal({
               onClick={() => void handleCommit('save')}
               className="hs-btn-surface h-8.5 px-3.5 text-[13px]"
             >
-              {busy === 'save' && <Loader2 size={13} className="animate-spin" />}
+              {busy === 'save' && <BrandOrbitLoader size="xs" />}
               {t('仅保存卡片', 'Save card only')}
             </button>
             <button
@@ -755,7 +755,7 @@ export function ProviderDeepLinkModal({
               onClick={() => void handleCommit('connect')}
               className="set-btn-main h-8.5"
             >
-              {busy === 'connect' && <Loader2 size={13} className="animate-spin" />}
+              {busy === 'connect' && <BrandOrbitLoader size="xs" />}
               {t('检测并立即启用', 'Test & activate')}
             </button>
           </div>

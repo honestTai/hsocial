@@ -9,7 +9,6 @@ import {
   FileText,
   GitBranch,
   Layers,
-  Loader2,
   Lock,
   Monitor,
   QrCode,
@@ -32,6 +31,7 @@ import { useDesktopI18n } from '../lib/i18n'
 import type { AcpAgentInfo, AgentLifecycleSettings, MobileLinkStatus } from '../types'
 import { AgentDirectory } from './AgentDirectory'
 import { STARTER_PRESETS } from './HsocialComposer'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface OnboardingModalProps {
   open: boolean
@@ -292,7 +292,6 @@ export function OnboardingModal({
         className="animate-modal flex max-h-[88vh] w-[780px] max-w-[95vw] flex-col overflow-hidden rounded-[16px]"
         style={{
           background: 'var(--bg-app)',
-          boxShadow: 'var(--shadow-modal)',
           border: '1px solid var(--border-subtle)',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -355,7 +354,6 @@ export function OnboardingModal({
                 className={`flex min-w-0 items-center gap-1.5 rounded-[9px] px-2 py-2 text-left text-[11.5px] transition ${active ? 'flex-1' : 'shrink-0'}`}
                 style={{
                   background: active ? 'var(--bg-raised)' : 'transparent',
-                  boxShadow: active ? 'var(--segment-thumb-shadow)' : undefined,
                   color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                   fontWeight: active ? 600 : 460,
                 }}
@@ -421,7 +419,7 @@ export function OnboardingModal({
                       onClick={() => void handleOneClickAgents()}
                       className="hs-btn-primary flex min-h-7.5 items-center gap-1.5 px-3 text-[11.5px] disabled:opacity-50"
                     >
-                      {autoSettingUp ? <Loader2 size={11.5} className="animate-spin" /> : <Sparkles size={11.5} />}
+                      {autoSettingUp ? <BrandOrbitLoader size={14} /> : <Sparkles size={11.5} />}
                       <span>{autoSettingUp ? t('配置中…', 'Setting up…') : t(`安装 ${recommended.map((a) => a.name).join(' 和 ')}`, `Install ${recommended.map((a) => a.name).join(' and ')}`)}</span>
                     </button>
                   )}
@@ -431,7 +429,7 @@ export function OnboardingModal({
                     onClick={() => void handleRescan()}
                     className="hs-btn-surface flex h-7.5 items-center gap-1 px-2.5 text-[11.5px]"
                   >
-                    <RefreshCw size={11.5} className={rescanning ? 'animate-spin' : ''} />
+                    {rescanning ? <BrandOrbitLoader size={14} /> : <RefreshCw size={11.5} />}
                     <span>{t('重新探测', 'Rescan')}</span>
                   </button>
                 </div>
@@ -554,7 +552,7 @@ export function OnboardingModal({
                     onClick={() => void handleQuickPairDevice()}
                     className="hs-btn-primary flex h-7.5 items-center gap-1.5 px-3 text-[12px]"
                   >
-                    {deviceQuickBusy ? <Loader2 size={12} className="animate-spin" /> : <QrCode size={12} />}
+                    {deviceQuickBusy ? <BrandOrbitLoader size={14} /> : <QrCode size={12} />}
                     <span>{quickQr ? t('刷新二维码', 'Refresh QR') : t('一键开启并扫码配对', '1-Click Enable & QR')}</span>
                   </button>
                   {onOpenDevices && (

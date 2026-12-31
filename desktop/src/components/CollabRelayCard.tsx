@@ -26,8 +26,8 @@ import { useDesktopI18n } from '../lib/i18n'
 import { useSharedSecondTick } from '../lib/live-clock'
 import type { CollabMeta } from '../types'
 import { AgentMark } from './AgentMark'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { OsGlyph } from './OsGlyph'
-import { PulseDots } from './ToolRuntimeBadge'
 
 export interface CollabRelayCardProps {
   collab: CollabMeta
@@ -373,7 +373,7 @@ export const CollabRelayCard = memo(function CollabRelayCard({
               className="tabular inline-flex items-center gap-1.5 text-[11.5px]"
               style={{ color: 'var(--text-tertiary)' }}
             >
-              <PulseDots tone={isDevice ? 'cool' : 'warm'} />
+              <BrandOrbitLoader size={14} tone={isDevice ? 'remote' : 'fox'} />
               <span>{liveSec > 0 ? `${liveSec}s` : t('进行中', 'Live')}</span>
             </span>
           ) : !waiting && doneDur ? (
@@ -540,7 +540,7 @@ export const CollabRelayGroup = memo(function CollabRelayGroup({
         </div>
         {runningCount > 0 ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-            <PulseDots tone={isDeviceGroup ? 'cool' : 'warm'} />
+            <BrandOrbitLoader size={14} tone={isDeviceGroup ? 'remote' : 'fox'} />
             <span>{t(`${runningCount} 运行中`, `${runningCount} active`)}</span>
           </span>
         ) : (
@@ -607,7 +607,7 @@ export const CollabProbePill = memo(function CollabProbePill({ collab }: { colla
         {formatCollabActionText(collab, isEn)}
       </span>
       {running ? (
-        <PulseDots tone="cool" />
+        <BrandOrbitLoader size={14} tone="remote" />
       ) : dur ? (
         <span className="tabular shrink-0 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
           {dur}

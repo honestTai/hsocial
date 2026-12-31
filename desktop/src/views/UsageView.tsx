@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Download, Loader2, Monitor, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Download, Monitor, RefreshCw, Search, Settings2, X } from 'lucide-react'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AgentMark } from '../components/AgentMark'
 import { PROVIDER_AGENTS, type ProvidersState } from '../components/settings/ProvidersPage'
@@ -22,6 +22,7 @@ import type {
   UsageSessionsPage,
   UsageSummarySnapshot,
 } from '../types'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 interface UsageViewProps {
   agents: AcpAgentInfo[]
@@ -279,7 +280,7 @@ function QuotasAndRoutes({
               <div className="flex shrink-0 items-center justify-end gap-1.5">
                 {switchable && slot && (slot.items.length > 0 || slot.current !== 'official') && (
                   <div className="relative flex items-center">
-                    {busy && <Loader2 size={13} className="mr-1.5 animate-spin text-[var(--text-tertiary)]" />}
+                    {busy && <BrandOrbitLoader size="xs" className="mr-1.5" />}
                     <select
                       aria-label={t(`切换 ${displayName} 线路`, `Switch ${displayName} route`)}
                       disabled={Boolean(switchingAgent)}
@@ -415,7 +416,7 @@ const TrendChart = memo(function TrendChart({
 
                 {at === i && val > 0 && (
                   <div
-                    className={`pointer-events-none absolute top-0 z-20 w-[198px] rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-[12px] shadow-lg ${i > series.length / 2 ? 'right-full mr-1' : 'left-full ml-1'}`}
+                    className={`pointer-events-none absolute top-0 z-20 w-[198px] rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-[12px] ${i > series.length / 2 ? 'right-full mr-1' : 'left-full ml-1'}`}
                   >
                     <div className="mb-1 flex justify-between font-semibold">
                       <span>{p.label}</span>
@@ -1164,7 +1165,7 @@ export function UsageView({
               aria-label={t('刷新', 'Refresh')}
               title={t('重新扫描日志并刷新额度', 'Rescan logs & refresh quotas')}
             >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              {loading ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={15} />}
             </button>
           </div>
         </header>
@@ -1710,7 +1711,7 @@ export function UsageView({
                             {sessionsLoading && !sessionsPage ? (
                               <tr>
                                 <td colSpan={6} className="py-10 text-center">
-                                  <Loader2 size={16} className="mx-auto animate-spin text-[var(--text-tertiary)]" />
+                                  <BrandOrbitLoader size="md" className="mx-auto" />
                                 </td>
                               </tr>
                             ) : !sessionsPage?.items.length ? (

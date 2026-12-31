@@ -367,7 +367,6 @@ export function WikiGraphModal({
             borderColor: 'var(--border-subtle)',
             background: 'color-mix(in srgb, var(--bg-card) 90%, transparent)',
             color: 'var(--text-tertiary)',
-            boxShadow: 'var(--shadow-card)',
           }}
         >
           <button
@@ -422,7 +421,6 @@ export function WikiGraphModal({
             style={{
               borderColor: 'var(--border-default)',
               background: 'var(--bg-card)',
-              boxShadow: 'var(--shadow-card-hover)',
               transform: `translate3d(${inspectorOffset.x}px, ${inspectorOffset.y}px, 0)`,
             }}
           >

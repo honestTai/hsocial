@@ -1,8 +1,9 @@
-import { Check, ExternalLink, Laptop, Loader2, ShieldCheck, X } from 'lucide-react'
+import { Check, ExternalLink, Laptop, ShieldCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { OsGlyph } from '../../components/OsGlyph'
 import { useDesktopI18n } from '../../lib/i18n'
 import type { McpInstanceView, McpSyncPeerResult } from '../../types'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 export type { McpSyncPeerResult }
 
@@ -111,7 +112,6 @@ export function McpSyncModal({
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border-default)',
-          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -226,7 +226,7 @@ export function McpSyncModal({
                               onClick={() => void onStartRemoteOAuth(target.hostId, rec.targetInstanceId!)}
                               className="hs-btn-primary inline-flex h-6.5 items-center gap-1 !px-2.5 text-[11px]"
                             >
-                              {isAuthBusy ? <Loader2 size={11} className="animate-spin" /> : <ExternalLink size={10.5} />}
+                              {isAuthBusy ? <BrandOrbitLoader size={14} /> : <ExternalLink size={10.5} />}
                               <span>{t('代办授权', 'Authorize')}</span>
                             </button>
                           )}
@@ -293,7 +293,7 @@ export function McpSyncModal({
                 }
                 className="hs-btn-primary flex items-center gap-1.5 !h-8.5 !px-4 text-[12.5px]"
               >
-                {syncing && <Loader2 size={12.5} className="animate-spin" />}
+                {syncing && <BrandOrbitLoader size="xs" />}
                 <span>
                   {results
                     ? t('重新同步', 'Sync Again')

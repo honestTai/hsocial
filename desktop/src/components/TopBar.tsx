@@ -26,7 +26,7 @@ import {
 import { isScheduledSession } from '../lib/session-organize'
 import { getWorkbenchViewDescriptor } from '../app/workbench-registry'
 import type { AcpAgentInfo, AcpSessionDetail, NavTab, RemotePeerSummary, WorkspaceAppDescriptor } from '../types'
-import { AgentMark } from './AgentMark'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { OsGlyph, peerTransportLabel } from './OsGlyph'
 import { SystemMemoryPill } from './SystemMemoryPopover'
 import { TransferGlyph } from './TransferGlyph'
@@ -173,8 +173,8 @@ export const TopBar = memo(function TopBar({
     <header
       data-tauri-drag-region
       className={`flex h-[46px] shrink-0 items-center justify-between gap-2 border-b px-3.5 ${
-        sidebarCollapsed && isMacNative ? 'pl-[76px]' : ''
-      }`}
+ sidebarCollapsed && isMacNative ? 'pl-[76px]' : ''
+ }`}
       style={{ borderColor: 'var(--border-subtle)' }}
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -197,7 +197,7 @@ export const TopBar = memo(function TopBar({
 
         {activeTab === 'session' && monitorOpen ? (
           <div className="flex min-w-0 items-center gap-2">
-            <Network size={15} className="shrink-0" style={{ color: 'var(--fox)' }} />
+            <BrandOrbitLoader size={20} loading={Boolean(monitorSummary?.runningCount)} tone="fox" />
             <h1 className="shrink-0 whitespace-nowrap text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
               {t('实时会话拓扑', 'Live Session Topology')}
             </h1>
@@ -216,10 +216,7 @@ export const TopBar = memo(function TopBar({
                     className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold"
                     style={{ background: 'var(--fox-soft)', color: 'var(--fox-ink)' }}
                   >
-                    <span className="ks-wf-sq-spinner" aria-hidden="true">
-                      <span className="ks-wf-sq-spinner-beam" />
-                      <span className="ks-wf-sq-spinner-core" />
-                    </span>
+                    <BrandOrbitLoader size={14} tone="fox" />
                     <span>{t(`${monitorSummary.runningCount} 运行中`, `${monitorSummary.runningCount} live`)}</span>
                   </span>
                 ) : monitorSummary.waitingCount === 0 ? (
@@ -235,7 +232,13 @@ export const TopBar = memo(function TopBar({
           </div>
         ) : activeTab === 'session' && activeSession ? (
           <div className="flex min-w-0 items-center gap-2">
-            <AgentMark agentId={activeSession.agentId} size={16} />
+            <BrandOrbitLoader
+              kind="agent"
+              agentId={activeSession.agentId}
+              size={22}
+              loading={running}
+              tone={activeSessionHost ? 'remote' : 'fox'}
+            />
             {editingTitle ? (
               <input
                 ref={inputRef}
@@ -246,10 +249,10 @@ export const TopBar = memo(function TopBar({
                   if (e.key === 'Enter') commitRename()
                   else if (e.key === 'Escape') setEditingTitle(false)
                 }}
-                className="h-7 w-[260px] min-w-0 rounded-[6px] bg-[var(--bg-surface)] px-2 text-[13.5px] font-medium outline-none"
+                className="h-7 w-[260px] min-w-0 rounded-[6px] border bg-[var(--bg-surface)] px-2 text-[13.5px] font-medium outline-none"
                 style={{
                   color: 'var(--text-primary)',
-                  boxShadow: '0 0 0 1.5px var(--send)',
+                  borderColor: 'var(--send)',
                 }}
               />
             ) : (
@@ -307,8 +310,8 @@ export const TopBar = memo(function TopBar({
               <span
                 key={hostPingKey || activeSessionHost.hostId}
                 className={`hidden min-w-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium @[520px]:inline-flex ${
-                  hostPingKey ? 'ks-topbar-host-ping' : ''
-                }`}
+ hostPingKey ? 'ks-topbar-host-ping' : ''
+ }`}
                 style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
               >
                 <OsGlyph platform={activeSessionHost.platform} headless={activeSessionHost.headless} size={11.5} />
@@ -629,8 +632,8 @@ export const TopBar = memo(function TopBar({
                     : t('跨设备文件互传', 'Cross-device file transfers')
               }
               className={`flex h-[27px] items-center rounded-full border text-[11px] font-medium transition hover:border-[var(--border-strong)] ${
-                isTransferring || hasPending ? 'gap-1.5 px-2.5' : 'justify-center px-2 hover:bg-[var(--bg-hover)]'
-              }`}
+ isTransferring || hasPending ? 'gap-1.5 px-2.5' : 'justify-center px-2 hover:bg-[var(--bg-hover)]'
+ }`}
               style={{
                 background: 'var(--bg-card-soft)',
                 borderColor: 'var(--border-default)',

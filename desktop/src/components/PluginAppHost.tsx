@@ -1,4 +1,4 @@
-import { AlertCircle, Blocks, Loader2, RefreshCw, Store } from 'lucide-react'
+import { AlertCircle, Blocks, RefreshCw, Store } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BridgeError, rpc, subscribeEvents } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
@@ -17,6 +17,7 @@ import type {
   WorkspaceAppUiLaunch,
 } from '../types'
 import type { ConfirmRequest } from './ConfirmModal'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export interface PluginAppHostProps {
   app: WorkspaceAppDescriptor | null
@@ -409,7 +410,7 @@ export function PluginAppHost({
   if (loading && !launch) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-[13px]" style={{ background: 'var(--bg-canvas)', color: 'var(--text-tertiary)' }}>
-        <Loader2 size={15} className="animate-spin" style={{ color: 'var(--fox)' }} />
+        <BrandOrbitLoader size="xs" />
         <span>{t(`正在启动「${app.name}」…`, `Starting "${app.enName || app.name}"…`)}</span>
       </div>
     )

@@ -11,7 +11,6 @@ import {
   Globe,
   KeyRound,
   Laptop,
-  Loader2,
   LogOut,
   MoreHorizontal,
   RefreshCw,
@@ -52,6 +51,7 @@ import {
   mcpBrandVisual,
   toggleScopeId,
 } from './mcp-helpers'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 export interface McpDetailFocusIntent {
   instanceId: string
@@ -420,7 +420,6 @@ export function McpDetailView({
                 style={{
                   background: 'var(--bg-surface)',
                   borderColor: 'var(--border-default)',
-                  boxShadow: 'var(--picker-shadow)',
                 }}
               >
                 {showSyncButton && (
@@ -451,7 +450,7 @@ export function McpDetailView({
                     className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-[var(--bg-hover)] disabled:opacity-50"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    {checking ? <Loader2 size={13.5} className="animate-spin" /> : <Activity size={13.5} style={{ color: 'var(--text-secondary)' }} />}
+                    {checking ? <BrandOrbitLoader size="xs" /> : <Activity size={13.5} style={{ color: 'var(--text-secondary)' }} />}
                     <span>{t('检查连接与工具', 'Check connection')}</span>
                   </button>
                 )}
@@ -702,7 +701,7 @@ export function McpDetailView({
                   onClick={() => void onGoogleSignIn(googleEnabledIds.length > 0 ? googleEnabledIds : undefined)}
                   className="hs-btn-primary inline-flex h-8 items-center gap-1.5 !px-3.5 text-[12px]"
                 >
-                  {busy || google.signingIn ? <Loader2 size={12.5} className="animate-spin" /> : <ExternalLink size={12.5} />}
+                  {busy || google.signingIn ? <BrandOrbitLoader size="xs" /> : <ExternalLink size={12.5} />}
                   <span>
                     {isRemoteHost
                       ? t('代办连接 Google 账号', 'Authorize Google for host')
@@ -718,7 +717,7 @@ export function McpDetailView({
                       onClick={() => void onGoogleSignIn(googleEnabledIds)}
                       className="hs-btn-primary inline-flex h-8 items-center gap-1.5 !px-3.5 text-[12px]"
                     >
-                      {busy || google.signingIn ? <Loader2 size={12.5} className="animate-spin" /> : <ExternalLink size={12.5} />}
+                      {busy || google.signingIn ? <BrandOrbitLoader size="xs" /> : <ExternalLink size={12.5} />}
                       <span>
                         {t(
                           `授权新增的 ${googlePendingGrantIds.length} 项服务`,
@@ -782,7 +781,7 @@ export function McpDetailView({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {oauthState === 'refreshing' ? (
-                  <Loader2 size={13.5} className="animate-spin" style={{ color: 'var(--warning)' }} />
+                  <BrandOrbitLoader size="xs" />
                 ) : (
                   <Globe size={13.5} style={{ color: 'var(--text-secondary)' }} />
                 )}
@@ -847,7 +846,7 @@ export function McpDetailView({
                   onClick={() => void onStartOAuth(item.id, { force: true, expectedRevision: rev })}
                   className="hs-btn-surface inline-flex h-8 items-center gap-1.5 px-3 text-[12px]"
                 >
-                  {oauthBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                  {oauthBusy ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
                   <span>{t('重新授权', 'Re-authenticate')}</span>
                 </button>
                 <button
@@ -869,7 +868,7 @@ export function McpDetailView({
                     onClick={() => void onStartOAuth(item.id, { expectedRevision: rev })}
                     className="hs-btn-primary inline-flex h-8 items-center gap-1.5 !px-3.5 text-[12px]"
                   >
-                    {oauthBusy ? <Loader2 size={12.5} className="animate-spin" /> : <ExternalLink size={12.5} />}
+                    {oauthBusy ? <BrandOrbitLoader size="xs" /> : <ExternalLink size={12.5} />}
                     <span>
                       {isRemoteHost ? t('代办浏览器授权', 'Authorize for host') : t('浏览器授权登录', 'Sign in with OAuth')}
                     </span>
@@ -1232,7 +1231,7 @@ export function McpDetailView({
                         onClick={() => void handleSaveOneSecret(k, secretDrafts[draftKey] || '', 'headers')}
                         className="hs-btn-surface h-8 shrink-0 px-2.5 text-[11.5px]"
                       >
-                        {savingSecretKey === draftKey ? <Loader2 size={12} className="animate-spin" /> : t('保存', 'Save')}
+                        {savingSecretKey === draftKey ? <BrandOrbitLoader size={14} /> : t('保存', 'Save')}
                       </button>
                     </div>
                   )
@@ -1279,7 +1278,7 @@ export function McpDetailView({
                         onClick={() => void handleSaveOneSecret(k, secretDrafts[draftKey] || '', 'env')}
                         className="hs-btn-surface h-8 shrink-0 px-2.5 text-[11.5px]"
                       >
-                        {savingSecretKey === draftKey ? <Loader2 size={12} className="animate-spin" /> : t('保存', 'Save')}
+                        {savingSecretKey === draftKey ? <BrandOrbitLoader size={14} /> : t('保存', 'Save')}
                       </button>
                     </div>
                   )
@@ -1391,7 +1390,7 @@ export function McpDetailView({
                 onClick={() => void onCheck(item.id)}
                 className="hs-btn-surface flex h-7 items-center gap-1.5 px-2.5 text-[11.5px]"
               >
-                {checking && <Loader2 size={11.5} className="animate-spin" />}
+                {checking && <BrandOrbitLoader size={14} />}
                 <span>{item.health.tools.length > 0 ? t('重新检测', 'Re-check') : t('检测工具', 'Check tools')}</span>
               </button>
             )}
@@ -1525,7 +1524,6 @@ export function McpDetailView({
                           style={{
                             background: active ? 'var(--segment-thumb)' : 'transparent',
                             color: active ? 'var(--segment-text-active)' : 'var(--segment-text)',
-                            boxShadow: active ? 'var(--segment-thumb-shadow)' : undefined,
                           }}
                         >
                           {opt.label}
@@ -1561,7 +1559,6 @@ export function McpDetailView({
                           style={{
                             background: active ? 'var(--segment-thumb)' : 'transparent',
                             color: active ? 'var(--segment-text-active)' : 'var(--segment-text)',
-                            boxShadow: active ? 'var(--segment-thumb-shadow)' : undefined,
                           }}
                         >
                           {opt.label}

@@ -1,5 +1,6 @@
-import { Loader2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useDesktopI18n } from '../../lib/i18n'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 interface WikiModalsProps {
   mountModalOpen: boolean
@@ -46,7 +47,7 @@ export function WikiModals({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'var(--scrim)' }}>
           <div
             className="w-full max-w-[440px] rounded-[14px] border p-5"
-            style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: 'var(--picker-shadow)' }}
+            style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
@@ -101,7 +102,7 @@ export function WikiModals({
                 className="inline-flex items-center gap-1 rounded-[8px] px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-45"
                 style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
               >
-                {mountBusy && <Loader2 size={12} className="animate-spin" />}
+                {mountBusy && <BrandOrbitLoader size={14} />}
                 <span>{t('确认挂载', 'Mount')}</span>
               </button>
             </div>
@@ -113,7 +114,7 @@ export function WikiModals({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'var(--scrim)' }}>
           <div
             className="w-full max-w-[520px] rounded-[14px] border p-5"
-            style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: 'var(--picker-shadow)' }}
+            style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
@@ -169,7 +170,7 @@ export function WikiModals({
                 className="inline-flex items-center gap-1 rounded-[8px] px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-45"
                 style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
               >
-                {ingestBusy && <Loader2 size={12} className="animate-spin" />}
+                {ingestBusy && <BrandOrbitLoader size={14} />}
                 <span>{t('归档保存', 'Archive')}</span>
               </button>
             </div>

@@ -26,7 +26,6 @@ import {
   Layers,
   Paperclip,
   ListOrdered,
-  Loader2,
   Lock,
   Pencil,
   Plus,
@@ -65,6 +64,7 @@ import {
   resolveComposerTabCompletion,
   type ComposerTabCandidate,
 } from '../features/sessions/composer/composer-tab'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export interface ComposerPreset {
   id: string
@@ -1026,8 +1026,8 @@ export function HsocialComposer({
               return (
                 <div
                   key={q.id}
-                  className="flex items-center justify-between gap-2 rounded-[7px] px-2.5 py-1"
-                  style={{ background: 'var(--bg-card)', boxShadow: '0 0 0 0.5px var(--border-subtle)' }}
+                  className="flex items-center justify-between gap-2 rounded-[7px] border px-2.5 py-1"
+                  style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
                     <span className="tabular shrink-0 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
@@ -1063,7 +1063,7 @@ export function HsocialComposer({
                         className="inline-flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[11px] font-medium transition hover:brightness-95 disabled:opacity-45"
                         style={{ background: 'var(--fox-soft)', color: 'var(--fox-ink)' }}
                       >
-                        {busy ? <Loader2 size={10.5} className="animate-spin" /> : <Zap size={10.5} />}
+                        {busy ? <BrandOrbitLoader size={14} /> : <Zap size={10.5} />}
                         <span>
                           {canSteerQueuedNow
                             ? t('插队', 'Steer')
@@ -1371,7 +1371,7 @@ export function HsocialComposer({
             ))}
             {uploading && (
               <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px]" style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}>
-                <Loader2 size={12} className="animate-spin" />
+                <BrandOrbitLoader size={14} />
                 <span className="tabular">{t('正在传输', 'Sending')} {Math.round((currentJob?.progress ?? 0) * 100)}%</span>
                 {currentJob && <button type="button" className="underline" onClick={currentJob.cancel}>{t('取消', 'Cancel')}</button>}
               </span>
@@ -2007,8 +2007,8 @@ export function HsocialComposer({
                   : t('发送指令 (Enter)', 'Send (Enter)')
               }
               className={`ml-0.5 flex h-[30px] shrink-0 items-center justify-center gap-1 rounded-full text-[12px] font-semibold transition ${
-                running ? 'px-2.5' : 'w-[30px]'
-              }`}
+ running ? 'px-2.5' : 'w-[30px]'
+ }`}
               style={{
                 background: submitting
                   ? 'var(--bg-subtle)'
@@ -2022,7 +2022,7 @@ export function HsocialComposer({
               }}
             >
               {submitting ? (
-                <Loader2 size={14} className="animate-spin" />
+                <BrandOrbitLoader size="xs" />
               ) : running ? (
                 supportsLiveSteer ? (
                   <>
@@ -2278,7 +2278,7 @@ export function HsocialComposer({
                   className="flex w-full items-center justify-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:brightness-95 disabled:opacity-45"
                   style={{ background: 'var(--fox)' }}
                 >
-                  {compacting ? <Loader2 size={13} className="animate-spin" /> : <Minimize2 size={13} />}
+                  {compacting ? <BrandOrbitLoader size="xs" /> : <Minimize2 size={13} />}
                   <span>{compacting ? t('正在压缩上下文…', 'Compacting…') : t('/compact 压缩历史（保留原文可查）', '/compact History (preserves archive)')}</span>
                 </button>
               </div>
@@ -2452,8 +2452,8 @@ export function HsocialComposer({
       {variant === 'hero' && (
         <div
           className={`mt-3.5 grid grid-cols-2 gap-2 transition-opacity duration-150 @[580px]:grid-cols-4 ${
-            text || hasAttachments ? 'pointer-events-none opacity-35' : 'opacity-100'
-          }`}
+ text || hasAttachments ? 'pointer-events-none opacity-35' : 'opacity-100'
+ }`}
         >
           {STARTER_PRESETS.map((p) => (
             <button

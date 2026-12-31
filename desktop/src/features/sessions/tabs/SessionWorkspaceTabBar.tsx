@@ -5,7 +5,6 @@ import {
   Film,
   Image as ImageIcon,
   LayoutGrid,
-  Loader2,
   MessageSquare,
   Presentation,
   X,
@@ -13,6 +12,7 @@ import {
 import { memo } from 'react'
 import { useDesktopI18n } from '../../../lib/i18n'
 import { CHAT_TAB_ID, type SessionWorkspaceTab } from './session-tabs'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 
 interface SessionWorkspaceTabBarProps {
   tabs: readonly SessionWorkspaceTab[]
@@ -25,7 +25,7 @@ interface SessionWorkspaceTabBarProps {
 
 function tabIcon(tab: SessionWorkspaceTab) {
   if (tab.pendingAfter !== undefined) {
-    return <Loader2 size={12.5} className="shrink-0 animate-spin" style={{ color: 'var(--fox)' }} />
+    return <BrandOrbitLoader size="xs" />
   }
   switch (tab.fileKind) {
     case 'html':
@@ -80,11 +80,11 @@ export const SessionWorkspaceTabBar = memo(function SessionWorkspaceTabBar({
         aria-selected={onChat}
         title={t('切回对话并聚焦输入框 (Ctrl+Tab)', 'Switch to chat & focus composer (Ctrl+Tab)')}
         onClick={() => onSelectTab(CHAT_TAB_ID)}
-        className="flex h-[27px] shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium transition"
+        className="flex h-[27px] shrink-0 items-center gap-1.5 rounded-[7px] border px-2.5 text-[12px] font-medium transition"
         style={{
           background: onChat ? 'var(--bg-app)' : 'transparent',
+          borderColor: onChat ? 'var(--border-default)' : 'transparent',
           color: onChat ? 'var(--text-primary)' : 'var(--text-secondary)',
-          boxShadow: onChat ? 'var(--shadow-btn)' : undefined,
         }}
       >
         <MessageSquare size={12.5} className="shrink-0" style={{ color: onChat ? 'var(--fox)' : 'var(--icon-default)' }} />
@@ -114,10 +114,10 @@ export const SessionWorkspaceTabBar = memo(function SessionWorkspaceTabBar({
                   onCloseTab(tab.id)
                 }
               }}
-              className="group flex h-[27px] max-w-[210px] shrink-0 items-center rounded-[7px] pr-1 transition"
+              className="group flex h-[27px] max-w-[210px] shrink-0 items-center rounded-[7px] border pr-1 transition"
               style={{
                 background: active ? 'var(--bg-app)' : 'transparent',
-                boxShadow: active ? 'var(--shadow-btn)' : undefined,
+                borderColor: active ? 'var(--border-default)' : 'transparent',
               }}
             >
               <button
@@ -141,8 +141,8 @@ export const SessionWorkspaceTabBar = memo(function SessionWorkspaceTabBar({
                   onCloseTab(tab.id)
                 }}
                 className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] transition hover:bg-[var(--bg-hover)] ${
-                  active ? 'opacity-75 hover:opacity-100' : 'opacity-50 group-hover:opacity-100'
-                }`}
+ active ? 'opacity-75 hover:opacity-100' : 'opacity-50 group-hover:opacity-100'
+ }`}
                 style={{ color: 'var(--text-tertiary)' }}
               >
                 <X size={11.5} />

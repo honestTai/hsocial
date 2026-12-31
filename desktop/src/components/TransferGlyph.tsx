@@ -110,7 +110,7 @@ export function TransferFileIcon({
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${box}`}
+      className={`inline-flex shrink-0 items-center justify-center ${box}`}
       style={{ background: palette.bg, color: palette.fg }}
     >
       {kind === 'pdf' ? (

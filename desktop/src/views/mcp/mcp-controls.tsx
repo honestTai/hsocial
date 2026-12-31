@@ -49,7 +49,7 @@ export function McpInkSwitch({
       }}
     >
       <span
-        className="block rounded-full shadow-sm transition-transform duration-150"
+        className="block rounded-full transition-transform duration-150"
         style={{
           width: knob,
           height: knob,
@@ -162,7 +162,6 @@ function FloatingMenu({
         visibility: pos ? 'visible' : 'hidden',
         background: 'var(--bg-surface)',
         borderColor: 'var(--border-default)',
-        boxShadow: 'var(--picker-shadow)',
       }}
     >
       {children}

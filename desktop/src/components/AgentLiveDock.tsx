@@ -15,10 +15,11 @@ import { notifyToolActivity } from '../lib/tool-activity'
 import { detectRuntimeFromText, runtimeTone, type ToolRuntimeId } from '../lib/tool-runtime'
 import type { AcpSessionDetail, CollabMeta } from '../types'
 import { AgentMark } from './AgentMark'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { CollabSignalConduit } from './CollabRelayCard'
 import { OsGlyph } from './OsGlyph'
 import type { SidePanelTab } from './SidePanel'
-import { PulseDots, RuntimeIconTile } from './ToolRuntimeBadge'
+import { RuntimeIconTile } from './ToolRuntimeBadge'
 
 type Activity =
   | { kind: 'computer'; name: string; held: boolean; idle: boolean }
@@ -234,7 +235,7 @@ export function AgentLiveDock({
           </span>
         )}
 
-        <PulseDots tone={isDevice ? 'cool' : 'warm'} />
+        <BrandOrbitLoader size={14} tone={isDevice ? 'remote' : 'fox'} />
 
         <span className="tabular shrink-0 text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
           {elapsed}s
@@ -333,7 +334,7 @@ export function AgentLiveDock({
 
       {hasTimer && (
         <span className="tabular inline-flex shrink-0 items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
-          <PulseDots tone={tone} />
+          <BrandOrbitLoader size={14} tone={tone === 'cool' ? 'remote' : 'fox'} />
           <span>{elapsed}s</span>
         </span>
       )}

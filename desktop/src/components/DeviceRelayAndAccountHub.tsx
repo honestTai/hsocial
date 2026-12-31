@@ -9,7 +9,6 @@ import {
   Globe,
   KeyRound,
   Laptop,
-  Loader2,
   Plus,
   Radio,
   RefreshCw,
@@ -30,6 +29,7 @@ import type {
   RelayServerProfile,
   RelayTestResponse,
 } from '../types'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface RelayManagerPanelProps {
   status: MobileLinkStatus | null
@@ -302,7 +302,7 @@ export function RelayManagerPanel({
             }}
           >
             <span
-              className="inline-block h-[16px] w-[16px] rounded-full bg-white shadow transition-transform"
+              className="inline-block h-[16px] w-[16px] rounded-full bg-white transition-transform"
               style={{ transform: officialEnabled ? 'translateX(18px)' : 'translateX(2px)' }}
             />
           </button>
@@ -333,7 +333,7 @@ export function RelayManagerPanel({
               onClick={() => void handleProbeAll()}
               className="hs-btn-surface flex h-7.5 items-center gap-1.5 px-2.5 text-[11.5px] disabled:opacity-45"
             >
-              {probingAll ? <Loader2 size={12} className="animate-spin" /> : <Activity size={12} />}
+              {probingAll ? <BrandOrbitLoader size={14} tone="remote" /> : <Activity size={12} />}
               <span>{t('全部测速', 'Ping all')}</span>
             </button>
             <button
@@ -342,7 +342,7 @@ export function RelayManagerPanel({
               onClick={() => void handleRefreshCatalog()}
               className="hs-btn-surface flex h-7.5 items-center gap-1.5 px-2.5 text-[11.5px] disabled:opacity-45"
             >
-              <RefreshCw size={12} className={refreshingCatalog ? 'animate-spin' : ''} />
+              {refreshingCatalog ? <BrandOrbitLoader size={14} tone="remote" /> : <RefreshCw size={12} />}
               <span>{t('刷新目录', 'Sync catalog')}</span>
             </button>
           </div>
@@ -370,7 +370,7 @@ export function RelayManagerPanel({
               onClick={() => void handleRefreshCatalog()}
               className="hs-btn-surface flex h-8 items-center gap-1.5 px-3 text-[12px]"
             >
-              <RefreshCw size={12} className={refreshingCatalog ? 'animate-spin' : ''} />
+              {refreshingCatalog ? <BrandOrbitLoader size={14} tone="remote" /> : <RefreshCw size={12} />}
               <span>{t('重新同步', 'Retry sync')}</span>
             </button>
           </div>
@@ -402,7 +402,6 @@ export function RelayManagerPanel({
                         : r.connection === 'error'
                           ? 'var(--danger-border)'
                           : 'var(--border-default)',
-                    boxShadow: isOnline ? '0 0 0 1px var(--success)' : undefined,
                   }}
                 >
                   <div>
@@ -511,7 +510,7 @@ export function RelayManagerPanel({
                         className={`${isPreferred ? 'hs-btn-surface' : 'hs-btn-ghost'} flex h-7 items-center gap-1 px-2 text-[11.5px]`}
                       >
                         {preferringId === r.id ? (
-                          <Loader2 size={11.5} className="animate-spin" />
+                          <BrandOrbitLoader size={14} tone="remote" />
                         ) : (
                           <Star size={11.5} style={isPreferred ? { color: 'var(--fox)' } : undefined} />
                         )}
@@ -675,7 +674,7 @@ export function RelayManagerPanel({
                 onClick={() => void handleTest({ url: urlDraft.trim(), key: 'draft' })}
                 className="hs-btn-surface flex h-8 items-center gap-1.5 px-3 text-[12px] disabled:opacity-45"
               >
-                {testingKey === 'draft' ? <Loader2 size={12.5} className="animate-spin" /> : <Activity size={12.5} />}
+                {testingKey === 'draft' ? <BrandOrbitLoader size="xs" tone="remote" /> : <Activity size={12.5} />}
                 <span>{t('测试连通性', 'Test Connection')}</span>
               </button>
               <div className="flex items-center gap-2">
@@ -685,7 +684,7 @@ export function RelayManagerPanel({
                   onClick={() => void handleSave()}
                   className="hs-btn-primary flex h-8 items-center gap-1.5 px-3.5 text-[12px] disabled:opacity-45"
                 >
-                  {saving ? <Loader2 size={12.5} className="animate-spin" /> : <Check size={12.5} />}
+                  {saving ? <BrandOrbitLoader size="xs" tone="remote" /> : <Check size={12.5} />}
                   <span>{t('保存', 'Save')}</span>
                 </button>
               </div>
@@ -722,7 +721,6 @@ export function RelayManagerPanel({
                   style={{
                     background: 'var(--bg-surface)',
                     borderColor: isOnline ? 'var(--success)' : isBroken ? 'var(--danger-border)' : isConnecting ? 'var(--warning)' : 'var(--border-default)',
-                    boxShadow: isOnline ? '0 0 0 1px var(--success)' : undefined,
                   }}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -802,7 +800,7 @@ export function RelayManagerPanel({
                       onClick={() => void handleTest({ id: r.id, key: r.id })}
                       className="hs-btn-ghost flex h-7 items-center gap-1 px-2 text-[11.5px]"
                     >
-                      {testingKey === r.id ? <Loader2 size={11.5} className="animate-spin" /> : <Activity size={11.5} />}
+                      {testingKey === r.id ? <BrandOrbitLoader size={14} tone="remote" /> : <Activity size={11.5} />}
                       <span>{t('测速', 'Ping')}</span>
                     </button>
                   </div>

@@ -20,7 +20,6 @@ import {
   FolderOpen,
   GitCompare,
   GitPullRequest,
-  Loader2,
   Minus,
   Plus,
   Search,
@@ -31,6 +30,7 @@ import { workspaceRpc, type ExecutionProject } from '../lib/execution'
 import { copyText, isMacDesktop } from '../lib/api'
 import { rendersInPreview } from '../lib/file-preview-utils'
 import { useDesktopI18n } from '../lib/i18n'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface ProjectFileEntry {
   name: string
@@ -451,7 +451,7 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
               {entry.isDir ? (
                 <>
                   {isDirLoading ? (
-                    <Loader2 size={11.5} className="shrink-0 animate-spin" style={{ color: 'var(--text-tertiary)' }} />
+                    <BrandOrbitLoader size={14} />
                   ) : isExp ? (
                     <ChevronDown size={12} className="shrink-0" style={{ color: 'var(--text-tertiary)' }} />
                   ) : (
@@ -830,7 +830,7 @@ export const ProjectInspectorPane = memo(function ProjectInspectorPane({
                   >
                     {loadingDiff ? (
                       <div className="flex items-center gap-2 p-3" style={{ color: 'var(--text-tertiary)' }}>
-                        <Loader2 size={13} className="animate-spin" />
+                        <BrandOrbitLoader size="xs" />
                         <span>{t('加载 Diff…', 'Loading diff…')}</span>
                       </div>
                     ) : !diffText.trim() ? (

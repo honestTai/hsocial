@@ -2,7 +2,6 @@ import {
   ExternalLink,
   House,
   Link2,
-  Loader2,
   Maximize2,
   Minimize2,
   Moon,
@@ -19,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export interface IosSimulatorDevice {
   udid: string
@@ -381,7 +381,7 @@ export function SimulatorPane({
             style={{ color: booted ? 'var(--danger)' : 'var(--success)' }}
             onClick={() => void callSim(booted ? 'shutdown' : 'boot', { udid: selected.udid })}
           >
-            {busy === 'boot' || busy === 'shutdown' ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}
+            {busy === 'boot' || busy === 'shutdown' ? <BrandOrbitLoader size="xs" /> : <Power size={13} />}
           </button>
         )}
 
@@ -499,7 +499,7 @@ export function SimulatorPane({
       {/* Stage */}
       {!state ? (
         <div ref={stageRef} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
-          <Loader2 size={18} className="animate-spin" style={{ color: 'var(--text-tertiary)' }} />
+          <BrandOrbitLoader size="sm" />
           <span className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
             {t('正在检测 Xcode iOS 模拟器…', 'Detecting Xcode iOS Simulators…')}
           </span>
@@ -529,7 +529,7 @@ export function SimulatorPane({
               width: drawW + 10,
               height: drawH + 10,
               borderRadius: isIpad ? 20 : 32,
-              boxShadow: '0 18px 40px -14px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 12%)',
+              outline: '1px solid rgb(255 255 255 / 12%)',
             }}
           >
             <canvas
@@ -558,7 +558,7 @@ export function SimulatorPane({
             />
             {!hasFrame && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/75">
-                <Loader2 size={20} className="animate-spin" />
+                <BrandOrbitLoader size="sm" />
                 <span className="text-[11.5px]">{t('正在读取模拟器画面…', 'Loading simulator screen…')}</span>
               </div>
             )}
@@ -612,7 +612,7 @@ export function SimulatorPane({
                 onClick={() => void callSim('boot', { udid: selected.udid })}
                 className="hs-btn-primary inline-flex h-8 items-center gap-1.5 px-3.5 text-[12px] disabled:opacity-50"
               >
-                {busy === 'boot' ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}
+                {busy === 'boot' ? <BrandOrbitLoader size="xs" /> : <Power size={13} />}
                 <span>{busy === 'boot' ? t('正在启动…', 'Booting…') : t('启动模拟器', 'Boot Simulator')}</span>
               </button>
               <button
@@ -658,7 +658,6 @@ export function SimulatorPane({
             style={{
               background: 'var(--bg-sheet)',
               borderColor: 'var(--border-default)',
-              boxShadow: 'var(--shadow-modal)',
             }}
           />
         </div>,

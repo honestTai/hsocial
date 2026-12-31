@@ -24,8 +24,8 @@ export function AgentMark({ agentId, size = 16, mono = false, framed = false, cl
         return (
           <span
             data-agent-mark={descriptor.id}
-            className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-[8px] ${className}`}
-            style={{ width: size, height: size, boxShadow: '0 0 0 0.5px var(--border-default)' }}
+            className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-[8px] border ${className}`}
+            style={{ width: size, height: size, borderColor: 'var(--border-default)' }}
           >
             {descriptor.render({ size, mono, uid, className: '' })}
           </span>

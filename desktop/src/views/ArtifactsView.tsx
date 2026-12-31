@@ -6,6 +6,7 @@ import { rpc } from '../lib/api'
 import { parseCsvSheet } from '../lib/file-preview-utils'
 import { useDesktopI18n } from '../lib/i18n'
 import { formatRelativeTime } from '../lib/platform-meta'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 interface GalleryItem {
   target: string
@@ -223,7 +224,7 @@ export function ArtifactsView({ onOpenSession, onToast }: {
             </select>
           )}
           <button type="button" onClick={() => void load(true)} disabled={loading} title={t('刷新', 'Refresh')} aria-label={t('刷新', 'Refresh')} className="hs-icon-btn !h-8 !w-8">
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            {loading ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={14} />}
           </button>
         </div>
         {error ? (

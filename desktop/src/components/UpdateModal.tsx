@@ -11,6 +11,7 @@ import { useDesktopI18n, type DesktopLang } from '../lib/i18n'
 import { forgetUpdate, keepForUpdate, type UpdateView } from '../lib/update-resume'
 import type { UpdaterStatusPushEvent, UpdaterStatusSnapshot } from '../types'
 import { UpdateModalStarFooter } from './GitHubStarPrompts'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 type Action = 'status' | 'check' | 'download' | 'install' | 'reveal'
 const AUTO_KEY = 'hsocial-update-auto-download'
@@ -205,7 +206,7 @@ export function UpdatePanel({ updater }: { updater: Updater }) {
           </div>
         </div>
         <button type="button" onClick={() => void run('check')} disabled={busy} className="paper-btn-ghost flex items-center gap-1.5 px-3 py-1.5 text-[12.5px]">
-          <RefreshCw size={13} className={phase === 'checking' ? 'animate-spin' : ''} />{t('检查更新', 'Check for updates')}
+          {phase === 'checking' ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}{t('检查更新', 'Check for updates')}
         </button>
       </div>
       {s?.signatureVerified && <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--text-secondary)]">
@@ -273,7 +274,7 @@ export function UpdateModal({ updater }: { updater: Updater }) {
   }, [])
   return <dialog ref={ref} aria-labelledby="update-title" onCancel={() => updater.setOpen(false)}
     onClick={e => { if (e.target === e.currentTarget) updater.setOpen(false) }}
-    className="animate-modal m-auto max-h-[88vh] w-[580px] max-w-[94vw] overflow-hidden rounded-[16px] bg-[var(--bg-app)] text-[var(--text-primary)] shadow-[var(--shadow-modal)] backdrop:bg-[var(--scrim)] backdrop:backdrop-blur-[2px]">
+    className="animate-modal m-auto max-h-[88vh] w-[580px] max-w-[94vw] overflow-hidden rounded-[16px] border border-[var(--border-strong)] bg-[var(--bg-app)] text-[var(--text-primary)] backdrop:bg-[var(--scrim)] backdrop:backdrop-blur-[2px]">
     <div className="flex max-h-[88vh] flex-col">
       <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5">
         <h2 id="update-title" className="text-[14px] font-semibold">{t('版本更新与更新日志', 'Updates & Changelog')}</h2>

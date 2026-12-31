@@ -13,7 +13,6 @@ import {
   FolderOpen,
   History,
   Laptop,
-  Loader2,
   Pause,
   Pencil,
   Play,
@@ -56,6 +55,7 @@ import type {
   WorkbenchProject,
   WorkspaceAppDescriptor,
 } from '../types'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 interface Props {
   agents: AcpAgentInfo[]
@@ -280,7 +280,7 @@ function VisualSwitch({
       }}
     >
       <span
-        className="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform"
+        className="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform"
         style={{ transform: checked ? 'translateX(17px)' : 'translateX(2px)' }}
       />
     </button>
@@ -629,7 +629,7 @@ export function SchedulesView({
             title={t('刷新所有节点', 'Refresh all devices')}
             className="hs-icon-btn !h-8 !w-8"
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            {loading ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={14} />}
           </button>
           <button
             type="button"
@@ -886,7 +886,7 @@ export function SchedulesView({
                               title={item.job.running ? t('停止运行', 'Cancel run') : t('立即运行一次', 'Run now')}
                               className="hs-btn-surface flex h-7 items-center gap-1 px-2 text-[11px]"
                             >
-                              {busy ? <Loader2 size={11.5} className="animate-spin" /> : item.job.running ? <Square size={11} /> : <Play size={11} />}
+                              {busy ? <BrandOrbitLoader size={14} /> : item.job.running ? <Square size={11} /> : <Play size={11} />}
                               <span>{item.job.running ? t('停止', 'Stop') : t('试跑', 'Run')}</span>
                             </button>
                             <button
@@ -1040,7 +1040,7 @@ export function SchedulesView({
                 className="hs-icon-btn !h-6 !w-6"
                 title={t('刷新记录', 'Refresh runs')}
               >
-                <RefreshCw size={11.5} className={loadingRuns ? 'animate-spin' : ''} />
+                {loadingRuns ? <BrandOrbitLoader size={14} /> : <RefreshCw size={11.5} />}
               </button>
             </div>
 
@@ -2431,7 +2431,7 @@ function ScheduleEditorModal({
               onClick={() => void handleSave()}
               className="hs-btn-primary flex h-8 items-center gap-1.5 px-4 text-[12px] disabled:opacity-45"
             >
-              {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              {saving ? <BrandOrbitLoader size="xs" /> : <Check size={13} />}
               <span>{editingJob ? t('保存修改', 'Save') : t('创建定时任务', 'Create Schedule')}</span>
             </button>
           </div>

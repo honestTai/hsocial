@@ -36,7 +36,6 @@ export function ToastStack({ toasts, onDismiss }: Props) {
             style={{
               background: 'var(--bg-surface)',
               border: `1px solid ${t.kind === 'error' ? 'var(--danger-border)' : t.kind === 'attention' ? 'var(--fox-border)' : 'var(--border-default)'}`,
-              boxShadow: 'var(--shadow-modal)',
             }}
           >
             <div className="mt-0.5 shrink-0">{icon}</div>

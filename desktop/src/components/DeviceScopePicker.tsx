@@ -155,7 +155,7 @@ export function DeviceScopePicker({ localPlatform, peers, hostId, showAll, runni
           aria-label={t('选择设备', 'Choose device')}
           onKeyDown={moveFocus}
           className="absolute top-[calc(100%+2px)] right-2.5 left-2.5 z-40 max-h-[60vh] overflow-y-auto rounded-[10px] border p-1"
-          style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: '0 12px 32px -8px rgb(0 0 0 / 22%)' }}
+          style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
         >
           {row('local', <OsGlyph platform={localPlatform} size={14} />, thisDevice, [osName(localPlatform), ...liveStatsShort(stats.local, isEn)].join(' · '), status('local', true), !showAll && !peer, () => onSelect('local'))}
           {peers.map((p) =>

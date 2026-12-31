@@ -456,11 +456,10 @@ export function VoiceSkyOverlay({
       <div
         role="region"
         aria-label={t('Sky 免提语音助手浮窗', 'Sky Voice Companion')}
-        className="fixed right-5 bottom-24 z-[9998] flex max-w-[360px] items-center gap-2.5 rounded-full border px-3 py-2 shadow-2xl backdrop-blur-xl transition-all"
+        className="fixed right-5 bottom-24 z-[9998] flex max-w-[360px] items-center gap-2.5 rounded-full border px-3 py-2 backdrop-blur-xl transition-all"
         style={{
           background: 'color-mix(in srgb, var(--bg-card) 88%, transparent)',
           borderColor: awaitingApproval ? 'var(--warning)' : 'var(--border-strong)',
-          boxShadow: '0 14px 38px rgba(15, 23, 42, 0.18)',
         }}
       >
         <button
@@ -604,7 +603,7 @@ export function VoiceSkyOverlay({
           />
           {/* Core Fluid Sphere */}
           <span
-            className={`sky-orb-core relative flex h-[146px] w-[146px] items-center justify-center rounded-full shadow-2xl sky-orb-${phase}`}
+            className={`sky-orb-core relative flex h-[146px] w-[146px] items-center justify-center rounded-full sky-orb-${phase}`}
             style={{
               transform: `scale(${orbScale.toFixed(3)})`,
             }}
@@ -658,10 +657,10 @@ export function VoiceSkyOverlay({
           onClick={() => void handleToggleMute()}
           title={muted ? t('开启麦克风', 'Unmute microphone') : t('静音麦克风', 'Mute microphone')}
           className={`flex h-13 w-13 items-center justify-center rounded-full border transition ${
-            muted
-              ? 'border-red-400/40 bg-red-500/25 text-red-200 hover:bg-red-500/35'
-              : 'border-white/18 bg-white/12 text-white hover:bg-white/20'
-          }`}
+ muted
+ ? 'border-red-400/40 bg-red-500/25 text-red-200 hover:bg-red-500/35'
+ : 'border-white/18 bg-white/12 text-white hover:bg-white/20'
+ }`}
         >
           {muted ? <MicOff size={20} /> : <Mic size={20} />}
         </button>
@@ -672,7 +671,7 @@ export function VoiceSkyOverlay({
             type="button"
             onClick={() => void submitSpokenPrompt(transcript)}
             title={t('立即发送当前语音内容 (Enter)', 'Send spoken prompt now (Enter)')}
-            className="flex h-13 items-center gap-2 rounded-full bg-sky-500 px-5 text-[13.5px] font-semibold text-white shadow-lg transition hover:bg-sky-400"
+            className="flex h-13 items-center gap-2 rounded-full bg-sky-500 px-5 text-[13.5px] font-semibold text-white transition hover:bg-sky-400"
           >
             <Send size={16} />
             <span>{t('立即发送', 'Send Now')}</span>
@@ -704,7 +703,7 @@ export function VoiceSkyOverlay({
           type="button"
           onClick={onClose}
           title={t('退出 Sky 免提对话 (Esc)', 'Exit Sky voice mode (Esc)')}
-          className="flex h-13 w-13 items-center justify-center rounded-full bg-red-500/90 text-white shadow-lg transition hover:bg-red-500"
+          className="flex h-13 w-13 items-center justify-center rounded-full bg-red-500/90 text-white transition hover:bg-red-500"
         >
           <PhoneOff size={20} />
         </button>

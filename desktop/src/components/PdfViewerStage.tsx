@@ -1,10 +1,11 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
 import { openExternalUrl } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import './pdf-viewer.css'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 type ViewerLibrary = typeof import('pdfjs-dist/web/pdf_viewer.mjs')
 let viewerLibraryPromise: Promise<ViewerLibrary> | null = null
@@ -372,7 +373,7 @@ export function PdfViewerStage({
       {/* Floating Page Navigator Pill for multi-page PDFs */}
       {ready && !errMsg && pageInfo.total > 1 && (
         <div
-          className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-1 text-[11.5px] shadow-md backdrop-blur"
+          className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-1 text-[11.5px] backdrop-blur"
           style={{
             background: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
             borderColor: 'var(--border-default)',
@@ -408,7 +409,7 @@ export function PdfViewerStage({
           className="absolute inset-0 z-10 flex items-center justify-center gap-2 text-[12.5px]"
           style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
         >
-          <Loader2 size={15} className="animate-spin" />
+          <BrandOrbitLoader size="xs" />
           <span>{t('正在解析与渲染 PDF 页面…', 'Rendering PDF pages…')}</span>
         </div>
       )}

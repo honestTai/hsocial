@@ -5,7 +5,6 @@ import {
   ExternalLink,
   Globe,
   KeyRound,
-  Loader2,
   Terminal,
   X,
 } from 'lucide-react'
@@ -21,6 +20,7 @@ import {
   toggleScopeId,
   validateRemoteMcpUrl,
 } from './mcp-helpers'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 type AddMode = 'remote' | 'manual' | 'paste'
 type RemoteAuthChoice = 'oauth' | 'bearer' | 'none'
@@ -346,7 +346,6 @@ export function McpAddDialog({
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border-default)',
-          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -386,7 +385,6 @@ export function McpAddDialog({
                   style={{
                     background: active ? 'var(--segment-thumb)' : 'transparent',
                     color: active ? 'var(--segment-text-active)' : 'var(--segment-text)',
-                    boxShadow: active ? 'var(--segment-thumb-shadow)' : undefined,
                   }}
                 >
                   {tab.label}
@@ -676,7 +674,7 @@ export function McpAddDialog({
               className="flex items-center gap-2 rounded-[10px] px-3.5 py-2.5 text-[12px]"
               style={{ background: 'var(--bg-card-soft)', color: 'var(--text-tertiary)' }}
             >
-              <Loader2 size={13} className="animate-spin" />
+              <BrandOrbitLoader size="xs" />
               <span>{t('正在识别配置并检查本机重复项…', 'Parsing configuration & checking duplicates…')}</span>
             </div>
           )}
@@ -820,7 +818,7 @@ export function McpAddDialog({
                 onClick={() => void handleSubmit(true)}
                 className="hs-btn-surface flex items-center gap-1.5 !h-8.5 px-3.5 text-[12.5px]"
               >
-                {submitting && <Loader2 size={12.5} className="animate-spin" />}
+                {submitting && <BrandOrbitLoader size="xs" />}
                 <span>{t('仍创建独立实例', 'Create Copy Anyway')}</span>
               </button>
             ) : (
@@ -831,7 +829,7 @@ export function McpAddDialog({
                 className="hs-btn-primary flex items-center gap-1.5 !h-8.5 !px-4 text-[12.5px]"
               >
                 {submitting ? (
-                  <Loader2 size={12.5} className="animate-spin" />
+                  <BrandOrbitLoader size="xs" />
                 ) : willAutoStartOAuth ? (
                   <ExternalLink size={12.5} />
                 ) : null}

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, Infinity as InfinityIcon, Loader2, RefreshCw, Search, Sparkles, Terminal, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, Infinity as InfinityIcon, RefreshCw, Search, Sparkles, Terminal, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { openExternalUrl } from '../lib/api'
@@ -10,6 +10,7 @@ import type { AcpAgentInfo, AcpEffortOption, AcpModelOption } from '../types'
 import { AgentMark } from './AgentMark'
 import { EffortSlider } from './EffortSlider'
 import type { AgentProviders, ProvidersState } from './settings/ProvidersPage'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export const EFFORT_LABELS: Record<string, string> = {
   none: '关闭',
@@ -156,7 +157,7 @@ function ProviderSelect({ hostId, agentId, onSwitched }: { hostId: string; agent
         <option value="official">{t('官方账号', 'Official account')}</option>
         {mine.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select></label>
-    {busy && <Loader2 size={13} className="animate-spin" />}
+    {busy && <BrandOrbitLoader size="xs" />}
     {error && <span role="alert" className="w-full text-[var(--danger)]">{error}</span>}
   </div>
 }
@@ -373,10 +374,10 @@ export function AgentModelPicker({
     return <button type="button" key={ag.id} data-agent-id={ag.id} title={ag.name}
       aria-pressed={browsing} aria-current={active || undefined}
       onClick={() => preview(ag)}
-      className={`flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[12.5px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] ${
-        browsing ? 'bg-[var(--bg-raised)] font-semibold text-[var(--text-primary)] shadow-[var(--segment-thumb-shadow)]'
-          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-      }`}>
+      className={`flex h-9 w-full items-center gap-2 rounded-lg border px-2 text-left text-[12.5px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] ${
+ browsing ? 'border-[var(--segment-thumb-border)] bg-[var(--bg-raised)] font-semibold text-[var(--text-primary)]'
+ : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+ }`}>
       <AgentMark agentId={ag.id} size={16} />
       <span className="min-w-0 flex-1 truncate">{ag.name}</span>
       {ag.updateAvailable && <span title={t('有更新', 'Update available')} className="size-1.5 shrink-0 rounded-full bg-[var(--send)]" />}
@@ -563,7 +564,7 @@ export function AgentModelPicker({
               {onRefreshAgents && <button type="button" disabled={scanning}
                 onClick={() => void scan(previewAgent?.id)}
                 title={t('刷新设备上的智能体与模型', 'Refresh agents and models on this device')}
-                className="hs-icon-btn ml-auto shrink-0"><RefreshCw size={13} className={scanning ? 'animate-spin' : ''} /></button>}
+                className="hs-icon-btn ml-auto shrink-0">{scanning ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}</button>}
             </div>
             {!previewAgent ? (
               <div className="m-auto p-5 text-center text-[12px] text-[var(--text-secondary)]">
@@ -602,7 +603,7 @@ export function AgentModelPicker({
                   <div className="mt-4 w-full max-w-[260px] space-y-2">
                     <div className="flex items-center justify-between text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
                       <span className="flex items-center gap-1.5 truncate">
-                        <Loader2 size={12} className="shrink-0 animate-spin" />
+                        <BrandOrbitLoader size={14} />
                         <span className="truncate">{formatAgentJobMessage(previewAgent.job, isEn)}</span>
                       </span>
                       <span className="font-mono-code shrink-0">{previewAgent.job.progress}%</span>
@@ -803,14 +804,14 @@ export function AgentModelPicker({
                             if (!previewAgent) return
                             commitModel(previewAgent, m.id)
                           }}
-                          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition hover:bg-[var(--bg-hover)]"
+                          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-[8px] border px-2.5 py-1.5 text-left transition hover:bg-[var(--bg-hover)]"
                           style={{
                             background: isChosen
                               ? 'var(--bg-selected)'
                               : isHighlighted
                                 ? 'var(--bg-card-soft)'
                                 : undefined,
-                            boxShadow: isHighlighted && !isChosen ? 'inset 0 0 0 1px var(--accent-border)' : undefined,
+                            borderColor: isHighlighted && !isChosen ? 'var(--accent-border)' : 'transparent',
                           }}
                         >
                           <div className="min-w-0 flex-1">

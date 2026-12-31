@@ -29,14 +29,6 @@ const RING_COLORS: Record<ToolRuntimeId, [string, string]> = {
   shell: ['#64748B', '#94A3B8'],
 }
 
-export const DOT_TONE_COLOR: Record<'py' | 'node' | 'mcp' | 'cool' | 'warm', string> = {
-  py: '#3776AB',
-  node: '#5FA04E',
-  mcp: '#6D5EF6',
-  cool: '#3B82F6',
-  warm: '#F97316',
-}
-
 function RuntimeGlyph({ runtime, size = 13.5 }: { runtime: ToolRuntimeId; size?: number }) {
   switch (runtime) {
     case 'python':
@@ -181,25 +173,6 @@ export const RuntimeIconTile = memo(function RuntimeIconTile({
           <RuntimeGlyph runtime={runtime} size={sm ? 13 : 14} />
         )}
       </span>
-    </span>
-  )
-})
-
-/** Whisper-quiet 3-dot harmonic pulse (GPU transform + opacity only). */
-export const PulseDots = memo(function PulseDots({
-  tone = 'warm',
-}: {
-  tone?: 'py' | 'node' | 'mcp' | 'cool' | 'warm'
-}) {
-  return (
-    <span
-      className="ks-pulse-dots"
-      style={{ '--ks-dot-tone': DOT_TONE_COLOR[tone] } as React.CSSProperties}
-      aria-hidden="true"
-    >
-      <i />
-      <i />
-      <i />
     </span>
   )
 })

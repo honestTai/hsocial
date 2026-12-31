@@ -3,7 +3,6 @@ import {
   FolderGit2,
   FolderOpen,
   FolderPlus,
-  Loader2,
   Play,
   Plus,
   RefreshCw,
@@ -14,6 +13,7 @@ import type { ConfirmRequest } from '../components/ConfirmModal'
 import { isTauri, pickLocalPath, rpc, subscribeEvents } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import type { AcpAgentInfo, PeerGrantMode, WorkbenchProject } from '../types'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 interface Props {
   agents: AcpAgentInfo[]
@@ -174,7 +174,7 @@ export function ProjectsView({ agents, onStartProjectSession, onRequestConfirm, 
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => void refresh()} className="hs-btn-surface flex h-8 items-center gap-1.5 px-3 text-[12px]">
-            <RefreshCw size={12.5} className={loading ? 'animate-spin' : ''} />
+            {loading ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12.5} />}
             <span>{t('刷新', 'Refresh')}</span>
           </button>
           <button
@@ -191,7 +191,7 @@ export function ProjectsView({ agents, onStartProjectSession, onRequestConfirm, 
             onClick={() => void handleQuickPickFolder()}
             className="hs-btn-primary flex h-8 items-center gap-1.5 px-3.5 text-[12px] disabled:opacity-50"
           >
-            {picking ? <Loader2 size={13} className="animate-spin" /> : <FolderPlus size={13.5} />}
+            {picking ? <BrandOrbitLoader size="xs" /> : <FolderPlus size={13.5} />}
             <span>{t('选择文件夹', 'Open Folder')}</span>
           </button>
         </div>
@@ -258,7 +258,7 @@ export function ProjectsView({ agents, onStartProjectSession, onRequestConfirm, 
               {t('取消', 'Cancel')}
             </button>
             <button type="button" disabled={adding || !newPath.trim()} onClick={() => void handleAdd()} className="hs-btn-primary flex h-8 items-center gap-1.5 px-4 text-[12px] disabled:opacity-45">
-              {adding && <Loader2 size={12.5} className="animate-spin" />}
+              {adding && <BrandOrbitLoader size="xs" />}
               <span>{t('确认添加', 'Add Folder')}</span>
             </button>
           </div>
@@ -282,7 +282,7 @@ export function ProjectsView({ agents, onStartProjectSession, onRequestConfirm, 
             onClick={() => void handleQuickPickFolder()}
             className="hs-btn-primary mt-4 flex h-8.5 items-center gap-1.5 px-4 text-[12.5px]"
           >
-            {picking ? <Loader2 size={13} className="animate-spin" /> : <FolderPlus size={14} />}
+            {picking ? <BrandOrbitLoader size="xs" /> : <FolderPlus size={14} />}
             <span>{t('选择本地文件夹…', 'Choose local folder…')}</span>
           </button>
         </div>

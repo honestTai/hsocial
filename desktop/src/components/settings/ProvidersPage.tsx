@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Ellipsis, Eye, EyeOff, Infinity as InfinityIcon, Link2, Loader2, Pencil, Plus, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Ellipsis, Eye, EyeOff, Infinity as InfinityIcon, Link2, Pencil, Plus, RefreshCw, Search, Settings2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import presetData from '../../lib/provider-presets.json'
 import { dispatchDeepLinkPreview, openExternalUrl, rpc, type DeepLinkPreview } from '../../lib/api'
@@ -10,6 +10,7 @@ import { AgentMark } from '../AgentMark'
 import { formatEffortLabel, getModelEffortInfo } from '../AgentModelPicker'
 import { AgentAccount } from './AgentSettings'
 import { Help, PageHead, Popover, Segmented } from './kit'
+import { BrandOrbitLoader } from '../BrandOrbitLoader'
 
 type ClaudeModels = { sonnet: string; opus: string; haiku: string }
 type Models = string | ClaudeModels
@@ -682,7 +683,7 @@ export function ProvidersPage({
           quota={quota}
           onOpenUsage={onOpenUsage}
         />
-      ) : !mine ? (!error && <Loader2 size={18} className="mx-auto mt-16 animate-spin text-[var(--text-tertiary)]" />) : (
+      ) : !mine ? (!error && <BrandOrbitLoader size="md" className="mx-auto mt-16" />) : (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
             <h3 className="text-[12.5px] font-medium text-[var(--text-secondary)]">
@@ -754,7 +755,7 @@ export function ProvidersPage({
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {ccModal.loading ? (
-              <div className="flex justify-center py-12"><Loader2 size={18} className="animate-spin text-[var(--text-tertiary)]" /></div>
+              <div className="flex justify-center py-12"><BrandOrbitLoader size="sm" /></div>
             ) : ccModal.error ? (
               <p role="alert" className="set-note-bad">{ccModal.error}</p>
             ) : !ccModal.items.length ? (
@@ -812,7 +813,7 @@ export function ProvidersPage({
           <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] px-4 py-3">
             <button type="button" className="hs-btn-surface h-8 px-3.5 text-[12.5px]" onClick={() => setCcModal((o) => ({ ...o, open: false }))}>{t('取消', 'Cancel')}</button>
             <button type="button" className="set-btn-main" disabled={busy === 'cc-import' || ccModal.selected.size === 0} onClick={() => void confirmCcImport()}>
-              {busy === 'cc-import' && <Loader2 size={13} className="animate-spin" />}
+              {busy === 'cc-import' && <BrandOrbitLoader size="xs" />}
               {t(`导入已选（${ccModal.selected.size}）`, `Import selected (${ccModal.selected.size})`)}
             </button>
           </div>
@@ -901,7 +902,7 @@ function PasteLinkModal({
             {t('取消', 'Cancel')}
           </button>
           <button type="submit" className="set-btn-main" disabled={state.busy || !state.raw.trim()}>
-            {state.busy && <Loader2 size={13} className="animate-spin" />}
+            {state.busy && <BrandOrbitLoader size="xs" />}
             {t('解析并核对', 'Parse & review')}
           </button>
         </div>
@@ -915,7 +916,7 @@ function Menu({ label, items, busy }: { label: string; items: Item[]; busy?: boo
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
   return <>
-    <button ref={ref} type="button" className="hs-icon-btn" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Ellipsis size={16} />}</button>
+    <button ref={ref} type="button" className="hs-icon-btn" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{busy ? <BrandOrbitLoader size="xs" /> : <Ellipsis size={16} />}</button>
     {open && <Popover anchor={ref} role="menu" onClose={() => setOpen(false)}>
       {items.map((item) => <button key={item.label} type="button" role="menuitem" disabled={item.disabled} className={`set-menu-item ${item.danger ? 'set-menu-danger' : ''}`} onClick={() => { setOpen(false); item.onSelect() }}>{item.label}{item.detail && <small>{item.detail}</small>}</button>)}
     </Popover>}
@@ -995,7 +996,7 @@ function ProviderCard({ provider: p, agentModels, testResult, icon, current, bus
             <span className="prov-using"><i />{t('使用中', 'In use')}</span>
           ) : (
             <button type="button" className="hs-btn-surface h-7.5 px-3 text-[12.5px]" disabled={disabled} onClick={onUse}>
-              {busy ? <Loader2 size={13} className="animate-spin" /> : t('使用这个', 'Use')}
+              {busy ? <BrandOrbitLoader size="xs" /> : t('使用这个', 'Use')}
             </button>
           )}
           {onEdit && (
@@ -1676,7 +1677,7 @@ function ProviderForm({
               disabled={Boolean(busy)}
               onClick={() => void fetchModels()}
             >
-              {busy === 'models' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              {busy === 'models' ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={13} />}
               <span>{fetchedModels.length ? t('重新获取模型列表', 'Reload models') : t('测试连接并自动获取模型', 'Test & load models')}</span>
             </button>
             {probeStatusText && (
@@ -1962,7 +1963,7 @@ function ProviderForm({
             disabled={Boolean(busy)}
             onClick={() => void submitWith('save')}
           >
-            {busy === 'save:save' && <Loader2 size={13} className="animate-spin" />}
+            {busy === 'save:save' && <BrandOrbitLoader size="xs" />}
             {t('先存着，暂不切换', 'Save only')}
           </button>
         )}
@@ -1975,7 +1976,7 @@ function ProviderForm({
             void submitWith(mode)
           }}
         >
-          {(busy === 'save:apply' || busy === 'save:connect' || (inUse && busy === 'save:save')) && <Loader2 size={14} className="animate-spin" />}
+          {(busy === 'save:apply' || busy === 'save:connect' || (inUse && busy === 'save:save')) && <BrandOrbitLoader size="xs" />}
           {syncTargets.length > 0
             ? t(`保存并同步给 ${syncTargets.length + 1} 个智能体`, `Save & sync (${syncTargets.length + 1})`)
             : inUse

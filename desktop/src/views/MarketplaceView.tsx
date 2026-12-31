@@ -10,7 +10,6 @@ import {
   Eye,
   FolderGit2,
   Link2,
-  Loader2,
   Package,
   PlugZap,
   RefreshCw,
@@ -38,6 +37,7 @@ import type {
   WorkbenchSkillItem,
   WorkbenchSnapshot,
 } from '../types'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 export type MarketplaceCategoryFilter = 'all' | 'workspace-app' | 'plugin' | 'skill' | 'workflow'
 
@@ -118,7 +118,6 @@ function MarketplaceIconTile({
         className="h-9 w-9 shrink-0 rounded-[10px] object-cover"
         style={{
           background: '#14151c',
-          boxShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.08), 0 1px 2px rgba(0,0,0,0.08)',
         }}
       />
     )
@@ -701,7 +700,7 @@ export function MarketplaceView({
             onClick={() => void handleUpdateAllPlugins()}
             className="hs-btn-primary flex items-center gap-1.5 !h-7 !px-2.5 text-[12px]"
           >
-            {updatingAllPlugins ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+            {updatingAllPlugins ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
             <span>{t(`全部更新 (${updatablePlugins.length})`, `Update All (${updatablePlugins.length})`)}</span>
           </button>
         )}
@@ -713,7 +712,7 @@ export function MarketplaceView({
               onClick={() => void handleAutoBindAllChrome()}
               className="hs-btn-ghost flex items-center gap-1.5 !h-7 !px-2.5 text-[12px]"
             >
-              {autoBindingAll ? <Loader2 size={12.5} className="animate-spin" /> : <Chrome size={12.5} style={{ color: 'var(--accent)' }} />}
+              {autoBindingAll ? <BrandOrbitLoader size="xs" /> : <Chrome size={12.5} style={{ color: 'var(--accent)' }} />}
               <span>{t('一键同步浏览器账号', 'Sync from Chrome')}</span>
             </button>
             <button
@@ -787,7 +786,7 @@ export function MarketplaceView({
 
             {hasUpdate ? (
               <button type="button" disabled={isBusy} onClick={() => void handleInstallPlugin(item)} className="hs-btn-primary flex shrink-0 items-center gap-1 !h-7 !px-2.5 text-[11.5px]">
-                {isBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                {isBusy ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
                 <span>{t('更新', 'Update')}</span>
               </button>
             ) : item.installed ? (
@@ -797,7 +796,7 @@ export function MarketplaceView({
               </span>
             ) : (
               <button type="button" disabled={isBusy} onClick={() => void handleInstallPlugin(item)} className="hs-btn-primary flex shrink-0 items-center gap-1 !h-7 !px-2.5 text-[11.5px]">
-                {isBusy ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                {isBusy ? <BrandOrbitLoader size={14} /> : <Download size={12} />}
                 <span>{t('安装', 'Install')}</span>
               </button>
             )}
@@ -923,7 +922,7 @@ export function MarketplaceView({
               </button>
             ) : hasUpdate ? (
               <button type="button" disabled={isBusy} onClick={() => void handleInstallPlugin(item)} className="hs-btn-primary flex shrink-0 items-center gap-1 !h-7 !px-2.5 text-[11.5px]">
-                {isBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                {isBusy ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
                 <span>{t('更新', 'Update')}</span>
               </button>
             ) : item.installed ? (
@@ -933,7 +932,7 @@ export function MarketplaceView({
               </span>
             ) : (
               <button type="button" disabled={isBusy} onClick={() => void handleInstallPlugin(item)} className="hs-btn-primary flex shrink-0 items-center gap-1 !h-7 !px-2.5 text-[11.5px]">
-                {isBusy ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                {isBusy ? <BrandOrbitLoader size={14} /> : <Download size={12} />}
                 <span>{t('安装', 'Install')}</span>
               </button>
             )}
@@ -973,7 +972,7 @@ export function MarketplaceView({
                 className="flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[11.5px] font-medium transition hover:border-[var(--border-strong)]"
                 style={{ background: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
               >
-                {isBinding ? <Loader2 size={12} className="animate-spin" /> : <Chrome size={12} style={{ color: 'var(--accent)' }} />}
+                {isBinding ? <BrandOrbitLoader size={14} /> : <Chrome size={12} style={{ color: 'var(--accent)' }} />}
                 <span>{t('浏览器一键配置', '1-Click Browser')}</span>
               </button>
               <button type="button" onClick={() => onOpenAccounts?.(item.id)} className="flex items-center gap-1 text-[11.5px] font-medium transition hover:underline" style={{ color: 'var(--text-secondary)' }}>
@@ -1056,11 +1055,11 @@ export function MarketplaceView({
               <button
                 type="button"
                 onClick={() => setViewTab('discover')}
-                className="h-[28px] rounded-[7px] px-3 text-[12.5px] font-medium transition"
+                className="h-[28px] rounded-[7px] border px-3 text-[12.5px] font-medium transition"
                 style={{
                   background: viewTab === 'discover' ? 'var(--bg-surface)' : 'transparent',
+                  borderColor: viewTab === 'discover' ? 'var(--border-default)' : 'transparent',
                   color: viewTab === 'discover' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  boxShadow: viewTab === 'discover' ? '0 1px 2px rgba(0,0,0,0.06)' : undefined,
                 }}
               >
                 {t('发现', 'Discover')}
@@ -1068,11 +1067,11 @@ export function MarketplaceView({
               <button
                 type="button"
                 onClick={() => setViewTab('installed')}
-                className="flex h-[28px] items-center gap-1.5 rounded-[7px] px-3 text-[12.5px] font-medium transition"
+                className="flex h-[28px] items-center gap-1.5 rounded-[7px] border px-3 text-[12.5px] font-medium transition"
                 style={{
                   background: viewTab === 'installed' ? 'var(--bg-surface)' : 'transparent',
+                  borderColor: viewTab === 'installed' ? 'var(--border-default)' : 'transparent',
                   color: viewTab === 'installed' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  boxShadow: viewTab === 'installed' ? '0 1px 2px rgba(0,0,0,0.06)' : undefined,
                 }}
               >
                 <span>{t('已安装', 'Installed')}</span>
@@ -1118,7 +1117,7 @@ export function MarketplaceView({
               className="hs-icon-btn !h-8 !w-8 border"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              {loading ? <Loader2 size={13.5} className="animate-spin" /> : <RefreshCw size={13.5} />}
+              {loading ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={13.5} />}
             </button>
           </div>
         </div>
@@ -1180,11 +1179,11 @@ export function MarketplaceView({
                   key={pill.id}
                   type="button"
                   onClick={() => setCategory(pill.id)}
-                  className="h-[26px] rounded-[7px] px-2.5 text-[12px] font-medium transition"
+                  className="h-[26px] rounded-[7px] border px-2.5 text-[12px] font-medium transition"
                   style={{
                     background: active ? 'var(--bg-surface)' : 'transparent',
+                    borderColor: active ? 'var(--border-default)' : 'transparent',
                     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : undefined,
                   }}
                 >
                   {pill.label}
@@ -1365,7 +1364,7 @@ export function MarketplaceView({
       {showLocalPkgModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={() => setShowLocalPkgModal(false)}>
           <div
-            className="w-full max-w-[520px] overflow-hidden rounded-[14px] border shadow-2xl"
+            className="w-full max-w-[520px] overflow-hidden rounded-[14px] border"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1404,7 +1403,7 @@ export function MarketplaceView({
                   onClick={() => void handleInstallLocalOrUrlPkg()}
                   className="hs-btn-primary flex items-center gap-1.5 !h-8 !px-3.5 text-[12.5px]"
                 >
-                  {installingPkg ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
+                  {installingPkg ? <BrandOrbitLoader size="xs" /> : <Link2 size={13} />}
                   <span>{t('立即安装', 'Install')}</span>
                 </button>
               </div>
@@ -1417,7 +1416,7 @@ export function MarketplaceView({
       {skillPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={() => setSkillPreview(null)}>
           <div
-            className="flex max-h-[80vh] w-full max-w-[680px] flex-col overflow-hidden rounded-[14px] border shadow-2xl"
+            className="flex max-h-[80vh] w-full max-w-[680px] flex-col overflow-hidden rounded-[14px] border"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
             onClick={(e) => e.stopPropagation()}
           >

@@ -1,5 +1,5 @@
 import {
-  ArrowUpCircle, Bell, Brain, Bug, ChevronDown, ChevronRight, Download, ExternalLink, Globe, LayoutGrid, Loader2, MousePointerClick, Plus,
+  ArrowUpCircle, Bell, Brain, Bug, ChevronDown, ChevronRight, Download, ExternalLink, Globe, LayoutGrid, MousePointerClick, Plus,
   RefreshCw, Search, SlidersHorizontal, Star, Store, Trash2, X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -40,6 +40,7 @@ import type {
   StarPromptStatus,
   ThemeMode,
 } from '../types'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 export type SettingsSection = 'general' | 'notifications' | 'computer' | 'agents' | 'memory' | 'network' | 'extensions' | 'updates' | `provider:${string}`
 /** Pages that can also configure a paired computer. */
@@ -707,7 +708,7 @@ export function SettingsView({
     return <>
       {missing.length > 0 && (isRemoteTarget || onOneClickSetupAgents) && <div className="set-note"><span className="flex-1">{t(`推荐安装 ${missing.map((a) => a.name).join(' 和 ')}`, `Recommended · ${missing.map((a) => a.name).join(' and ')}`)}</span>
         <button type="button" className={btn} disabled={autoSettingUpAgents || locked || effectiveAgents.some((a) => a.job?.status === 'running')} onClick={async () => { setAutoSettingUpAgents(true); try { await handleEffectiveOneClickSetup() } finally { setAutoSettingUpAgents(false) } }}>
-          {autoSettingUpAgents ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}{t('安装推荐的', 'Install recommended')}</button></div>}
+          {autoSettingUpAgents ? <BrandOrbitLoader size="xs" /> : <Download size={13} />}{t('安装推荐的', 'Install recommended')}</button></div>}
       <AgentDirectory key={targetHostId} agents={effectiveAgents} scrollable={isModal} query={directoryQuery} onQueryChange={setDirectoryQuery}
         locked={locked} onConfigure={(id) => go(`provider:${id}`)} onInstall={handleEffectiveInstallAgent}
         onUpdate={handleEffectiveUpdateAgent} onCancel={handleEffectiveCancelAgentJob} />
@@ -809,7 +810,7 @@ export function SettingsView({
       <div className="set-extra">
         <div className="flex flex-wrap items-center gap-2">
           <input type="url" aria-label={t('自建市场地址', 'Your own marketplace address')} value={customRegistryDraft} onChange={(e) => setCustomRegistryDraft(e.target.value)} placeholder={t('自建市场地址，留空使用官方市场', 'Your own address, or blank for the official one')} className="hs-input h-8 min-w-[200px] flex-1 px-2.5 text-[12.5px]" />
-          <button type="button" className={btn} disabled={savingRegistry || locked} onClick={() => void handleSaveRegistry(customRegistryDraft)}>{savingRegistry && <Loader2 size={13} className="animate-spin" />}{t('保存并同步', 'Save and sync')}</button>
+          <button type="button" className={btn} disabled={savingRegistry || locked} onClick={() => void handleSaveRegistry(customRegistryDraft)}>{savingRegistry && <BrandOrbitLoader size="xs" />}{t('保存并同步', 'Save and sync')}</button>
         </div>
         {marketSnap?.registryError && <p className="mt-1.5 text-[12.5px] text-[var(--danger)]">{marketSnap.registryError}</p>}
       </div>
@@ -839,7 +840,7 @@ export function SettingsView({
         onToast={onToast}
       />
     </Block>
-    <Block title={t('运行环境', 'Environment')} actions={<button type="button" className={btn} disabled={loadingDoctor || remoteOffline} onClick={() => void refreshDoctor(false)}><RefreshCw size={13} className={loadingDoctor ? 'animate-spin' : ''} />{t('重新检测', 'Check again')}</button>}>
+    <Block title={t('运行环境', 'Environment')} actions={<button type="button" className={btn} disabled={loadingDoctor || remoteOffline} onClick={() => void refreshDoctor(false)}>{loadingDoctor ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}{t('重新检测', 'Check again')}</button>}>
       {effectiveDoctorChecks.length > 0 && <Card>{effectiveDoctorChecks.map((c) => <Row key={c.name} title={c.name} detail={c.message}>{c.ok ? <Good>{t('正常', 'OK')}</Good> : <span className="font-medium text-[var(--danger)]">{t('需要处理', 'Needs attention')}</span>}</Row>)}</Card>}
     </Block>
     {!isRemoteTarget && (() => {
@@ -880,7 +881,7 @@ export function SettingsView({
                 onClick={() => void loadCrashLogs(crashLayer, crashPageNum)}
                 title={t('刷新日志列表', 'Refresh logs')}
               >
-                <RefreshCw size={13} className={loadingCrashes ? 'animate-spin' : ''} />
+                {loadingCrashes ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}
               </button>
               {counts.all > 0 && (
                 <button
@@ -1070,7 +1071,7 @@ export function SettingsView({
   const onProviders = section.startsWith('provider:')
   const remoteable = REMOTE_SECTIONS.includes(section) || onProviders
   const providerAgent = providerAgents.find((a) => `provider:${a.id}` === section)
-  const hostSelect = remoteable && visiblePeers.length > 0 && <label className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">{remoteLoading && <Loader2 size={13} className="animate-spin" />}{t('应用到', 'Applies to')}
+  const hostSelect = remoteable && visiblePeers.length > 0 && <label className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">{remoteLoading && <BrandOrbitLoader size="xs" />}{t('应用到', 'Applies to')}
               <select value={targetHostId} onChange={(e) => { setRemoteAgents([]); setDirectoryQuery(''); setShowAllAccounts(false); setTargetHostId(e.target.value) }} className="hs-input h-7.5 max-w-[170px] px-2 text-[13px]"><option value="local">{t('本机', 'This computer')}</option>
                 {visiblePeers.map((p) => <option key={p.hostId} value={p.hostId}>{p.name}{p.online ? '' : t('（离线）', ' (offline)')}</option>)}</select></label>
   return (
@@ -1164,7 +1165,7 @@ export function SettingsView({
             {hostSelect}
             {section === 'agents' && <>
               {outdatedAgentsCount > 1 && <button type="button" className={btn} disabled={locked} onClick={() => void handleEffectiveUpdateAgent('all')}>{t(`全部升级（${outdatedAgentsCount}）`, `Update all (${outdatedAgentsCount})`)}</button>}
-              <button type="button" className={btn} disabled={effectiveCheckingUpdates || refreshingAgents || remoteOffline} onClick={async () => { await handleRescanAgents(); await handleEffectiveCheckAgentUpdates() }}><RefreshCw size={13} className={effectiveCheckingUpdates || refreshingAgents ? 'animate-spin' : ''} />{t('检查更新', 'Check')}</button></>}
+              <button type="button" className={btn} disabled={effectiveCheckingUpdates || refreshingAgents || remoteOffline} onClick={async () => { await handleRescanAgents(); await handleEffectiveCheckAgentUpdates() }}>{effectiveCheckingUpdates || refreshingAgents ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}{t('检查更新', 'Check')}</button></>}
             {closeButton}
           </PageHead>
           <div key={section} className="set-scroll"><div className="set-body">

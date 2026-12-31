@@ -162,7 +162,7 @@ export function BrowserStage({ canvasRef, state, select, cursor, onSelectDone, o
     <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden" style={{ background: framed ? 'var(--bg-subtle)' : 'var(--bg-sheet)' }}>
       <div
         className={`absolute top-0 left-1/2 -translate-x-1/2 overflow-hidden ${framed ? 'rounded-[10px]' : ''}`}
-        style={{ width: w, height: h, boxShadow: framed ? 'var(--shadow-card)' : undefined }}
+        style={{ width: w, height: h }}
       >
         <canvas
           ref={canvasRef}
@@ -187,7 +187,7 @@ export function BrowserStage({ canvasRef, state, select, cursor, onSelectDone, o
             style={{ transform: `translate(${action!.x! * scale}px, ${action!.y! * scale}px)`, color: 'var(--fox)' }}
           >
             <span key={action!.at} className="animate-browser-ping absolute -top-3 -left-3 size-6 rounded-full" style={{ background: 'var(--fox)' }} />
-            <MousePointer2 size={18} fill="currentColor" stroke="#fff" strokeWidth={1.5} className="relative drop-shadow" />
+            <MousePointer2 size={18} fill="currentColor" stroke="#fff" strokeWidth={1.5} className="relative" />
           </div>
         )}
         {select && (
@@ -199,7 +199,7 @@ export function BrowserStage({ canvasRef, state, select, cursor, onSelectDone, o
               left: Math.max(4, Math.min(select.x * scale, w - Math.max(140, select.width * scale) - 4)),
               ...(select.y * scale > h * 0.6 ? { bottom: h - select.y * scale + 26 } : { top: select.y * scale + 2 }),
               minWidth: Math.max(140, select.width * scale), maxHeight: Math.max(120, h * 0.5),
-              background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-modal)', color: 'var(--text-primary)',
+              background: 'var(--bg-card)', borderColor: 'var(--border-default)', color: 'var(--text-primary)',
             }}
           >
             {select.options.map((o, i) => (

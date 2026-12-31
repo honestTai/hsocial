@@ -57,7 +57,6 @@ export const LiveNodeInspectorDrawer = memo(function LiveNodeInspectorDrawer({
       style={{
         borderColor: 'var(--border-default)',
         background: 'var(--bg-app)',
-        boxShadow: 'var(--shadow-drawer)',
       }}
     >
       {/* Compact Drawer Dismissal Bar */}

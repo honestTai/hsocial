@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Download, ExternalLink, Loader2, Search, X } from 'lucide-react'
+import { Check, ChevronRight, Download, ExternalLink, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { agentGroup, searchAgents, type AgentGroup } from '../lib/agent-directory'
 import { formatAgentJobMessage } from '../lib/agent-job-label'
@@ -6,6 +6,7 @@ import { openExternalUrl } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import type { AcpAgentInfo } from '../types'
 import { AgentMark } from './AgentMark'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface Props {
   agents: AcpAgentInfo[]
@@ -96,7 +97,7 @@ export function AgentDirectory({
             {detail && <div className="set-row-detail !text-[12px]">{detail}</div>}
           </div>
           {job ? <button type="button" className={action} disabled={locked} onClick={() => onCancel(ag.id)}>
-            <Loader2 size={13} className="animate-spin" />{t('取消', 'Cancel')}
+            <BrandOrbitLoader size="xs" />{t('取消', 'Cancel')}
           </button> : canUpdate ? <button type="button" className={action} disabled={locked} onClick={() => onUpdate(ag.id)}>
             {t('升级', 'Update')}
           </button> : !ag.installed && ag.supportsAutoInstall ? <button type="button" className={action} disabled={locked} onClick={() => onInstall(ag.id)}>

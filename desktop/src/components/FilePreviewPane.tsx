@@ -15,7 +15,6 @@ import {
   FolderOpen,
   Globe,
   Layers,
-  Loader2,
   Maximize2,
   RefreshCw,
   Upload,
@@ -55,6 +54,7 @@ import { HsocialMarkdownProse } from '../views/SessionView'
 import { useDesktopI18n } from '../lib/i18n'
 import { LazyPdfViewerStage } from '../app/workbench-registry'
 import { InfiniteCanvasStage, type SessionCanvasImageItem } from '../features/canvas/InfiniteCanvasStage'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export {
   extractPreviewableFilesFromText,
@@ -271,7 +271,7 @@ function PptxSlideStage({ slides, totalSlides, truncated }: { slides: PptxSlideD
       {/* 16:9 Slide Canvas */}
       <div className="flex flex-1 flex-col items-center justify-center overflow-auto p-5">
         <div
-          className="flex aspect-video w-full max-w-[780px] flex-col justify-between rounded-[14px] border p-8 shadow-md"
+          className="flex aspect-video w-full max-w-[780px] flex-col justify-between rounded-[14px] border p-8"
           style={{ background: '#ffffff', borderColor: 'var(--border-default)', color: '#111827' }}
         >
           <div className="space-y-4 overflow-y-auto">
@@ -454,7 +454,7 @@ function VideoPreviewStage({
           className="max-h-full min-h-0 max-w-full rounded-[12px] bg-black"
         />
       ) : (
-        <Loader2 size={20} className="animate-spin text-white/60" />
+        <BrandOrbitLoader size="sm" />
       )}
       <div className="shrink-0 text-[11.5px] text-white/60">{name}</div>
     </div>
@@ -506,7 +506,7 @@ function WordDocxStage({ base64, zoom }: { base64: string; zoom: number }) {
     styleEl.textContent = `
       :host { display: block; color: #111827; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
       .docx-wrapper { background: transparent !important; padding: 12px 0 !important; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-      .docx-wrapper > section.docx { background: #ffffff !important; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.10) !important; border-radius: 4px; }
+      .docx-wrapper > section.docx { background: #ffffff !important; border: 1px solid rgba(0, 0, 0, 0.1) !important; border-radius: 4px; }
     `
     shadow.appendChild(styleEl)
     const bodyMount = document.createElement('div')
@@ -551,7 +551,7 @@ function WordDocxStage({ base64, zoom }: { base64: string; zoom: number }) {
     <div ref={outerRef} className="relative h-full w-full overflow-auto px-3 py-3" style={{ background: 'var(--bg-subtle)' }}>
       {loading && (
         <div className="flex items-center justify-center gap-2 py-16 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-          <Loader2 size={15} className="animate-spin" />
+          <BrandOrbitLoader size="xs" />
           <span>正在渲染 Word 文档页面…</span>
         </div>
       )}
@@ -1336,7 +1336,7 @@ export const FilePreviewPane = memo(function FilePreviewPane({
     if (loading) {
       return (
         <div className="flex h-full items-center justify-center gap-2 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-          <Loader2 size={15} className="animate-spin" />
+          <BrandOrbitLoader size="xs" />
           <span className="tabular">{progress === null ? t('正在加载…', 'Loading…') : t(`正在加载 ${Math.round(progress * 100)}%`, `Loading ${Math.round(progress * 100)}%`)}</span>
         </div>
       )
@@ -1984,7 +1984,6 @@ export const FilePreviewPane = memo(function FilePreviewPane({
               style={{
                 background: 'var(--bg-sheet)',
                 borderColor: 'var(--border-default)',
-                boxShadow: 'var(--shadow-modal)',
               }}
               onClick={(e) => e.stopPropagation()}
             >

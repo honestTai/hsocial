@@ -1,8 +1,9 @@
-import { Bug, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react'
+import { Bug, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, ShieldCheck, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { openExternalUrl, openIssueDraft, rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import type { AcpSessionDetail, CrashLogEntry, DiagnosticIssuePreview, DoctorCheck, GhAuthStatus } from '../types'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export type FeedbackKind = 'bug' | 'crash' | 'agent' | 'feature'
 
@@ -354,7 +355,7 @@ function FeedbackForm({
               <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-card-soft)] px-3.5 py-2.5">
                 <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
                   <span>{t('即将提交的脱敏正文预览', 'Redacted Issue Markdown preview')}</span>
-                  {loadingPreview && <Loader2 size={11} className="animate-spin" />}
+                  {loadingPreview && <BrandOrbitLoader size={14} />}
                 </div>
                 {result?.preview?.body ? (
                   <pre className="font-mono-code max-h-[180px] overflow-auto text-[11.5px] leading-relaxed whitespace-pre-wrap break-words text-[var(--text-secondary)]">
@@ -436,7 +437,7 @@ function FeedbackForm({
                 onClick={() => void submitDirectGh()}
                 className="hs-btn-primary inline-flex h-8 items-center gap-1.5 px-3 text-[12.5px]"
               >
-                {submittingGh && <Loader2 size={13} className="animate-spin" />}
+                {submittingGh && <BrandOrbitLoader size="xs" />}
                 <span>{confirmDirect ? t('确认直接提 Issue', 'Confirm & create') : t('本机 gh 直接提 Issue', 'Submit via gh')}</span>
               </button>
             )}

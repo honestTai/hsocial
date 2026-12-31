@@ -75,7 +75,7 @@ function PairingApprovalDialog({ current, extraCount, onToast }: DialogProps) {
       <div
         role="dialog"
         aria-modal="true"
-        className="w-[430px] max-w-full rounded-[18px] border p-6 shadow-2xl"
+        className="w-[430px] max-w-full rounded-[18px] border p-6"
         style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)' }}
       >
         <div className="flex flex-col items-center text-center">
@@ -122,8 +122,8 @@ function PairingApprovalDialog({ current, extraCount, onToast }: DialogProps) {
                     disabled={busy || expired}
                     onClick={() => setGrant(mode)}
                     className={`rounded-[8px] border px-2 py-1.5 text-[11.5px] font-medium transition-colors ${
-                      grant === mode ? 'hs-btn-primary border-transparent' : 'hs-btn-surface'
-                    }`}
+ grant === mode ? 'hs-btn-primary border-transparent' : 'hs-btn-surface'
+ }`}
                   >
                     {mode === 'readonly'
                       ? t('只读', 'Read-only')
@@ -249,7 +249,7 @@ function MeshInviteApprovalDialog({ invite, extraCount, onToast }: InviteDialogP
       <div
         role="dialog"
         aria-modal="true"
-        className="w-[440px] max-w-full rounded-[18px] border p-6 shadow-2xl"
+        className="w-[440px] max-w-full rounded-[18px] border p-6"
         style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)' }}
       >
         <div className="flex flex-col items-center text-center">
@@ -292,8 +292,8 @@ function MeshInviteApprovalDialog({ invite, extraCount, onToast }: InviteDialogP
                   disabled={busy || expired || grantLocked}
                   onClick={() => setGrant(mode)}
                   className={`rounded-[8px] border px-2 py-1.5 text-[11.5px] font-medium transition-colors ${
-                    grant === mode ? 'hs-btn-primary border-transparent' : 'hs-btn-surface'
-                  }`}
+ grant === mode ? 'hs-btn-primary border-transparent' : 'hs-btn-surface'
+ }`}
                 >
                   {mode === 'readonly'
                     ? t('只读', 'Read-only')
@@ -387,7 +387,7 @@ function MobileLoginApprovalDialog({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-[420px] max-w-full rounded-[18px] border p-6 shadow-2xl"
+        className="w-[420px] max-w-full rounded-[18px] border p-6"
         style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)' }}
       >
         <div className="flex flex-col items-center text-center">
@@ -430,8 +430,8 @@ function MobileLoginApprovalDialog({
                   disabled={busy || expired}
                   onClick={() => setGrant(mode)}
                   className={`rounded-[8px] border px-2 py-1.5 text-[12px] font-medium transition-colors ${
-                    grant === mode ? 'hs-btn-primary border-transparent' : 'hs-btn-surface'
-                  }`}
+ grant === mode ? 'hs-btn-primary border-transparent' : 'hs-btn-surface'
+ }`}
                 >
                   {mode === 'readonly' ? t('只读查看', 'Read-only') : mode === 'full' ? t('完全访问', 'Full Access') : t('写入需确认', 'Confirm Writes')}
                 </button>

@@ -1,8 +1,9 @@
-import { Check, ChevronDown, GitBranch, GitCommitHorizontal, Loader2, Plus, RefreshCw, Search } from 'lucide-react'
+import { Check, ChevronDown, GitBranch, GitCommitHorizontal, Plus, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { branchChangeEvent, notifyProjectChange, workspaceRpc } from '../lib/execution'
 import { useDesktopI18n } from '../lib/i18n'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface Branches {
   projectId: string
@@ -200,7 +201,7 @@ function Picker({ hostId, projectId, hostName, projectName, branch, worktreePath
               onClick={() => setChoice(undefined)}>{t('取消', 'Cancel')}</button>
             <button type="button" disabled={busy || disabled || loading} className="hs-btn-primary flex items-center gap-1 px-3 py-1"
               onClick={() => void apply()}>
-              {busy && <Loader2 size={13} className="animate-spin" />}
+              {busy && <BrandOrbitLoader size="xs" />}
               {choice.kind === 'local' ? t('切换分支', 'Switch branch') : choice.kind === 'remote'
                 ? t('跟踪并切换', 'Track and switch') : t('创建并切换', 'Create and switch')}
             </button>
@@ -212,7 +213,7 @@ function Picker({ hostId, projectId, hostName, projectName, branch, worktreePath
               placeholder={t('搜索或新建分支', 'Find or create a branch')}
               className="min-w-0 flex-1 bg-transparent outline-none" />
             <button type="button" title={t('刷新分支', 'Refresh branches')} className="hs-icon-btn" disabled={loading}
-              onClick={() => notifyProjectChange(hostId, projectId)}><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /></button>
+              onClick={() => notifyProjectChange(hostId, projectId)}>{loading ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}</button>
           </div>
           {blocked && <p className="px-2 py-1 text-[var(--text-secondary)]">{blocked}</p>}
           {error && <p role="alert" className="px-2 py-2 text-[var(--danger)]">{error}</p>}

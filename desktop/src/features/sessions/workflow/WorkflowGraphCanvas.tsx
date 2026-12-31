@@ -1,6 +1,7 @@
 import { AlertCircle, Check, ChevronDown, GitMerge, WifiOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AgentMark } from '../../../components/AgentMark'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { OsGlyph } from '../../../components/OsGlyph'
 import { formatCollabDuration } from '../../../lib/collab-view'
 import { useDesktopI18n } from '../../../lib/i18n'
@@ -16,13 +17,14 @@ import {
   type WorkflowVisualStatus,
 } from './workflow-model'
 
-/** Concentric tiny rounded-square spinner matching RuntimeIconTile geometry. */
-function MiniSquareSpinner() {
+/** Concentric rounded-square brand orbit loader preserving semantic class contract. */
+function MiniSquareSpinner({ scope = 'local' }: { scope?: 'local' | 'device' }) {
   return (
-    <span className="ks-wf-sq-spinner" aria-hidden="true">
-      <span className="ks-wf-sq-spinner-beam" />
-      <span className="ks-wf-sq-spinner-core" />
-    </span>
+    <BrandOrbitLoader
+      size={13}
+      tone={scope === 'device' ? 'remote' : 'fox'}
+      className="ks-wf-sq-spinner"
+    />
   )
 }
 
@@ -49,7 +51,7 @@ export const WorkflowStatusBadge = memo(function WorkflowStatusBadge({
         className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-semibold"
         style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
       >
-        <span className="ks-live-orb ks-live-orb-warm" aria-hidden="true" />
+        <BrandOrbitLoader size={13} tone="fox" />
         <span>{customLabel ?? t('待确认', 'Waiting')}</span>
       </span>
     )
@@ -66,7 +68,7 @@ export const WorkflowStatusBadge = memo(function WorkflowStatusBadge({
           color: isLocal ? 'var(--fox-ink)' : 'var(--accent)',
         }}
       >
-        <MiniSquareSpinner />
+        <MiniSquareSpinner scope={scope} />
         <span>{liveSec && liveSec > 0 ? `${label} ${liveSec}s` : label}</span>
       </span>
     )
@@ -202,10 +204,8 @@ const WorkerNodeCard = memo(function WorkerNodeCard({
       } ${visualStatus === 'offline' ? 'opacity-75' : ''} ${dimmed ? 'opacity-45' : ''}`}
       style={{
         background: 'var(--bg-card)',
-        borderColor,
-        boxShadow: selected
-          ? '0 0 0 2.5px var(--accent-soft), var(--shadow-card)'
-          : 'var(--shadow-card)',
+        borderColor: selected ? 'var(--accent)' : borderColor,
+        outline: selected ? '1px solid var(--accent)' : undefined,
       }}
     >
       {portMode === 'vertical' ? (
@@ -862,7 +862,6 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
           style={{
             background: 'var(--bg-card)',
             borderColor: rootVisualStatus === 'running' ? 'var(--fox-border)' : 'var(--border-default)',
-            boxShadow: 'var(--shadow-card)',
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -1004,7 +1003,6 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
                         width: stackLanes ? '100%' : undefined,
                         background: 'var(--bg-card)',
                         borderColor: hostHighlighted ? 'var(--border-strong)' : 'var(--border-default)',
-                        boxShadow: 'var(--shadow-card)',
                       }}
                     >
                       <span
@@ -1186,7 +1184,6 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
               style={{
                 background: 'var(--bg-card)',
                 borderColor: joinBorderColor,
-                boxShadow: 'var(--shadow-card)',
               }}
             >
               <span

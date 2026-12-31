@@ -258,7 +258,7 @@ export function QuoteContextMenu({ onQuoteAdded, onOpenPreviewTarget }: QuoteCon
         background: 'var(--bg-card)',
         borderColor: 'var(--border-default)',
       }}
-      className="rounded-[10px] border p-1 shadow-lg"
+      className="rounded-[10px] border p-1"
     >
       <button
         type="button"

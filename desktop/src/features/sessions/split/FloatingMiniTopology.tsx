@@ -1,6 +1,6 @@
 import { ChevronDown, Maximize2, Network } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
-import { AgentMark } from '../../../components/AgentMark'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { OsGlyph } from '../../../components/OsGlyph'
 import { useDesktopI18n } from '../../../lib/i18n'
 import {
@@ -37,14 +37,11 @@ function miniEdgeClass(status: LiveTopologyStatus, kind: 'local_delegate' | 'cro
 
 function MiniSpinner({ scope }: { scope: 'local' | 'device' }) {
   return (
-    <span
+    <BrandOrbitLoader
+      size={14}
+      tone={scope === 'local' ? 'fox' : 'remote'}
       className="ks-wf-sq-spinner shrink-0"
-      style={{ color: scope === 'local' ? 'var(--fox-ink)' : 'var(--accent)' }}
-      aria-hidden="true"
-    >
-      <span className="ks-wf-sq-spinner-beam" />
-      <span className="ks-wf-sq-spinner-core" />
-    </span>
+    />
   )
 }
 
@@ -112,8 +109,7 @@ export const FloatingMiniTopology = memo(function FloatingMiniTopology({
         className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-1.5"
         style={{
           background: 'var(--bg-card)',
-          borderColor: snapshot.waitingCount > 0 ? 'var(--warning)' : 'var(--border-default)',
-          boxShadow: 'var(--shadow-card-hover)',
+          borderColor: snapshot.waitingCount > 0 ? 'var(--warning)' : 'var(--border-strong)',
         }}
       >
         <button
@@ -153,8 +149,7 @@ export const FloatingMiniTopology = memo(function FloatingMiniTopology({
       style={{
         width: cardWidth,
         background: 'var(--bg-card)',
-        borderColor: 'var(--border-default)',
-        boxShadow: 'var(--shadow-card-hover)',
+        borderColor: 'var(--border-strong)',
       }}
     >
       {/* Floating Header */}
@@ -272,25 +267,23 @@ export const FloatingMiniTopology = memo(function FloatingMiniTopology({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2">
-                    <AgentMark agentId={node.agentId} size={22} />
+                    <BrandOrbitLoader
+                      kind="agent"
+                      agentId={node.agentId}
+                      size={26}
+                      loading={node.status === 'running'}
+                      tone={node.hostId === 'local' ? 'fox' : 'remote'}
+                    />
                     <span className="truncate text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {node.agentLabel}
                     </span>
                   </span>
                   {node.status === 'running' ? (
-                    <span
+                    <BrandOrbitLoader
+                      size={18}
+                      tone={node.hostId === 'local' ? 'fox' : 'remote'}
                       className="ks-wf-sq-spinner shrink-0"
-                      style={{
-                        width: 18,
-                        height: 18,
-                        borderRadius: 4,
-                        color: node.hostId === 'local' ? 'var(--fox-ink)' : 'var(--accent)',
-                      }}
-                      aria-hidden="true"
-                    >
-                      <span className="ks-wf-sq-spinner-beam" />
-                      <span className="ks-wf-sq-spinner-core" style={{ inset: 3, borderRadius: 2.5 }} />
-                    </span>
+                    />
                   ) : (
                     <span
                       className="h-3.5 w-3.5 shrink-0 rounded-full"

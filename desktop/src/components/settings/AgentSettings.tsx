@@ -1,4 +1,4 @@
-import { ExternalLink, KeyRound, Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { ExternalLink, KeyRound, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { openExternalUrl, subscribeEvents } from '../../lib/api'
 import { workspaceRpc, type ExecutionWorkspace } from '../../lib/execution'
@@ -8,6 +8,7 @@ import { AgentMark } from '../AgentMark'
 import { getModelEffortInfo } from '../AgentModelPicker'
 import { EffortSlider } from '../EffortSlider'
 import { Block, Card, Row, Segmented, Toggle } from './kit'
+import { BrandOrbitLoader } from '../BrandOrbitLoader'
 
 type Toast = (kind: 'success' | 'error' | 'info', title: string, detail?: string) => void
 type Login = { state: 'idle' | 'waiting' | 'done' | 'error'; url?: string | null; code?: string | null; paste?: boolean; error?: string | null; supported?: boolean; signedIn?: boolean | null; account?: string | null }
@@ -175,7 +176,7 @@ export function AgentAccount({
             {canLogin && (waiting
               ? <button type="button" className="hs-btn-surface h-7.5 px-2.5 text-[12px]" onClick={() => void run(() => call('cancel'))}>{t('取消', 'Cancel')}</button>
               : <button type="button" className={`${isSignedIn ? 'hs-btn-surface' : 'hs-btn-primary'} inline-flex h-7.5 items-center gap-1 px-2.5 text-[12px]`} disabled={busy || locked} onClick={() => void start()}>
-                  {busy && <Loader2 size={12} className="animate-spin" />}
+                  {busy && <BrandOrbitLoader size={14} />}
                   {isSignedIn ? t('换号', 'Switch') : t('登录', 'Sign in')}
                 </button>
             )}
@@ -183,7 +184,7 @@ export function AgentAccount({
               <span className="prov-using"><i />{t('使用中', 'In use')}</span>
             ) : onUseOfficial && (
               <button type="button" className="hs-btn-surface h-7.5 px-3 text-[12.5px]" disabled={switching || locked} onClick={onUseOfficial}>
-                {switching ? <Loader2 size={13} className="animate-spin" /> : t('切回官方', 'Use official')}
+                {switching ? <BrandOrbitLoader size="xs" /> : t('切回官方', 'Use official')}
               </button>
             )}
           </div>
@@ -207,7 +208,7 @@ export function AgentAccount({
       <div className="flex flex-wrap items-center gap-1.5">
         {canLogin && (waiting ? <button type="button" className="hs-btn-surface h-7.5 px-3 text-[12.5px]" onClick={() => void run(() => call('cancel'))}>{t('取消', 'Cancel')}</button>
           : <button type="button" className={`${isSignedIn ? 'hs-btn-surface' : 'hs-btn-primary'} inline-flex h-7.5 items-center gap-1.5 px-3 text-[12.5px]`} disabled={busy || locked} onClick={() => void start()}>
-            {busy && <Loader2 size={13} className="animate-spin" />}{isSignedIn ? t('切换账号', 'Switch account') : t('登录账号', 'Sign in')}</button>)}
+            {busy && <BrandOrbitLoader size="xs" />}{isSignedIn ? t('切换账号', 'Switch account') : t('登录账号', 'Sign in')}</button>)}
         {onDiscoverModels && needsDiscovery && !agent.gateway && (
           <button
             type="button"
@@ -215,7 +216,7 @@ export function AgentAccount({
             onClick={() => void handleDiscover()}
             className="set-btn-main !h-7.5 !px-3 !text-[12px]"
           >
-            {discovering ? <Loader2 size={12.5} className="animate-spin" /> : <RefreshCw size={12.5} />}
+            {discovering ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={12.5} />}
             <span>{discovering ? t('正在读取…', 'Loading…') : t('读取可用模型', 'Load models')}</span>
           </button>
         )}
@@ -294,7 +295,7 @@ export function AgentBehaviour({
             onClick={() => void handleRefresh()}
             className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-45"
           >
-            <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
+            {refreshing ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
             <span>
               {isCliDefaultOnly
                 ? t('读取可用模型', 'Load models')
@@ -353,7 +354,7 @@ export function AgentBehaviour({
               onClick={() => void handleRefresh()}
               className="hs-btn-surface inline-flex h-7.5 items-center gap-1.5 px-3 text-[12px]"
             >
-              <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
+              {refreshing ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
               <span>{t('读取模型和强度', 'Load models & effort')}</span>
             </button>
           </Row>
@@ -414,7 +415,7 @@ export function MemoryPage({ hostId, locked, onToast }: { hostId: string; locked
     setEditing(null)
   }
   if (error) return <p role="alert" className="set-note-bad">{t(`读取失败：${error}`, `Could not load: ${error}`)}</p>
-  if (!state) return <Loader2 size={18} className="mx-auto mt-16 animate-spin text-[var(--text-tertiary)]" />
+  if (!state) return <BrandOrbitLoader size="md" className="mx-auto mt-16" />
   return <>
     <Card><Row title={t('记住我的偏好', 'Remember my preferences')} detail={t('对任何一个智能体说“记住……”，其他智能体也会知道。新会话生效。', 'Tell any agent to remember something and all of them know it, from the next session on.')}>
       <Toggle checked={state.enabled} disabled={locked} label={t('记住我的偏好', 'Remember my preferences')} onChange={(enabled) => void call('memory.enable', { enabled })} /></Row></Card>

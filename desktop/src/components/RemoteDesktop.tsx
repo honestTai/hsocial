@@ -1,10 +1,11 @@
-import { Command, Loader2, Maximize2, Minimize2, MonitorUp, X } from 'lucide-react'
+import { Command, Maximize2, Minimize2, MonitorUp, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { BridgeError, rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import { chord, codecOf, FINAL_CODES, KeyMapper, parsePacket, type DesktopDisplay, type InputEvent } from '../lib/remote-desktop'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 const IS_MAC = /mac/i.test(navigator.userAgent)
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]
@@ -347,7 +348,7 @@ export function RemoteDesktop({ hostId, name, platform, onClose }: { hostId: str
             <Command size={13} />{t('快捷键', 'Keys')}
           </button>
           {menu && (
-            <div role="menu" className="absolute top-8 right-0 z-10 w-[190px] rounded-[10px] border border-white/10 bg-[#232327] p-1 shadow-xl">
+            <div role="menu" className="absolute top-8 right-0 z-10 w-[190px] rounded-[10px] border border-white/10 bg-[#232327] p-1">
               {combos.map(([label, events]) => (
                 <button key={label} type="button" role="menuitem" className="block w-full rounded-[6px] px-2.5 py-1.5 text-left text-[12px] text-white/85 hover:bg-white/10"
                   onClick={() => { flush(events); setMenu(false); rootRef.current?.focus() }}>{label}</button>
@@ -376,7 +377,7 @@ export function RemoteDesktop({ hostId, name, platform, onClose }: { hostId: str
         />
         {state !== 'live' && (
           <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
-            {state === 'connecting' && <Loader2 size={22} className="animate-spin text-white/60" />}
+            {state === 'connecting' && <BrandOrbitLoader size="sm" tone="remote" />}
             {state === 'ended' && endedCode === 'free_relay_desktop_disabled' && (
               <div className="text-[15px] font-semibold text-white">
                 {t('官方免费中继不支持远程桌面', 'Remote Desktop unavailable on free relay')}

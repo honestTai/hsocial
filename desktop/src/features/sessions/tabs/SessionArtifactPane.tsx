@@ -1,10 +1,11 @@
-import { Loader2, MessageSquare } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import { Suspense, memo } from 'react'
 import { LazyFilePreviewPane } from '../../../app/workbench-registry'
 import type { SessionCanvasImageItem } from '../../canvas/InfiniteCanvasStage'
 import { useDesktopI18n } from '../../../lib/i18n'
 import type { ChatArtifact } from '../../../lib/session-artifacts'
 import type { SessionWorkspaceTab } from './session-tabs'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 
 interface SessionArtifactPaneProps {
   tabs: readonly SessionWorkspaceTab[]
@@ -63,7 +64,7 @@ export const SessionArtifactPane = memo(function SessionArtifactPane({
               <Suspense
                 fallback={
                   <div className="flex h-full items-center justify-center gap-2 text-[13px]" style={{ color: 'var(--text-tertiary)' }}>
-                    <Loader2 size={15} className="animate-spin" style={{ color: 'var(--fox)' }} />
+                    <BrandOrbitLoader size="xs" />
                     <span>{t('正在打开预览…', 'Loading preview…')}</span>
                   </div>
                 }
@@ -86,7 +87,7 @@ export const SessionArtifactPane = memo(function SessionArtifactPane({
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13.5px]" role="status">
                 {tab.pendingAfter !== undefined && (
-                  <Loader2 size={20} className="motion-safe:animate-spin" style={{ color: 'var(--fox)' }} />
+                  <BrandOrbitLoader size="sm" />
                 )}
                 <div style={{ color: 'var(--text-primary)' }}>
                   {tab.pendingAfter !== undefined

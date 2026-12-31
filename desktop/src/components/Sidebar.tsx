@@ -1,6 +1,7 @@
 import { formatShortcut } from '../lib/shortcut'
 import { DeviceMetricsBadge } from '../features/sidebar/DeviceMetricsBadge'
 import { buildSidebarSessionIndex } from '../features/sidebar/sidebar-index'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { SmoothCollapse } from './SmoothCollapse'
 import {
   Archive,
@@ -721,21 +722,20 @@ export const Sidebar = memo(function Sidebar({
     <aside
       aria-label={t('会话与工作区侧边栏', 'Sessions & workspace sidebar')}
       className={`flex h-full shrink-0 select-none flex-col ${
-        floating ? 'fixed inset-y-0 left-0 z-30 max-w-[85vw] border-r' : 'relative'
-      }`}
+ floating ? 'fixed inset-y-0 left-0 z-30 max-w-[85vw] border-r' : 'relative'
+ }`}
       style={{
         width,
         background: 'var(--bg-sidebar)',
-        borderColor: floating ? 'var(--border-default)' : 'transparent',
-        boxShadow: floating ? '14px 0 38px -10px rgba(0, 0, 0, 0.22)' : undefined,
+        borderColor: floating ? 'var(--border-strong)' : 'transparent',
       }}
     >
       {/* Top Window Bar (macOS traffic-light safe) */}
       <div
         data-tauri-drag-region
         className={`flex h-[46px] shrink-0 items-center justify-between gap-1 px-2.5 ${
-          isMacNative ? 'pl-[76px]' : ''
-        }`}
+ isMacNative ? 'pl-[76px]' : ''
+ }`}
       >
         <div className="flex items-center gap-0.5">
           <button
@@ -1192,8 +1192,7 @@ export const Sidebar = memo(function Sidebar({
                     className="absolute right-0 z-40 mt-1 w-[210px] rounded-[10px] border p-1 text-[12px]"
                     style={{
                       background: 'var(--bg-card)',
-                      borderColor: 'var(--border-default)',
-                      boxShadow: 'var(--picker-shadow)',
+                      borderColor: 'var(--border-strong)',
                     }}
                   >
                     <div className="px-2 py-1 text-[10.5px] font-medium" style={{ color: 'var(--text-tertiary)' }}>
@@ -1468,7 +1467,13 @@ export const Sidebar = memo(function Sidebar({
                                         aria-hidden="true"
                                       />
                                     )}
-                                    <AgentMark agentId={s.agentId} size={depth > 0 ? 12 : 13.5} />
+                                    <BrandOrbitLoader
+                                      kind="agent"
+                                      agentId={s.agentId}
+                                      size={depth > 0 ? 17 : 19}
+                                      loading={isRunning}
+                                      tone={grp.hostId !== 'local' ? 'remote' : 'fox'}
+                                    />
                                     <span className="min-w-0 flex-1 truncate">{displayLabel}</span>
                                     {escalated && (
                                       <span
@@ -1507,9 +1512,9 @@ export const Sidebar = memo(function Sidebar({
                                             : t('正在与子智能体协作', 'Collaborating with sub-agent')
                                         }
                                       >
-                                        <span
-                                          className={`ks-live-orb shrink-0 ${s.activeCollab.scope === 'device' ? 'ks-live-orb-cool' : 'ks-live-orb-warm'}`}
-                                          aria-hidden="true"
+                                        <BrandOrbitLoader
+                                          size={12}
+                                          tone={s.activeCollab.scope === 'device' ? 'remote' : 'fox'}
                                         />
                                         <span className="truncate">
                                           {s.activeCollab.scope === 'device'
@@ -2174,7 +2179,13 @@ export const Sidebar = memo(function Sidebar({
                                     aria-hidden="true"
                                   />
                                 )}
-                                <AgentMark agentId={s.agentId} size={depth > 0 ? 12.5 : 14} />
+                                <BrandOrbitLoader
+                                  kind="agent"
+                                  agentId={s.agentId}
+                                  size={depth > 0 ? 17 : 19}
+                                  loading={isRunning}
+                                  tone={hostId !== 'local' ? 'remote' : 'fox'}
+                                />
                                 <span className="min-w-0 flex-1 truncate">{s.title}</span>
                                 {isRunning && s.activeCollab && (
                                   <span
@@ -2190,9 +2201,9 @@ export const Sidebar = memo(function Sidebar({
                                         : t('正在与子智能体协作', 'Collaborating with sub-agent')
                                     }
                                   >
-                                    <span
-                                      className={`ks-live-orb shrink-0 ${s.activeCollab.scope === 'device' ? 'ks-live-orb-cool' : 'ks-live-orb-warm'}`}
-                                      aria-hidden="true"
+                                    <BrandOrbitLoader
+                                      size={12}
+                                      tone={s.activeCollab.scope === 'device' ? 'remote' : 'fox'}
                                     />
                                     <span className="truncate">
                                       {s.activeCollab.scope === 'device'
@@ -2491,7 +2502,7 @@ export const Sidebar = memo(function Sidebar({
                                     color: 'var(--text-secondary)',
                                   }}
                                 >
-                                  <span className="ks-live-orb ks-live-orb-cool" aria-hidden="true" />
+                                  <BrandOrbitLoader size={12} tone="remote" />
                                   <span>{t('协作中', 'Active')}</span>
                                 </span>
                               )}
@@ -2595,7 +2606,6 @@ export const Sidebar = memo(function Sidebar({
           style={{
             background: 'var(--bg-surface)',
             borderColor: 'var(--border-default)',
-            boxShadow: 'var(--shadow-card)',
           }}
         >
           <div className="flex items-start justify-between gap-1.5">
@@ -2740,7 +2750,7 @@ export const Sidebar = memo(function Sidebar({
           {(agentUpdatesCount > 0 || !doctorOk || updaterStatus?.updateAvailable) && (
             <span
               className="absolute top-1.5 right-1.5 h-[7px] w-[7px] rounded-full"
-              style={{ background: !doctorOk ? 'var(--attention-dot)' : 'var(--fox)', boxShadow: '0 0 0 1.5px var(--bg-sidebar)' }}
+              style={{ background: !doctorOk ? 'var(--attention-dot)' : 'var(--fox)', outline: '1.5px solid var(--bg-sidebar)' }}
             />
           )}
         </button>
@@ -2756,8 +2766,7 @@ export const Sidebar = memo(function Sidebar({
             left: Math.min(rowMenu.x, window.innerWidth - 200),
             top: Math.min(rowMenu.y, window.innerHeight - 210),
             background: 'var(--bg-card)',
-            borderColor: 'var(--border-default)',
-            boxShadow: '0 12px 32px -8px rgb(0 0 0 / 22%)',
+            borderColor: 'var(--border-strong)',
           }}
         >
           {(() => {

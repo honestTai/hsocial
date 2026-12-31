@@ -11,6 +11,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MonitorScope, MonitorViewMode, SplitPaneLayout, SplitPaneSlot } from '../../../app/useSplitMonitor'
 import { AgentMark } from '../../../components/AgentMark'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { OsGlyph } from '../../../components/OsGlyph'
 import { rpc } from '../../../lib/api'
 import { inspectPermissionDetails, type PermissionEntry } from '../../../lib/approval-guard'
@@ -349,7 +350,7 @@ const SplitMonitorPaneCard = memo(function SplitMonitorPaneCard({
   return (
     <div
       className="flex min-h-0 flex-col overflow-hidden rounded-[12px] border"
-      style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card)', boxShadow: 'var(--shadow-card)' }}
+      style={{ borderColor: 'var(--border-default)', background: 'var(--bg-card)' }}
     >
       {/* Pane Header */}
       <div
@@ -357,7 +358,15 @@ const SplitMonitorPaneCard = memo(function SplitMonitorPaneCard({
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}
       >
         <OsGlyph platform={panePlatform} headless={paneHeadless} size={12.5} style={{ color: 'var(--text-secondary)' }} />
-        {selectedOption && <AgentMark agentId={selectedOption.session.agentId} size={13.5} />}
+        {selectedOption && (
+          <BrandOrbitLoader
+            kind="agent"
+            agentId={selectedOption.session.agentId}
+            size={20}
+            loading={paneStatus === 'running'}
+            tone={slot.hostId === 'local' ? 'fox' : 'remote'}
+          />
+        )}
         <select
           value={slotValue}
           onChange={(e) => {
@@ -520,10 +529,7 @@ const SplitMonitorPaneCard = memo(function SplitMonitorPaneCard({
           </div>
         ) : loading && messages.length === 0 ? (
           <div className="flex h-full items-center justify-center gap-2" style={{ color: 'var(--text-tertiary)' }}>
-            <span className="ks-wf-sq-spinner" style={{ color: 'var(--fox-ink)' }} aria-hidden="true">
-              <span className="ks-wf-sq-spinner-beam" />
-              <span className="ks-wf-sq-spinner-core" />
-            </span>
+            <BrandOrbitLoader size="xs" tone={slot.hostId === 'local' ? 'fox' : 'remote'} />
             <span>{t('同步会话…', 'Syncing…')}</span>
           </div>
         ) : messages.length === 0 ? (
@@ -594,10 +600,7 @@ const SplitMonitorPaneCard = memo(function SplitMonitorPaneCard({
             title={t('发送', 'Send')}
           >
             {sending ? (
-              <span className="ks-wf-sq-spinner" style={{ color: 'var(--on-fill)' }} aria-hidden="true">
-                <span className="ks-wf-sq-spinner-beam" />
-                <span className="ks-wf-sq-spinner-core" style={{ background: 'var(--fill-ink)' }} />
-              </span>
+              <BrandOrbitLoader size={14} tone={slot.hostId === 'local' ? 'fox' : 'remote'} />
             ) : (
               <Send size={12} />
             )}

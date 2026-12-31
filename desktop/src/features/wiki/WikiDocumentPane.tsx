@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Hash,
   Link2,
-  Loader2,
   Maximize2,
   MessageSquare,
   Network,
@@ -24,6 +23,7 @@ import type { WikiGraphData, WikiPageDetail, WikiVaultSummary } from '../../type
 import { formatWikiVaultName } from './WikiControls'
 import { formatUpdatedShort, type WikiDraft } from './useWikiWorkspace'
 import { WikiGraphCanvas } from './WikiGraphCanvas'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 interface WikiDocumentPaneProps {
   activeVault: WikiVaultSummary | null
@@ -171,7 +171,7 @@ export function WikiDocumentPane({
                   className="inline-flex h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-medium transition hover:opacity-90 disabled:opacity-45"
                   style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
                 >
-                  {saving ? <Loader2 size={12} className="shrink-0 animate-spin" /> : <Save size={12} className="shrink-0" />}
+                  {saving ? <BrandOrbitLoader size={14} /> : <Save size={12} className="shrink-0" />}
                   <span>{t('保存', 'Save')}</span>
                 </button>
               </>
@@ -303,7 +303,7 @@ export function WikiDocumentPane({
             </div>
           ) : loadingPage ? (
             <div className="flex h-full items-center justify-center gap-2 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-              <Loader2 size={14} className="animate-spin" />
+              <BrandOrbitLoader size="xs" />
               <span>{t('读取词条…', 'Loading page…')}</span>
             </div>
           ) : !pageDetail ? (

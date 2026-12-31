@@ -1,4 +1,4 @@
-import { Check, Download, Folder, Loader2, RefreshCw, Search, X } from 'lucide-react'
+import { Check, Download, Folder, RefreshCw, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
@@ -8,6 +8,7 @@ import type {
   ImportExternalSessionsResp,
   ScanExternalSessionsResp,
 } from '../types'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface ImportSessionsModalProps {
   open: boolean
@@ -149,7 +150,7 @@ export function ImportSessionsModal({ open, onClose, onImported, onToast }: Impo
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'var(--scrim)' }}>
       <div
         className="flex max-h-[82vh] w-full max-w-[660px] flex-col overflow-hidden rounded-[16px] border"
-        style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: 'var(--picker-shadow)' }}
+        style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b px-5 py-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -212,7 +213,7 @@ export function ImportSessionsModal({ open, onClose, onImported, onToast }: Impo
             className="inline-flex h-7 items-center gap-1 rounded-[7px] border px-2 text-[11.5px] transition hover:bg-[var(--bg-hover)]"
             style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
           >
-            <RefreshCw size={11.5} className={loading ? 'animate-spin' : ''} />
+            {loading ? <BrandOrbitLoader size={14} /> : <RefreshCw size={11.5} />}
             <span>{t('重新扫描', 'Rescan')}</span>
           </button>
         </div>
@@ -239,7 +240,7 @@ export function ImportSessionsModal({ open, onClose, onImported, onToast }: Impo
         <div className="min-h-[240px] flex-1 overflow-y-auto px-5 py-2">
           {loading ? (
             <div className="flex h-[220px] items-center justify-center gap-2 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-              <Loader2 size={15} className="animate-spin" />
+              <BrandOrbitLoader size="xs" />
               <span>{t('正在扫描本机 CLI 会话目录…', 'Scanning local CLI session stores…')}</span>
             </div>
           ) : error ? (
@@ -349,7 +350,7 @@ export function ImportSessionsModal({ open, onClose, onImported, onToast }: Impo
               className="inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-45"
               style={{ background: 'var(--fill-ink)', color: 'var(--on-fill)' }}
             >
-              {importing ? <Loader2 size={12.5} className="animate-spin" /> : <Download size={12.5} />}
+              {importing ? <BrandOrbitLoader size="xs" /> : <Download size={12.5} />}
               <span>{t(`导入已选 (${selectedIds.size})`, `Import (${selectedIds.size})`)}</span>
             </button>
           </div>

@@ -1,4 +1,4 @@
-import { Check, ExternalLink, KeyRound, Loader2, Plus, Share2, ShieldAlert, X } from 'lucide-react'
+import { Check, ExternalLink, KeyRound, Plus, Share2, ShieldAlert, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { openExternalUrl } from '../../lib/api'
 import { useDesktopI18n } from '../../lib/i18n'
@@ -25,6 +25,7 @@ import {
   resolveCatalogCategories,
   toggleScopeId,
 } from './mcp-helpers'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 type DirectoryAuthFilter = 'all' | 'oauth' | 'instant' | 'api_key'
 
@@ -294,7 +295,7 @@ export function McpDiscoverView({
               }}
               className="hs-btn-primary flex h-7 shrink-0 items-center gap-1 !px-3 text-[11.5px]"
             >
-              {(busyId === 'google' || google?.signingIn) && <Loader2 size={11.5} className="animate-spin" />}
+              {(busyId === 'google' || google?.signingIn) && <BrandOrbitLoader size={14} />}
               <span>
                 {google?.expired
                   ? t('重新连接', 'Reconnect')
@@ -455,12 +456,12 @@ export function McpDiscoverView({
                   }}
                   className="hs-btn-surface flex h-7 shrink-0 items-center gap-1 px-2.5 text-[11.5px]"
                 >
-                  {isBusy ? <Loader2 size={11.5} className="animate-spin" /> : <Share2 size={11} />}
+                  {isBusy ? <BrandOrbitLoader size={14} /> : <Share2 size={11} />}
                   <span>{t('共享给全部', 'Share')}</span>
                 </button>
               ) : isSigningIn ? (
                 <span className="inline-flex h-7 shrink-0 items-center gap-1 text-[11.5px]" style={{ color: 'var(--warning)' }}>
-                  <Loader2 size={11.5} className="animate-spin" />
+                  <BrandOrbitLoader size={14} />
                   <span>{t('授权中', 'Authorizing')}</span>
                 </span>
               ) : needsOAuthLogin ? (
@@ -473,7 +474,7 @@ export function McpDiscoverView({
                   }}
                   className="hs-btn-primary flex h-7 shrink-0 items-center gap-1 !px-2.5 text-[11.5px]"
                 >
-                  {isBusy && <Loader2 size={11.5} className="animate-spin" />}
+                  {isBusy && <BrandOrbitLoader size={14} />}
                   <span>{isRemoteHost ? t('代办授权', 'Authorize') : t('授权登录', 'Sign in')}</span>
                 </button>
               ) : (
@@ -499,7 +500,7 @@ export function McpDiscoverView({
                     : 'hs-btn-surface flex h-7 shrink-0 items-center gap-1 px-2.5 text-[11.5px]'
                 }
               >
-                {isBusy && <Loader2 size={11.5} className="animate-spin" />}
+                {isBusy && <BrandOrbitLoader size={14} />}
                 <span>
                   {tpl.authMode === 'oauth' && !isCommunity
                     ? isRemoteHost
@@ -776,7 +777,6 @@ export function McpDiscoverView({
             style={{
               background: 'var(--bg-surface)',
               borderColor: 'var(--border-default)',
-              boxShadow: 'var(--shadow-modal)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -885,7 +885,7 @@ export function McpDiscoverView({
                     disabled={savingKeyAdd}
                     className="hs-btn-primary flex items-center gap-1.5 !h-8.5 !px-4 text-[12.5px]"
                   >
-                    {savingKeyAdd && <Loader2 size={12.5} className="animate-spin" />}
+                    {savingKeyAdd && <BrandOrbitLoader size="xs" />}
                     <span>{t('保存并添加', 'Save & Add')}</span>
                   </button>
                 </div>

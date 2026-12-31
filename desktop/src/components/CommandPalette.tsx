@@ -260,7 +260,7 @@ export function CommandPalette({
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[12vh] backdrop-blur-[2px]" onClick={onClose}>
       <div
-        className="w-full max-w-[540px] overflow-hidden rounded-[14px] border shadow-2xl"
+        className="w-full max-w-[540px] overflow-hidden rounded-[14px] border"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         onClick={(e) => e.stopPropagation()}
       >

@@ -105,7 +105,7 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
               background: '#ffffff',
               borderRadius: 14,
               padding: 22,
-              boxShadow: '0 0 0 0.5px rgba(0,0,0,0.1), 0 8px 24px rgba(0,0,0,0.08)',
+              border: '1px solid rgba(0,0,0,0.12)',
             }}
           >
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#d8423b' }}>工作台界面发生渲染异常</h2>

@@ -13,7 +13,6 @@ import {
   FolderOpen,
   FolderPlus,
   GitFork,
-  Loader2,
   MessageSquare,
   Trash2,
 } from 'lucide-react'
@@ -31,6 +30,7 @@ import type {
 import { AgentMark } from '../components/AgentMark'
 import { HsocialComposer } from '../components/HsocialComposer'
 import { OsGlyph, peerTransportLabel } from '../components/OsGlyph'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 function formatCompletedAgo(iso: string, isRunning: boolean, isEn: boolean): string {
   if (isRunning) return isEn ? 'Running…' : '运行中…'
@@ -338,7 +338,7 @@ export function NewSessionView({
                       className="hs-btn-ghost flex h-7.5 items-center gap-1 px-2.5 text-[11.5px]"
                       style={{ color: 'var(--danger)' }}
                     >
-                      <Loader2 size={11.5} className="animate-spin" />
+                      <BrandOrbitLoader size={14} />
                       <span>{t('取消', 'Cancel')}</span>
                     </button>
                   )
@@ -524,7 +524,7 @@ export function NewSessionView({
                     title={activeProject?.path || t('选择此设备上的项目', 'Choose a project on this device')}
                   >
                     {pickingFolder ? (
-                      <Loader2 size={12.5} className="animate-spin" />
+                      <BrandOrbitLoader size="xs" />
                     ) : activeProject?.isGit ? (
                       <FolderGit2 size={12.5} style={{ color: 'var(--accent)' }} />
                     ) : (
@@ -712,7 +712,6 @@ export function NewSessionView({
                 style={{
                   background: 'var(--bg-surface)',
                   color: 'var(--text-primary)',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.06)',
                 }}
               >
                 <MessageSquare size={12} />

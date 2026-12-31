@@ -272,11 +272,9 @@ export function DynamicIslandHud() {
           style={{
             background: '#000',
             borderRadius: open ? '0 0 24px 24px' : '0 0 14px 14px',
-            boxShadow: open
-              ? '0 14px 36px -6px rgba(0, 0, 0, 0.52), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08)'
-              : '0 0 0 0 rgba(0, 0, 0, 0)',
-            willChange: 'border-radius, box-shadow',
-            transition: `border-radius ${morphMs}ms ${morphEase}, box-shadow ${morphMs}ms ease-out`,
+            borderBottom: open ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid transparent',
+            willChange: 'border-radius',
+            transition: `border-radius ${morphMs}ms ${morphEase}, border-color ${morphMs}ms ease-out`,
           }}
         >
           {/* The middle stays empty behind the camera housing. */}

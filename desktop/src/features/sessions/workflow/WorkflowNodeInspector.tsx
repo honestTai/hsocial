@@ -12,10 +12,10 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AgentMark } from '../../../components/AgentMark'
 import { AgentQuestionCard } from '../../../components/AgentQuestionCard'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { CollabProbePill, CollabRelayGroup } from '../../../components/CollabRelayCard'
 import { OsGlyph } from '../../../components/OsGlyph'
 import { SmoothCollapse } from '../../../components/SmoothCollapse'
-import { PulseDots } from '../../../components/ToolRuntimeBadge'
 import { ThinkingBars, ThoughtText, ToolGroup } from '../../../components/TurnSteps'
 import { rpc, subscribeEventChannels } from '../../../lib/api'
 import {
@@ -670,7 +670,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
           )}
           {effectiveRunning && (
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px]" style={{ color: 'var(--accent)' }}>
-              <PulseDots tone={isRemote ? 'cool' : 'warm'} />
+              <BrandOrbitLoader size={14} tone={isRemote ? 'remote' : 'fox'} />
               <span>{t('运行中', 'Live')}</span>
             </span>
           )}
@@ -688,10 +688,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
             >
               {stopping ? (
-                <span className="ks-wf-sq-spinner" style={{ color: 'var(--danger)' }} aria-hidden="true">
-                  <span className="ks-wf-sq-spinner-beam" />
-                  <span className="ks-wf-sq-spinner-core" />
-                </span>
+                <BrandOrbitLoader size={14} tone="fox" />
               ) : (
                 <Square size={9.5} fill="currentColor" />
               )}
@@ -709,10 +706,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               style={{ color: 'var(--text-secondary)' }}
             >
               {archiving ? (
-                <span className="ks-wf-sq-spinner" style={{ color: 'var(--text-secondary)' }} aria-hidden="true">
-                  <span className="ks-wf-sq-spinner-beam" />
-                  <span className="ks-wf-sq-spinner-core" />
-                </span>
+                <BrandOrbitLoader size={14} tone="neutral" />
               ) : (
                 <Archive size={11.5} />
               )}
@@ -727,7 +721,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               aria-label={t('刷新该节点详情', 'Refresh node session')}
               className="hs-icon-btn !h-6.5 !w-6.5"
             >
-              <RefreshCw size={12.5} className={loading ? 'animate-spin' : ''} />
+              {loading ? <BrandOrbitLoader size={14} tone={isRemote ? 'remote' : 'fox'} /> : <RefreshCw size={12.5} />}
             </button>
           )}
           {sessionId && onOpenFullSession && (
@@ -813,23 +807,13 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
           </div>
         ) : !sessionId ? (
           <div className="flex flex-col items-center justify-center py-12 text-center text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-            <span
-              className="ks-wf-sq-spinner mb-2"
-              style={{ width: 14, height: 14, color: isRemote ? 'var(--accent)' : 'var(--fox-ink)' }}
-              aria-hidden="true"
-            >
-              <span className="ks-wf-sq-spinner-beam" />
-              <span className="ks-wf-sq-spinner-core" style={{ inset: 2 }} />
-            </span>
+            <BrandOrbitLoader size="sm" tone={isRemote ? 'remote' : 'fox'} className="mb-2" />
             <div>{t('节点会话正在建立中，稍后自动展示详细过程…', 'Node session is starting…')}</div>
           </div>
         ) : loading && !detail ? (
           <div className="space-y-3 py-6 opacity-70" aria-busy="true">
             <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-              <span className="ks-wf-sq-spinner" style={{ color: isRemote ? 'var(--accent)' : 'var(--fox-ink)' }} aria-hidden="true">
-                <span className="ks-wf-sq-spinner-beam" />
-                <span className="ks-wf-sq-spinner-core" />
-              </span>
+              <BrandOrbitLoader size="xs" tone={isRemote ? 'remote' : 'fox'} />
               <span>{t(`正在读取「${node.hostName}」详细执行过程…`, `Loading process from ${node.hostName}…`)}</span>
             </div>
             <div className="h-7 w-[68%] animate-pulse rounded-[9px]" style={{ background: 'var(--bg-subtle)' }} />
@@ -1077,10 +1061,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
                 style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
               >
                 {stopping ? (
-                  <span className="ks-wf-sq-spinner" style={{ color: 'var(--danger)' }} aria-hidden="true">
-                    <span className="ks-wf-sq-spinner-beam" />
-                    <span className="ks-wf-sq-spinner-core" />
-                  </span>
+                  <BrandOrbitLoader size={14} tone="fox" />
                 ) : (
                   <Square size={11} fill="currentColor" />
                 )}
@@ -1096,10 +1077,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               className="hs-btn-primary flex h-7 shrink-0 items-center gap-1 px-2.5 text-[11.5px] disabled:opacity-40"
             >
               {sending ? (
-                <span className="ks-wf-sq-spinner" style={{ color: 'var(--on-fill)' }} aria-hidden="true">
-                  <span className="ks-wf-sq-spinner-beam" />
-                  <span className="ks-wf-sq-spinner-core" style={{ background: 'var(--fill-ink)' }} />
-                </span>
+                <BrandOrbitLoader size={14} tone={isRemote ? 'remote' : 'fox'} />
               ) : (
                 <Send size={11.5} />
               )}

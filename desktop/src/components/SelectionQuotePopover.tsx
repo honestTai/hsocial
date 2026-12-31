@@ -270,14 +270,13 @@ export function SelectionQuotePopover({ onQuoteAdded }: SelectionQuotePopoverPro
       role="toolbar"
       aria-label={t('选中内容快捷操作', 'Selection actions')}
       onMouseDown={(e) => e.preventDefault()}
-      className="fixed z-[10060] flex items-center gap-1 rounded-[10px] border px-1.5 py-1 shadow-xl backdrop-blur-md"
+      className="fixed z-[10060] flex items-center gap-1 rounded-[10px] border px-1.5 py-1 backdrop-blur-md"
       style={{
         top: floating.top,
         left: floating.left,
         transform: floating.placement === 'above' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
         background: 'var(--bg-card)',
         borderColor: 'var(--border-strong)',
-        boxShadow: '0 10px 28px -6px rgba(0, 0, 0, 0.24), 0 0 0 0.5px var(--border-default)',
       }}
     >
       <button

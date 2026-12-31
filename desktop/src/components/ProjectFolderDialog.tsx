@@ -37,7 +37,7 @@ export function ProjectFolderDialog({ onAdd, onFinish }: {
   }
 
   return <dialog ref={dialog} aria-labelledby="folder-title"
-    className="m-auto w-[460px] max-w-[92vw] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] shadow-xl backdrop:bg-black/25"
+    className="m-auto w-[460px] max-w-[92vw] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] backdrop:bg-black/25"
     onKeyDown={(e) => e.stopPropagation()}
     onCancel={(e) => { e.preventDefault(); if (!busy) onFinish(null) }}>
     <form onSubmit={(e) => { e.preventDefault(); void submit() }}>

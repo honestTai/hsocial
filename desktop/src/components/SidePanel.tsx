@@ -53,8 +53,6 @@ export function railToolForTab(tab: SidePanelTab): RailToolId {
   return tab === 'files' || tab === 'changes' ? 'code' : tab
 }
 
-const POPOVER_SHADOW = '0 12px 32px -8px rgb(0 0 0 / 22%)'
-
 interface RightToolRailProps {
   open: boolean
   /** Docked next to an open panel: rail and panel read as one card. */
@@ -136,12 +134,11 @@ export const RightToolRail = memo(function RightToolRail({
       ref={navRef}
       aria-label={t('右侧工作区工具栏', 'Workspace tool rail')}
       className={`flex w-[42px] shrink-0 flex-col items-center gap-1 py-2 select-none ${
-        attached ? 'rounded-r-[12px] border-l' : 'ml-1.5 rounded-[12px]'
-      }`}
+ attached ? 'rounded-r-[12px] border-l' : 'ml-1.5 rounded-[12px] border'
+ }`}
       style={{
         background: 'var(--bg-sheet)',
-        boxShadow: 'var(--shadow-sheet)',
-        borderColor: 'var(--border-subtle)',
+        borderColor: 'var(--border-default)',
       }}
     >
       {groups.map((group, gi) => (
@@ -177,12 +174,12 @@ export const RightToolRail = memo(function RightToolRail({
                     onSelectTool(id)
                   }}
                   className={`relative flex h-8.5 w-8.5 items-center justify-center rounded-[9px] transition ${
-                    disabled ? 'cursor-help' : 'hover:bg-[var(--bg-hover)]'
-                  } ${
-                    selected
-                      ? 'bg-[var(--bg-selected)] before:absolute before:-left-[4px] before:top-2 before:bottom-2 before:w-[2.5px] before:rounded-full before:bg-[var(--fox)]'
-                      : ''
-                  }`}
+ disabled ? 'cursor-help' : 'hover:bg-[var(--bg-hover)]'
+ } ${
+ selected
+ ? 'bg-[var(--bg-selected)] before:absolute before:-left-[4px] before:top-2 before:bottom-2 before:w-[2.5px] before:rounded-full before:bg-[var(--fox)]'
+ : ''
+ }`}
                   style={{ color: disabled ? 'var(--text-disabled)' : selected ? 'var(--fox)' : 'var(--icon-default)' }}
                 >
                   <Icon size={16.5} strokeWidth={selected ? 2.05 : 1.75} />
@@ -190,7 +187,7 @@ export const RightToolRail = memo(function RightToolRail({
                     <span
                       aria-hidden
                       className="pointer-events-none absolute h-[1.5px] w-[22px] -rotate-45 rounded-full"
-                      style={{ background: 'var(--text-disabled)', boxShadow: '0 0 0 1px var(--bg-sheet)' }}
+                      style={{ background: 'var(--text-disabled)', outline: '1px solid var(--bg-sheet)' }}
                     />
                   )}
                   {!disabled && badge != null && badge > 0 && (
@@ -198,7 +195,7 @@ export const RightToolRail = memo(function RightToolRail({
                       className="tabular absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full px-1 text-[9px] font-semibold leading-[14px] text-white"
                       style={{
                         background: id === 'terminal' ? 'var(--success)' : 'var(--fox)',
-                        boxShadow: '0 0 0 1.5px var(--bg-sheet)',
+                        outline: '1.5px solid var(--bg-sheet)',
                       }}
                     >
                       {badge > 99 ? '99' : badge}
@@ -209,7 +206,7 @@ export const RightToolRail = memo(function RightToolRail({
                       className={`absolute right-1 bottom-1 h-2 w-2 rounded-full ${use === 'using' ? 'ks-turn-dot' : ''}`}
                       style={{
                         background: use === 'using' ? 'var(--fox)' : 'var(--accent)',
-                        boxShadow: '0 0 0 1.5px var(--bg-sheet)',
+                        outline: '1.5px solid var(--bg-sheet)',
                       }}
                     />
                   )}
@@ -218,7 +215,7 @@ export const RightToolRail = memo(function RightToolRail({
                       className="absolute top-1 right-1 h-2 w-2 rounded-full"
                       style={{
                         background: dot === 'fox' ? 'var(--fox)' : 'var(--accent)',
-                        boxShadow: '0 0 0 1.5px var(--bg-sheet)',
+                        outline: '1.5px solid var(--bg-sheet)',
                       }}
                     />
                   )}
@@ -229,8 +226,7 @@ export const RightToolRail = memo(function RightToolRail({
                     className="absolute top-0 right-[calc(100%+10px)] z-40 w-[236px] rounded-[10px] border px-3 py-2.5 text-[11.8px] leading-relaxed"
                     style={{
                       background: 'var(--bg-card)',
-                      borderColor: 'var(--border-default)',
-                      boxShadow: POPOVER_SHADOW,
+                      borderColor: 'var(--border-strong)',
                       color: 'var(--text-secondary)',
                     }}
                   >
@@ -259,8 +255,8 @@ export const RightToolRail = memo(function RightToolRail({
             }
             onClick={onToggleTerminalSplit}
             className={`flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-[9px] transition hover:bg-[var(--bg-hover)] ${
-              open && terminalSplit ? 'bg-[var(--bg-selected)]' : ''
-            }`}
+ open && terminalSplit ? 'bg-[var(--bg-selected)]' : ''
+ }`}
             style={{ color: open && terminalSplit ? 'var(--fox)' : 'var(--icon-default)' }}
           >
             <PanelBottom size={16.5} strokeWidth={1.75} />
@@ -500,14 +496,14 @@ export const SidePanel = memo(function SidePanel({
         ref={asideRef}
         data-select-scope="panel"
         aria-label={t('工作区右侧面板', 'Workspace side panel')}
-        className={`flex shrink-0 flex-col overflow-hidden ${
-          overlay ? 'absolute inset-y-2 right-[52px] z-30 rounded-[12px] shadow-xl' : 'h-full rounded-l-[12px]'
-        }`}
+        className={`flex shrink-0 flex-col overflow-hidden border ${
+ overlay ? 'absolute inset-y-2 right-[52px] z-30 rounded-[12px]' : 'h-full rounded-l-[12px]'
+ }`}
         style={{
           width: computedWidth,
           maxWidth: '100cqw',
           background: 'var(--bg-sheet)',
-          boxShadow: 'var(--shadow-sheet)',
+          borderColor: overlay ? 'var(--border-strong)' : 'var(--border-default)',
         }}
       >
         {/* Tool header: what you're looking at + Files/Changes switch for Code */}

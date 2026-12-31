@@ -1,6 +1,6 @@
 import { LocateFixed, Network, RotateCcw, ShieldAlert, ZoomIn, ZoomOut } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AgentMark } from '../../../components/AgentMark'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { OsGlyph } from '../../../components/OsGlyph'
 import { useDesktopI18n } from '../../../lib/i18n'
 import { WorkflowStatusBadge } from '../workflow/WorkflowGraphCanvas'
@@ -203,9 +203,7 @@ const DeviceZoneFrame = memo(function DeviceZoneFrame({
           : highlighted
             ? 'var(--border-strong)'
             : 'var(--border-default)',
-        boxShadow: dragging
-          ? '0 0 0 2px var(--accent-soft), var(--shadow-card-hover)'
-          : 'var(--shadow-card)',
+        outline: dragging ? '1px solid var(--accent)' : undefined,
         zIndex: dragging ? 2 : 1,
       }}
     >
@@ -313,19 +311,20 @@ const TopologySessionCard = memo(function TopologySessionCard({
         height: resolved.height,
         background: 'var(--bg-card)',
         borderColor,
-        boxShadow:
-          dragging
-            ? '0 0 0 2.5px var(--accent-soft), var(--shadow-card-hover)'
-            : selected
-              ? '0 0 0 2.5px var(--accent-soft), var(--shadow-card)'
-              : 'var(--shadow-card)',
+        outline: dragging || selected ? '1px solid var(--accent)' : undefined,
         zIndex: dragging ? 8 : parentDeviceDragging ? 7 : selected ? 6 : 5,
       }}
     >
       {/* Row 1: Agent brand mark + Agent/Model + Exact existing WorkflowStatusBadge */}
       <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
-          <AgentMark agentId={node.agentId} size={14} />
+          <BrandOrbitLoader
+            kind="agent"
+            agentId={node.agentId}
+            size={20}
+            loading={node.status === 'running'}
+            tone={scope === 'device' ? 'remote' : 'fox'}
+          />
           <span className="shrink-0 text-[11.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             {node.agentLabel}
           </span>
@@ -809,7 +808,6 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
                 background: 'var(--bg-card)',
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-secondary)',
-                boxShadow: 'var(--shadow-card)',
               }}
             >
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--text-disabled)' }} />
@@ -875,7 +873,6 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
             style={{
               background: 'var(--bg-card)',
               borderColor: 'var(--border-default)',
-              boxShadow: 'var(--shadow-card)',
             }}
           >
             <button

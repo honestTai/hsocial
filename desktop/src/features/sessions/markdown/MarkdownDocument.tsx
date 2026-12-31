@@ -59,20 +59,20 @@ function renderInlineNodes(
               type="button"
               onClick={() => onPreviewFile(node.value)}
               title="点击预览文件"
-              className={`mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-[6px] px-1.5 py-0.5 align-[-2px] text-left font-mono-code text-[11.5px] leading-[1.35] font-medium transition hover:opacity-85 ${
-                compact ? 'whitespace-nowrap' : '[overflow-wrap:break-word]'
-              }`}
+              className={`mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-[6px] border px-1.5 py-0.5 align-[-2px] text-left font-mono-code text-[11.5px] leading-[1.35] font-medium transition hover:opacity-85 ${
+ compact ? 'whitespace-nowrap' : '[overflow-wrap:break-word]'
+ }`}
               style={
                 inTable
                   ? {
                       background: 'var(--bg-card-soft)',
                       color: 'var(--text-primary)',
-                      boxShadow: '0 0 0 1px var(--border-default)',
+                      borderColor: 'var(--border-default)',
                     }
                   : {
                       background: 'var(--fox-soft)',
                       color: 'var(--fox-ink)',
-                      boxShadow: '0 0 0 0.5px var(--border-default)',
+                      borderColor: 'var(--border-default)',
                     }
               }
             >
@@ -113,20 +113,20 @@ function renderInlineNodes(
                 type="button"
                 onClick={() => onPreviewFile(node.href)}
                 title="点击预览文件"
-                className={`mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-[6px] px-1.5 py-0.5 align-[-2px] text-left font-mono-code text-[11.5px] leading-[1.35] font-medium transition hover:opacity-85 ${
-                  compact ? 'whitespace-nowrap' : '[overflow-wrap:break-word]'
-                }`}
+                className={`mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-[6px] border px-1.5 py-0.5 align-[-2px] text-left font-mono-code text-[11.5px] leading-[1.35] font-medium transition hover:opacity-85 ${
+ compact ? 'whitespace-nowrap' : '[overflow-wrap:break-word]'
+ }`}
                 style={
                   inTable
                     ? {
                         background: 'var(--bg-card-soft)',
                         color: 'var(--text-primary)',
-                        boxShadow: '0 0 0 1px var(--border-default)',
+                        borderColor: 'var(--border-default)',
                       }
                     : {
                         background: 'var(--fox-soft)',
                         color: 'var(--fox-ink)',
-                        boxShadow: '0 0 0 0.5px var(--border-default)',
+                        borderColor: 'var(--border-default)',
                       }
                 }
               >
@@ -291,8 +291,8 @@ const MarkdownTableBlock = memo(function MarkdownTableBlock({
                     <td
                       key={cIdx}
                       className={`px-3.5 py-2.5 align-top leading-[1.6] ${
-                        col?.cellNoWrap ? 'whitespace-nowrap' : '[overflow-wrap:anywhere]'
-                      }`}
+ col?.cellNoWrap ? 'whitespace-nowrap' : '[overflow-wrap:anywhere]'
+ }`}
                       style={{
                         color: cIdx === 0 ? 'var(--text-primary)' : 'var(--text-secondary)',
                         fontWeight: cIdx === 0 ? 500 : undefined,

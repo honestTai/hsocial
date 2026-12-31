@@ -1,9 +1,10 @@
-import { Copy, Link2, Loader2, Monitor, QrCode, RefreshCw, Server } from 'lucide-react'
+import { Copy, Link2, Monitor, QrCode, RefreshCw, Server } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { rpc, subscribeEvents } from '../lib/api'
 import { parseServerAddress } from '../lib/device-link'
 import { useDesktopI18n } from '../lib/i18n'
 import type { VpsDeployJobSnapshot } from './VpsDeployModal'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 function Dialog({ title, locked = false, onClose, children }: { title: string; locked?: boolean; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -24,7 +25,7 @@ function Dialog({ title, locked = false, onClose, children }: { title: string; l
         aria-modal="true"
         aria-label={title}
         className="animate-modal max-h-[90vh] w-full max-w-[420px] overflow-y-auto rounded-xl p-5"
-        style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-default)', boxShadow: 'var(--shadow-modal)' }}
+        style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}
       >
         <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
         {children}
@@ -93,7 +94,7 @@ export function AddDeviceDialog({
           {pairing ? (
             <img src={pairing.qr} alt={t('配对二维码', 'Pairing QR code')} className="h-full w-full p-1.5" />
           ) : generating ? (
-            <Loader2 size={20} className="animate-spin" style={{ color: 'var(--text-tertiary)' }} />
+            <BrandOrbitLoader size="sm" tone="remote" />
           ) : (
             <button type="button" onClick={onGenerate} className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
               <RefreshCw size={16} />
@@ -135,7 +136,7 @@ export function AddDeviceDialog({
             <button type="button" onClick={() => onCancelInvite(device)} className="hs-btn-ghost h-7 shrink-0 px-2 text-[12px]">{t('等对方确认 · 取消', 'Waiting · Cancel')}</button>
           ) : (
             <button type="button" disabled={invitingHostId === device.hostId} onClick={() => onInvite(device)} className="hs-btn-surface flex h-7 shrink-0 items-center gap-1 px-2.5 text-[12px]">
-              {invitingHostId === device.hostId && <Loader2 size={12} className="animate-spin" />}
+              {invitingHostId === device.hostId && <BrandOrbitLoader size={14} tone="remote" />}
               {t('连接', 'Connect')}
             </button>
           )}
@@ -153,7 +154,7 @@ export function AddDeviceDialog({
         />
         {link.trim() && (
           <button type="submit" disabled={connecting} className="hs-btn-primary flex h-9 shrink-0 items-center gap-1.5 px-3 text-[13px]">
-            {connecting ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
+            {connecting ? <BrandOrbitLoader size="xs" tone="remote" /> : <Link2 size={13} />}
             {t('连接', 'Connect')}
           </button>
         )}
@@ -267,7 +268,7 @@ export function AddServerDialog({ onCompleted, onClose }: { onCompleted: () => v
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" disabled={starting} onClick={onClose} className="hs-btn-surface h-8 px-3.5 text-[12.5px]">{t('取消', 'Cancel')}</button>
             <button type="submit" disabled={!address.trim() || starting} className="hs-btn-primary flex h-8 items-center gap-1.5 px-4 text-[12.5px] disabled:opacity-45">
-              {starting && <Loader2 size={13} className="animate-spin" />}
+              {starting && <BrandOrbitLoader size="xs" tone="remote" />}
               {failed ? t('重试', 'Try again') : t('安装', 'Install')}
             </button>
           </div>
@@ -275,7 +276,7 @@ export function AddServerDialog({ onCompleted, onClose }: { onCompleted: () => v
       ) : running ? (
         <>
           <div className="mt-3.5 flex items-center gap-2 text-[13px]" role="status" style={{ color: 'var(--text-primary)' }}>
-            <Loader2 size={14} className="shrink-0 animate-spin" />
+            <BrandOrbitLoader size="xs" tone="remote" />
             {step}
           </div>
           <div className="mt-2.5 h-1 overflow-hidden rounded-full" style={{ background: 'var(--bg-subtle)' }}>

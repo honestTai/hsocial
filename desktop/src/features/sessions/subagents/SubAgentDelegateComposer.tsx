@@ -5,7 +5,6 @@ import {
   Check,
   Folder,
   GitBranch,
-  Loader2,
   Monitor,
   Paperclip,
   Tag,
@@ -15,6 +14,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { AgentModelPicker, getModelEffortInfo } from '../../../components/AgentModelPicker'
 import { useDesktopI18n } from '../../../lib/i18n'
 import type { AcpAgentInfo } from '../../../types'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 
 export interface SubAgentDelegateComposerProps {
   agents: AcpAgentInfo[]
@@ -123,7 +123,7 @@ export const SubAgentDelegateComposer = memo(function SubAgentDelegateComposer({
       <div
         className="ks-composer-card px-3.5 pt-2.5 pb-2.5"
         style={{
-          boxShadow: '0 0 0 1px var(--fox-border), var(--composer-shadow)',
+          borderColor: 'var(--fox-border)',
         }}
       >
         {/* Compact Mode Header inside Composer Card */}
@@ -334,7 +334,7 @@ export const SubAgentDelegateComposer = memo(function SubAgentDelegateComposer({
               }}
             >
               {submitting ? (
-                <Loader2 size={13.5} className="animate-spin" />
+                <BrandOrbitLoader size="xs" />
               ) : (
                 <>
                   <span>{copies > 1 ? t(`派发 ×${copies}`, `Spawn ×${copies}`) : t('派发', 'Dispatch')}</span>

@@ -6,6 +6,7 @@ import { useSharedSecondTick } from '../lib/live-clock'
 import { formatDurationCompact } from '../lib/session-telemetry'
 import { detectRuntimeFromText } from '../lib/tool-runtime'
 import type { AcpSessionDetail } from '../types'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { RuntimeIconTile } from './ToolRuntimeBadge'
 
 interface AgentTerminal { id: string; name: string; agent: boolean; held: boolean; exitCode: number | null; command?: string; startedAt: number }
@@ -101,7 +102,7 @@ export function BackgroundTasks({
             >
               {row.title}
             </code>
-            <span className="ks-live-orb ks-live-orb-emerald shrink-0" aria-hidden="true" />
+            <BrandOrbitLoader size={14} tone="fox" />
             <span className="tabular shrink-0 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
               {formatDurationCompact(Math.max(0, now - row.startedAt))}
             </span>

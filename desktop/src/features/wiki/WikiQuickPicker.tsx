@@ -1,8 +1,9 @@
-import { BookOpen, Loader2, Search, X } from 'lucide-react'
+import { BookOpen, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { workspaceRpc } from '../../lib/execution'
 import { useDesktopI18n } from '../../lib/i18n'
 import type { WikiPageDetail, WikiPageSummary, WikiSearchResult } from '../../types'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 interface WikiQuickPickerProps {
   open: boolean
@@ -123,7 +124,6 @@ export function WikiQuickPicker({
       style={{
         background: 'var(--bg-card)',
         borderColor: 'var(--border-default)',
-        boxShadow: 'var(--picker-shadow)',
       }}
     >
       <div className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -136,7 +136,7 @@ export function WikiQuickPicker({
           style={{ color: 'var(--text-primary)' }}
           autoFocus
         />
-        {loading && <Loader2 size={12.5} className="animate-spin" style={{ color: 'var(--text-tertiary)' }} />}
+        {loading && <BrandOrbitLoader size="xs" />}
         <button
           type="button"
           onClick={onClose}
@@ -183,7 +183,7 @@ export function WikiQuickPicker({
                     </div>
                   )}
                 </div>
-                {busy && <Loader2 size={13} className="mt-0.5 shrink-0 animate-spin" style={{ color: 'var(--text-tertiary)' }} />}
+                {busy && <BrandOrbitLoader size="xs" className="mt-0.5" />}
               </button>
             )
           })

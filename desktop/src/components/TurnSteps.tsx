@@ -5,13 +5,27 @@ import { useSharedSecondTick } from '../lib/live-clock'
 import { summarizeTools, unwrapShellCommand, type ToolStep } from '../lib/step-format'
 import { describeToolRuntime } from '../lib/tool-runtime'
 import type { AgentPlan } from '../types'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { StepProgressRing, summarizePlan } from './StepProgressRing'
 import { SmoothCollapse } from './SmoothCollapse'
-import { PulseDots, RuntimeIconTile } from './ToolRuntimeBadge'
+import { RuntimeIconTile } from './ToolRuntimeBadge'
 
-/** Three soft bars. Still when nothing is happening. */
-export function ThinkingBars() {
-  return <span className="ks-think-bars" aria-hidden="true"><span /><span /><span /></span>
+/** Unified brand orbit loader for agent thinking states. */
+export function ThinkingBars({
+  agentId,
+  remote = false,
+}: {
+  agentId?: string | null
+  remote?: boolean
+} = {}) {
+  return (
+    <BrandOrbitLoader
+      kind={agentId ? 'agent' : 'brand'}
+      agentId={agentId}
+      size={18}
+      tone={remote ? 'remote' : 'fox'}
+    />
+  )
 }
 
 function formatStepElapsed(ms: number): string {
@@ -76,8 +90,8 @@ const ToolRow = memo(function ToolRow({
         aria-expanded={hasDetail ? expanded : undefined}
         onClick={handleToggle}
         className={`flex min-h-[42px] w-full items-center gap-2.5 py-2 pr-3.5 text-left select-none transition-colors ${
-          nested ? 'pl-5' : 'pl-3.5'
-        } ${hasDetail ? 'cursor-pointer hover:bg-[var(--bg-hover)]' : 'cursor-default'}`}
+ nested ? 'pl-5' : 'pl-3.5'
+ } ${hasDetail ? 'cursor-pointer hover:bg-[var(--bg-hover)]' : 'cursor-default'}`}
       >
         <RuntimeIconTile runtime={runtime} loading={running} failed={failed} />
 
@@ -112,7 +126,7 @@ const ToolRow = memo(function ToolRow({
         <span className="ml-auto flex shrink-0 items-center gap-2 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
           {running ? (
             <span className="tabular inline-flex items-center gap-1.5">
-              <PulseDots tone={tone} />
+              <BrandOrbitLoader size={14} tone={tone === 'cool' ? 'remote' : 'fox'} />
               <span>{liveSec > 0 ? `${liveSec}s` : t('运行中', 'Running')}</span>
             </span>
           ) : failed ? (
@@ -136,8 +150,8 @@ const ToolRow = memo(function ToolRow({
             <ChevronDown
               size={12.5}
               className={`transition-transform duration-200 ease-out ${
-                expanded ? 'rotate-180 opacity-90' : 'opacity-45 group-hover/tool:opacity-90'
-              }`}
+ expanded ? 'rotate-180 opacity-90' : 'opacity-45 group-hover/tool:opacity-90'
+ }`}
             />
           )}
         </span>
@@ -247,7 +261,7 @@ export const ToolGroup = memo(function ToolGroup({ tools, onOpen }: { tools: Too
         </span>
         {runningRows.length > 0 ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-            <PulseDots tone={activeTone} />
+            <BrandOrbitLoader size={14} tone={activeTone === 'cool' ? 'remote' : 'fox'} />
             <span>{t(`${runningRows.length} 项执行中`, `${runningRows.length} running`)}</span>
           </span>
         ) : failed > 0 ? (
@@ -398,12 +412,12 @@ export function PlanBar({ plan, running }: { plan: AgentPlan; running: boolean }
             return (
               <li
                 key={i}
-                className="flex items-start gap-2.5 rounded-[7px] px-2 py-1 text-[12.5px] leading-[1.5]"
+                className={`flex items-start gap-2.5 rounded-[7px] px-2 py-1 text-[12.5px] leading-[1.5] ${active ? 'border' : ''}`}
                 style={
                   active
                     ? {
                         background: 'var(--bg-card)',
-                        boxShadow: '0 0 0 0.5px var(--border-default)',
+                        borderColor: 'var(--border-default)',
                       }
                     : undefined
                 }

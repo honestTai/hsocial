@@ -1,8 +1,9 @@
-import { Loader2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDesktopI18n } from '../lib/i18n'
 import type { BrowserCall } from '../lib/browser-live'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export interface ExternalBrowserInfo {
   id: string
@@ -66,7 +67,7 @@ export function BrowserImport({ call, browsers: externalBrowsers, onClose, onDon
           >
             <div
               className="animate-modal w-full max-w-[500px] overflow-hidden rounded-[16px] border"
-              style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-modal)' }}
+              style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex h-[46px] items-center justify-between border-b px-4" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -168,7 +169,7 @@ export function BrowserImport({ call, browsers: externalBrowsers, onClose, onDon
                       className="flex h-8 items-center gap-1.5 rounded-[8px] px-3.5 text-[12px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
                       style={{ background: 'var(--fox)' }}
                     >
-                      {busy && <Loader2 size={13} className="animate-spin" />}
+                      {busy && <BrandOrbitLoader size="xs" />}
                       <span>{t('开始本地隔离导入', 'Import to Isolated Profile')}</span>
                     </button>
                   )}

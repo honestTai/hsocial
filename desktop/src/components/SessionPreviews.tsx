@@ -1,4 +1,4 @@
-import { ArrowUpRight, FileText, ImageOff, LayoutGrid, Loader2, Maximize2, X } from 'lucide-react'
+import { ArrowUpRight, FileText, ImageOff, LayoutGrid, Maximize2, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LazyFilePreviewPane } from '../app/workbench-registry'
@@ -6,6 +6,7 @@ import { rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import { readPreview, type PreviewReadContext } from '../lib/preview-read'
 import type { ChatArtifact } from '../lib/session-artifacts'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface ImagePayload {
   file: { kind: string; mime: string }
@@ -96,7 +97,7 @@ export function ChatImage({
         </>
       ) : (
         <span className="flex min-w-0 items-center gap-2 px-4 py-3 text-[12px]">
-          {unavailable ? <ImageOff size={15} /> : <Loader2 className="motion-safe:animate-spin" size={15} />}
+          {unavailable ? <ImageOff size={15} /> : <BrandOrbitLoader size="xs" />}
           <span className="max-w-[200px] truncate">{name}</span>
           {unavailable && <span>{t('打开查看', 'Open')}</span>}
         </span>
@@ -114,10 +115,10 @@ export function ArtifactCard({ file, onOpen }: { file?: ChatArtifact; onOpen: ()
       data-quotable-label={file?.title || undefined}
       data-quotable-kind={file?.kind === 'image' || file?.kind === 'svg' ? 'image' : file ? 'artifact' : undefined}
       data-quotable-open-target={file?.target || undefined}
-      className="flex w-full max-w-[460px] cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition hover:shadow-sm"
+      className="flex w-full max-w-[460px] cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition hover:border-[var(--border-strong)]"
       style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px]" style={{ background: 'var(--fox-soft)', color: 'var(--fox-ink)' }}>
-        {file ? <Icon size={19} /> : <Loader2 size={19} className="motion-safe:animate-spin" />}
+        {file ? <Icon size={19} /> : <BrandOrbitLoader size="sm" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }} role={file ? undefined : 'status'}>
@@ -153,7 +154,7 @@ export function ChatPreviewDialog({ target, pending, artifacts, projectId, hostI
         <Suspense
           fallback={
             <div className="flex h-full items-center justify-center gap-2 text-[13px]" style={{ color: 'var(--text-tertiary)' }}>
-              <Loader2 size={15} className="animate-spin" style={{ color: 'var(--fox)' }} />
+              <BrandOrbitLoader size="xs" />
               <span>{t('正在打开预览…', 'Loading preview…')}</span>
             </div>
           }
@@ -168,7 +169,7 @@ export function ChatPreviewDialog({ target, pending, artifacts, projectId, hostI
             <X size={14} />{t('返回对话', 'Back to chat')}
           </button>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[14px]" role="status">
-            {pending && <Loader2 className="motion-safe:animate-spin" style={{ color: 'var(--fox)' }} />}
+            {pending && <BrandOrbitLoader size="xs" />}
             {pending ? t('正在生成 Artifact…', 'Generating artifact…') : t('本轮未发布可预览的文件', 'No preview was published this turn')}
           </div>
         </div>

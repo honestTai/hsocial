@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Loader2,
   Minus,
   Plus,
   SquareTerminal,
@@ -21,6 +20,7 @@ import { useDesktopI18n } from '../lib/i18n'
 import { notifyToolActivity } from '../lib/tool-activity'
 import type { AcpEntry, AcpSessionDetail } from '../types'
 import { ToolControlBar } from './ToolControlBar'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface Tab { command?: string; id: string; name: string; agent: boolean; held: boolean; exitCode: number | null }
 interface ReadResult extends Tab { output: string; cursor: number; more: boolean; reset: boolean }
@@ -254,8 +254,8 @@ export function TerminalDock({
                 setPulseSeq((n) => n + 1)
               }}
               className={`flex h-6 shrink-0 items-center gap-1.5 rounded-[6px] px-2 font-mono-code text-[11px] transition ${
-                isAgentTabActive ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/6 hover:text-white/90'
-              }`}
+ isAgentTabActive ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/6 hover:text-white/90'
+ }`}
             >
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${hasRunningAgentTool ? 'ks-turn-dot' : ''}`}
@@ -276,8 +276,8 @@ export function TerminalDock({
               <div
                 key={s.id}
                 className={`flex shrink-0 items-center rounded-[6px] transition ${
-                  isSel ? 'bg-white/12 text-white' : 'text-white/60 hover:bg-white/6 hover:text-white/90'
-                }`}
+ isSel ? 'bg-white/12 text-white' : 'text-white/60 hover:bg-white/6 hover:text-white/90'
+ }`}
               >
                 <button
                   type="button"
@@ -460,8 +460,8 @@ function AgentExecutionPane({
             type="button"
             onClick={() => setFilter('all')}
             className={`rounded px-1.5 py-0.5 transition ${
-              filter === 'all' ? 'bg-white/12 font-medium text-white' : 'hover:bg-white/6 hover:text-white/90'
-            }`}
+ filter === 'all' ? 'bg-white/12 font-medium text-white' : 'hover:bg-white/6 hover:text-white/90'
+ }`}
           >
             {t(`全部 (${entries.length})`, `All (${entries.length})`)}
           </button>
@@ -469,8 +469,8 @@ function AgentExecutionPane({
             type="button"
             onClick={() => setFilter('shell')}
             className={`rounded px-1.5 py-0.5 transition ${
-              filter === 'shell' ? 'bg-white/12 font-medium text-white' : 'hover:bg-white/6 hover:text-white/90'
-            }`}
+ filter === 'shell' ? 'bg-white/12 font-medium text-white' : 'hover:bg-white/6 hover:text-white/90'
+ }`}
           >
             {t(`仅命令 (${shellEntries.length})`, `Commands (${shellEntries.length})`)}
           </button>
@@ -551,20 +551,20 @@ function AgentExecutionPane({
               <div
                 key={entry.id}
                 className={`group rounded-[8px] border transition-all duration-300 ${
-                  isHighlighted
-                    ? 'border-[#f96b32]/75 bg-[#f96b32]/8 ring-1 ring-[#f96b32]/40'
-                    : isRun
-                      ? 'border-[#f96b32]/35 bg-white/[0.035]'
-                      : isErr
-                        ? 'border-red-500/30 bg-red-500/[0.05]'
-                        : 'border-white/8 bg-white/[0.02]'
-                }`}
+ isHighlighted
+ ? 'border-[#f96b32]/75 bg-[#f96b32]/8 ring-1 ring-[#f96b32]/40'
+ : isRun
+ ? 'border-[#f96b32]/35 bg-white/[0.035]'
+ : isErr
+ ? 'border-red-500/30 bg-red-500/[0.05]'
+ : 'border-white/8 bg-white/[0.02]'
+ }`}
               >
                 <div className="flex items-start justify-between gap-2 px-2.5 py-1.5">
                   <div className="flex min-w-0 flex-1 items-start gap-1.5">
                     <span className="mt-[2px] shrink-0">
                       {isRun ? (
-                        <Loader2 size={12} className="animate-spin text-[#f96b32]" />
+                        <BrandOrbitLoader size={14} />
                       ) : isErr ? (
                         <AlertCircle size={12} className="text-red-400" />
                       ) : (
@@ -622,7 +622,7 @@ function AgentExecutionPane({
             setSticky(true)
             scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: 'smooth' })
           }}
-          className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#222630]/95 px-2.5 py-1 text-[11px] font-medium text-white shadow-lg transition hover:bg-[#2b303d]"
+          className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#222630]/95 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-[#2b303d]"
         >
           <ArrowDown size={11} />
           <span>{hasRunning ? t('跟随实时输出', 'Follow live') : t('回到底部', 'Bottom')}</span>

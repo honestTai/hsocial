@@ -5,7 +5,6 @@ import {
   Copy,
   Edit3,
   KeyRound,
-  Loader2,
   LogOut,
   Plus,
   RefreshCw,
@@ -27,6 +26,7 @@ import {
 import { useDesktopI18n } from '../lib/i18n'
 import { getPlatformVisual } from '../lib/platform-meta'
 import type { AuthOverviewResponse, PlatformAccountGroup } from '../types'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface AccountsModalProps {
   open: boolean
@@ -348,7 +348,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
       <div
-        className="flex max-h-[86vh] w-full max-w-[700px] flex-col overflow-hidden rounded-[14px] border shadow-2xl"
+        className="flex max-h-[86vh] w-full max-w-[700px] flex-col overflow-hidden rounded-[14px] border"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -369,7 +369,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
               onClick={() => void load(true)}
               className="hs-btn-ghost flex items-center gap-1 !h-7 !px-2.5 text-[12px]"
             >
-              {loading ? <Loader2 size={12.5} className="animate-spin" /> : <RefreshCw size={12.5} />}
+              {loading ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={12.5} />}
               <span>{t('在线体检', 'Verify All')}</span>
             </button>
             <button type="button" onClick={onClose} className="hs-icon-btn !h-7 !w-7">
@@ -435,7 +435,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                     onClick={() => void handleAuthorizeMacChrome()}
                     className="hs-btn-ghost flex items-center gap-1 !h-7 !px-2.5 text-[11.5px]"
                   >
-                    {busyKey === 'auth-chrome' ? <Loader2 size={11.5} className="animate-spin" /> : <ShieldCheck size={11.5} />}
+                    {busyKey === 'auth-chrome' ? <BrandOrbitLoader size={14} /> : <ShieldCheck size={11.5} />}
                     <span>{t('授权 Chrome', 'Authorize Chrome')}</span>
                   </button>
                 )}
@@ -445,7 +445,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                   onClick={() => void handleToggleManagedChromeMcp()}
                   className="hs-btn-ghost flex items-center gap-1 !h-7 !px-2.5 text-[11.5px]"
                 >
-                  {busyKey === 'chrome-mcp' ? <Loader2 size={11.5} className="animate-spin" /> : <Wrench size={11.5} />}
+                  {busyKey === 'chrome-mcp' ? <BrandOrbitLoader size={14} /> : <Wrench size={11.5} />}
                   <span>
                     {browserStatus?.chromeMcpDefaultMounted
                       ? t('已挂载日常 Chrome', 'Chrome Mounted')
@@ -459,7 +459,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                     onClick={() => void handleAutoBindAll()}
                     className="hs-btn-primary flex items-center gap-1 !h-7 !px-3 text-[11.5px]"
                   >
-                    {busyKey === 'auto-bind-all' ? <Loader2 size={11.5} className="animate-spin" /> : <Sparkles size={11.5} />}
+                    {busyKey === 'auto-bind-all' ? <BrandOrbitLoader size={14} /> : <Sparkles size={11.5} />}
                     <span>{t('一键同步全部平台', 'Sync All Platforms')}</span>
                   </button>
                 )}
@@ -488,7 +488,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                   onClick={() => void handleCapturePendingSub()}
                   className="hs-btn-primary flex items-center gap-1 !h-7.5 !px-3 text-[12px]"
                 >
-                  {busyKey === 'capture-sub' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                  {busyKey === 'capture-sub' ? <BrandOrbitLoader size={14} /> : <Check size={12} />}
                   <span>{t('完成登录并捕获', 'Capture Session')}</span>
                 </button>
                 <button
@@ -505,7 +505,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
           {/* Platform Account Cards */}
           {loading && groups.length === 0 ? (
             <div className="flex h-[120px] items-center justify-center gap-2 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-              <Loader2 size={15} className="animate-spin" />
+              <BrandOrbitLoader size="xs" />
               <span>{t('加载中…', 'Loading…')}</span>
             </div>
           ) : groups.length === 0 ? (
@@ -554,7 +554,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                             onClick={() => void handleChromeSync(g.platformId, g.name)}
                             className="hs-btn-primary flex items-center gap-1 !h-7 !px-2.5 text-[11.5px]"
                           >
-                            {busyKey === `sync:${g.platformId}` ? <Loader2 size={12} className="animate-spin" /> : <Chrome size={12} />}
+                            {busyKey === `sync:${g.platformId}` ? <BrandOrbitLoader size={14} /> : <Chrome size={12} />}
                             <span>{t('Chrome 同步', 'Sync Chrome')}</span>
                           </button>
                           <button
@@ -563,7 +563,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                             onClick={() => void handleLaunchIsolatedLogin(g.platformId, g.name)}
                             className="hs-btn-ghost flex items-center gap-1 !h-7 !px-2.5 text-[11.5px]"
                           >
-                            {busyKey === `sub:${g.platformId}` ? <Loader2 size={12} className="animate-spin" /> : <UserPlus size={12} />}
+                            {busyKey === `sub:${g.platformId}` ? <BrandOrbitLoader size={14} /> : <UserPlus size={12} />}
                             <span>{t('独立浏览器登录', 'Isolated Login')}</span>
                           </button>
                         </>
@@ -618,7 +618,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                           onClick={() => void handleImportCookie(g.platformId, g.name)}
                           className="hs-btn-primary flex items-center gap-1 !h-7 !px-3 text-[11.5px]"
                         >
-                          {busyKey === `cookie:${g.platformId}` ? <Loader2 size={11.5} className="animate-spin" /> : <Plus size={11.5} />}
+                          {busyKey === `cookie:${g.platformId}` ? <BrandOrbitLoader size={14} /> : <Plus size={11.5} />}
                           <span>{t('导入凭证', 'Import')}</span>
                         </button>
                       </div>
@@ -697,7 +697,7 @@ export function AccountsModal({ open, platformId = null, onClose, onToast }: Acc
                                 title={t('在线校验登录态', 'Verify online')}
                                 className="hs-btn-ghost !h-6.5 !px-2 text-[11px]"
                               >
-                                {busyKey === `verify:${acc.platform}:${acc.account}` ? <Loader2 size={11} className="animate-spin" /> : t('校验', 'Check')}
+                                {busyKey === `verify:${acc.platform}:${acc.account}` ? <BrandOrbitLoader size={14} /> : t('校验', 'Check')}
                               </button>
                               <button
                                 type="button"

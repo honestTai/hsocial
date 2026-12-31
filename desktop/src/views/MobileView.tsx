@@ -18,7 +18,6 @@ import {
   EyeOff,
   HardDrive,
   Link2,
-  Loader2,
   MessageSquare,
   Monitor,
   Play,
@@ -68,6 +67,7 @@ import type {
   RemotePeerSummary,
   RemoteSessionDigest,
 } from '../types'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 
 // The compact peer summary contains IDs, without the full agent capabilities.
 const fullAccessAgents = new Set(harnesses.filter((h) => h.fullOnly).map((h) => h.id))
@@ -1594,7 +1594,7 @@ export function MobileView({
                 color: link.tone === 'ok' ? 'var(--success)' : link.tone === 'bad' ? 'var(--danger)' : 'var(--text-secondary)',
               }}
             >
-              {link.tone === 'wait' ? <Loader2 size={11} className="animate-spin" /> : link.tone === 'ok' ? <Wifi size={11} /> : <WifiOff size={11} />}
+              {link.tone === 'wait' ? <BrandOrbitLoader size={14} tone="remote" /> : link.tone === 'ok' ? <Wifi size={11} /> : <WifiOff size={11} />}
               <span>{link.label}</span>
             </span>
           </div>
@@ -1985,7 +1985,7 @@ export function MobileView({
                         onClick={() => void loadRemoteNodeData(peer.hostId)}
                         className="hs-btn-surface flex h-7 items-center gap-1 px-2.5 text-[11px]"
                       >
-                        <RefreshCw size={11} className={panel.loading ? 'animate-spin' : ''} />
+                        {panel.loading ? <BrandOrbitLoader size={14} tone="remote" /> : <RefreshCw size={11} />}
                         <span>{t('刷新远端', 'Refresh')}</span>
                       </button>
                     </div>
@@ -2028,7 +2028,7 @@ export function MobileView({
                             onClick={() => void dispatchRemotePrompt(peer.hostId, selectedRemoteAgent)}
                             className="hs-btn-primary flex h-8.5 shrink-0 items-center gap-1 px-3 text-[11.5px] disabled:opacity-45"
                           >
-                            {promptBusy ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                            {promptBusy ? <BrandOrbitLoader size={14} tone="remote" /> : <Send size={12} />}
                             <span>{t('远端执行', 'Run')}</span>
                           </button>
                         </div>
@@ -2052,7 +2052,7 @@ export function MobileView({
                                 )}
                                 {activeDrawerForPeer.running && (
                                   <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                                    <Loader2 size={10} className="animate-spin" />
+                                    <BrandOrbitLoader size={14} tone="remote" />
                                     <span>{t('实时流式输出中', 'Streaming live')}</span>
                                   </span>
                                 )}
@@ -2075,7 +2075,7 @@ export function MobileView({
                                   className="hs-icon-btn !h-6.5 !w-6.5"
                                   title={t('刷新会话内容', 'Refresh conversation')}
                                 >
-                                  <RefreshCw size={11.5} className={activeDrawerForPeer.loading ? 'animate-spin' : ''} />
+                                  {activeDrawerForPeer.loading ? <BrandOrbitLoader size={14} tone="remote" /> : <RefreshCw size={11.5} />}
                                 </button>
                                 <button
                                   type="button"
@@ -2090,7 +2090,7 @@ export function MobileView({
 
                             {activeDrawerForPeer.loading && !activeDrawerForPeer.detail ? (
                               <div className="flex items-center gap-2 py-4 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                                <Loader2 size={13} className="animate-spin" />
+                                <BrandOrbitLoader size="xs" tone="remote" />
                                 <span>{t('正在加载远端会话详情…', 'Loading remote conversation…')}</span>
                               </div>
                             ) : activeDrawerForPeer.error && !activeDrawerForPeer.detail ? (
@@ -2259,7 +2259,7 @@ export function MobileView({
                                     onClick={() => void sendRemoteFollowUp()}
                                     className="hs-btn-primary flex h-8 shrink-0 items-center gap-1 px-3 text-[11.5px] disabled:opacity-45"
                                   >
-                                    {activeFollowUpBusy ? <Loader2 size={11.5} className="animate-spin" /> : <Send size={11.5} />}
+                                    {activeFollowUpBusy ? <BrandOrbitLoader size={14} tone="remote" /> : <Send size={11.5} />}
                                     <span>{t('发送', 'Send')}</span>
                                   </button>
                                 </div>
@@ -2289,7 +2289,7 @@ export function MobileView({
 
                         {panel.sessions.status === 'loading' && panel.sessions.data.length === 0 ? (
                           <div className="flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                            <Loader2 size={12} className="animate-spin" />
+                            <BrandOrbitLoader size={14} tone="remote" />
                             <span>{t('正在加载远端会话…', 'Loading remote sessions…')}</span>
                           </div>
                         ) : panel.sessions.data.length === 0 ? (
@@ -2708,7 +2708,7 @@ export function MobileView({
                       onClick={() => void saveLocalHostName()}
                       className="hs-btn-primary h-7 px-2 text-[11px]"
                     >
-                      {savingHostName ? <Loader2 size={11} className="animate-spin" /> : t('保存', 'Save')}
+                      {savingHostName ? <BrandOrbitLoader size={14} tone="remote" /> : t('保存', 'Save')}
                     </button>
                     <button
                       type="button"
@@ -2776,7 +2776,7 @@ export function MobileView({
               <span>{t('服务器安装选项', 'Server install options')}</span>
             </button>
             <button type="button" disabled={busy || !status} onClick={() => void toggle(!status?.enabled)} className="hs-btn-surface flex h-8 items-center gap-1.5 px-3 text-[12px]">
-              {busy && <Loader2 size={12} className="animate-spin" />}
+              {busy && <BrandOrbitLoader size={14} tone="remote" />}
               <span>{status?.enabled ? t('关闭互联', 'Turn off') : t('开启互联', 'Turn on')}</span>
             </button>
           </div>
@@ -2943,7 +2943,7 @@ export function MobileView({
                     onClick={() => void scanMeshDiscovery()}
                     className="hs-btn-surface flex h-7 items-center gap-1 px-2.5 text-[11px]"
                   >
-                    <RefreshCw size={11} className={scanningMesh ? 'animate-spin' : ''} />
+                    {scanningMesh ? <BrandOrbitLoader size={14} tone="remote" /> : <RefreshCw size={11} />}
                     <span>{scanningMesh ? t('扫描中…', 'Scanning…') : t('扫描局域网设备', 'Scan LAN')}</span>
                   </button>
                 </div>
@@ -3055,7 +3055,7 @@ export function MobileView({
                               onClick={() => void sendMeshInvite(dp.hostId, dp.name)}
                               className="hs-btn-primary flex h-7.5 items-center gap-1.5 px-3 text-[11.5px] disabled:opacity-50"
                             >
-                              {isInviting ? <Loader2 size={11.5} className="animate-spin" /> : <ArrowLeftRight size={11.5} />}
+                              {isInviting ? <BrandOrbitLoader size={14} tone="remote" /> : <ArrowLeftRight size={11.5} />}
                               <span>{t('一键双向互联', '1-Click Pair')}</span>
                             </button>
                           )}
@@ -3202,7 +3202,7 @@ export function MobileView({
                   onClick={() => void generateLinuxConfig()}
                   className="hs-btn-primary flex h-8 items-center gap-1.5 px-3 text-[12px]"
                 >
-                  {linuxGenerating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                  {linuxGenerating ? <BrandOrbitLoader size={14} tone="remote" /> : <Sparkles size={12} />}
                   <span>{t('生成部署配置', 'Generate Config')}</span>
                 </button>
               </div>
@@ -3303,7 +3303,7 @@ export function MobileView({
                     onClick={() => void connectRemotePeer()}
                     className="hs-btn-primary flex h-8.5 shrink-0 items-center justify-center gap-1.5 px-3.5 text-[12px]"
                   >
-                    {connectingPeer ? <Loader2 size={12.5} className="animate-spin" /> : <Link2 size={12.5} />}
+                    {connectingPeer ? <BrandOrbitLoader size="xs" tone="remote" /> : <Link2 size={12.5} />}
                     <span>{t('发起配对', 'Connect')}</span>
                   </button>
                 </div>
@@ -3329,7 +3329,7 @@ export function MobileView({
                     onClick={() => void connectRemotePeer()}
                     className="hs-btn-primary flex h-8.5 items-center justify-center gap-1.5 px-3.5 text-[12px]"
                   >
-                    {connectingPeer ? <Loader2 size={12.5} className="animate-spin" /> : <Link2 size={12.5} />}
+                    {connectingPeer ? <BrandOrbitLoader size="xs" tone="remote" /> : <Link2 size={12.5} />}
                     <span>{t('兑换并配对', 'Redeem & Pair')}</span>
                   </button>
                 </div>

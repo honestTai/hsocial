@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   Laptop,
-  Loader2,
   PlugZap,
   Plus,
   RefreshCw,
@@ -57,6 +56,7 @@ import {
   needsAttention,
   sortMcpItemsStably,
 } from './mcp-helpers'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 type McpSubTab = 'installed' | 'discover'
 type InstalledFilter = 'all' | 'active' | 'from_agents' | 'attention'
@@ -1142,7 +1142,6 @@ export function McpCenterView({
                         style={{
                           background: active ? 'var(--segment-thumb)' : 'transparent',
                           color: active ? 'var(--segment-text-active)' : 'var(--segment-text)',
-                          boxShadow: active ? 'var(--segment-thumb-shadow)' : undefined,
                         }}
                       >
                         <OsGlyph size={12.5} platform={h.platform} headless={h.headless} />
@@ -1176,7 +1175,7 @@ export function McpCenterView({
                 title={t('重新扫描当前主机各 Agent MCP 配置', 'Rescan MCP configs on this host')}
                 className="hs-btn-surface flex h-8.5 w-8.5 items-center justify-center"
               >
-                {loading ? <Loader2 size={13.5} className="animate-spin" /> : <RefreshCw size={13.5} />}
+                {loading ? <BrandOrbitLoader size="xs" /> : <RefreshCw size={13.5} />}
               </button>
 
               <button
@@ -1213,7 +1212,6 @@ export function McpCenterView({
                     style={{
                       background: active ? 'var(--segment-thumb)' : 'transparent',
                       color: active ? 'var(--segment-text-active)' : 'var(--segment-text)',
-                      boxShadow: active ? 'var(--segment-thumb-shadow)' : undefined,
                     }}
                   >
                     <span>{tab.label}</span>
@@ -1460,7 +1458,7 @@ export function McpCenterView({
                       className="hs-btn-surface inline-flex h-7 items-center gap-1.5 px-2.5 text-[11.5px]"
                     >
                       {busyId === 'share_all' ? (
-                        <Loader2 size={11.5} className="animate-spin" />
+                        <BrandOrbitLoader size={14} />
                       ) : (
                         <Share2 size={11.5} />
                       )}
@@ -1485,7 +1483,7 @@ export function McpCenterView({
                     className="flex h-11 w-11 items-center justify-center rounded-[12px]"
                     style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
                   >
-                    {loading ? <Loader2 size={20} className="animate-spin" /> : <PlugZap size={20} />}
+                    {loading ? <BrandOrbitLoader size="sm" /> : <PlugZap size={20} />}
                   </div>
                   <div className="mt-3 text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                     {loading
@@ -1579,10 +1577,10 @@ export function McpCenterView({
                           }
                         }}
                         className={`grid cursor-pointer items-center gap-3 px-4 py-3 transition ${
-                          selectedItem
-                            ? 'grid-cols-[minmax(0,1.4fr)_auto] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_auto]'
-                            : 'grid-cols-[minmax(0,1.4fr)_auto] sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1.05fr)_minmax(125px,0.95fr)_auto]'
-                        }`}
+ selectedItem
+ ? 'grid-cols-[minmax(0,1.4fr)_auto] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_auto]'
+ : 'grid-cols-[minmax(0,1.4fr)_auto] sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1.05fr)_minmax(125px,0.95fr)_auto]'
+ }`}
                         style={{
                           borderColor: 'var(--border-subtle)',
                           background: isSelected ? 'var(--bg-selected)' : undefined,
@@ -1663,7 +1661,7 @@ export function McpCenterView({
                           <div className="hidden items-center gap-2 sm:flex">
                             <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px]">
                               {status.action === 'oauth_cancel' || itemOAuth?.state === 'refreshing' ? (
-                                <Loader2 size={11.5} className="shrink-0 animate-spin" style={{ color: 'var(--warning)' }} />
+                                <BrandOrbitLoader size={14} />
                               ) : dotColor ? (
                                 <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dotColor }} />
                               ) : null}
@@ -1692,7 +1690,7 @@ export function McpCenterView({
                                 }}
                                 className="hs-btn-primary inline-flex h-6.5 shrink-0 items-center gap-1 !px-2.5 text-[11px]"
                               >
-                                {isOAuthBusy ? <Loader2 size={11} className="animate-spin" /> : <ExternalLink size={10.5} />}
+                                {isOAuthBusy ? <BrandOrbitLoader size={14} /> : <ExternalLink size={10.5} />}
                                 <span>{isRemoteHost ? t('代办授权', 'Authorize') : t('授权登录', 'Sign in')}</span>
                               </button>
                             )}
@@ -1846,7 +1844,7 @@ export function McpCenterView({
             onClick={() => setSelectedInstanceId(null)}
           />
           <aside
-            className="fixed top-0 right-0 bottom-0 z-40 w-[min(420px,92vw)] border-l shadow-[var(--shadow-drawer)] lg:static lg:z-auto lg:w-[400px] lg:shrink-0 lg:shadow-none"
+            className="fixed top-0 right-0 bottom-0 z-40 w-[min(420px,92vw)] border-l lg:static lg:z-auto lg:w-[400px] lg:shrink-0"
             style={{
               borderColor: 'var(--border-subtle)',
               background: 'var(--bg-surface)',
@@ -1945,7 +1943,6 @@ export function McpCenterView({
             style={{
               background: 'var(--bg-surface)',
               borderColor: 'var(--border-default)',
-              boxShadow: 'var(--shadow-modal)',
             }}
             onClick={(e) => e.stopPropagation()}
           >

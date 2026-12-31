@@ -2,7 +2,6 @@ import {
   AppWindow,
   ExternalLink,
   Eye,
-  Loader2,
   Maximize2,
   Minimize2,
   Monitor,
@@ -28,6 +27,7 @@ import { notifyComputerChanged, type LastAction } from '../lib/computer'
 import { useDesktopI18n } from '../lib/i18n'
 import { notifyToolActivity } from '../lib/tool-activity'
 import { ToolControlBar } from './ToolControlBar'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 interface ComputerStreamState {
   supported: boolean
@@ -584,7 +584,6 @@ export function ComputerPane({
               width: drawW,
               height: drawH,
               borderColor: driving ? 'var(--fox-border)' : 'var(--border-default)',
-              boxShadow: 'var(--shadow-card)',
               background: '#111114',
             }}
           >
@@ -599,7 +598,7 @@ export function ComputerPane({
             />
             {!hasFrame && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/75">
-                <Loader2 size={20} className="animate-spin" />
+                <BrandOrbitLoader size="sm" />
                 <span className="text-[12px]">{t('正在连接软件画面…', 'Connecting live window…')}</span>
               </div>
             )}
@@ -617,7 +616,7 @@ export function ComputerPane({
                   className="animate-browser-ping absolute -top-3 -left-3 size-6 rounded-full"
                   style={{ background: 'var(--fox)' }}
                 />
-                <MousePointer2 size={18} fill="currentColor" stroke="#fff" strokeWidth={1.5} className="relative drop-shadow" />
+                <MousePointer2 size={18} fill="currentColor" stroke="#fff" strokeWidth={1.5} className="relative" />
               </div>
             )}
           </div>
@@ -629,7 +628,6 @@ export function ComputerPane({
                 background: 'color-mix(in srgb, var(--bg-card) 88%, transparent)',
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-primary)',
-                boxShadow: 'var(--shadow-card)',
               }}
             >
               <Eye size={11.5} style={{ color: 'var(--fox)' }} className="shrink-0" />
@@ -655,7 +653,7 @@ export function ComputerPane({
       ) : state?.open ? (
         <div ref={stageRef} className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
           <div className="hs-empty-tile mb-3">
-            <Loader2 size={20} className="animate-spin" style={{ color: 'var(--fox)' }} />
+            <BrandOrbitLoader size="sm" />
           </div>
           <strong className="text-[13.5px]" style={{ color: 'var(--text-primary)' }}>
             {t(`${agent} 已准备好操作软件`, `${agent} is ready to drive an app`)}
@@ -732,7 +730,7 @@ export function ComputerPane({
                       void loadApps()
                     }}
                   >
-                    <RefreshCw size={11.5} className={appsLoading ? 'animate-spin' : ''} />
+                    {appsLoading ? <BrandOrbitLoader size={14} /> : <RefreshCw size={11.5} />}
                   </button>
                 </div>
 
@@ -748,7 +746,7 @@ export function ComputerPane({
                     </button>
                     {windowsLoading ? (
                       <div className="flex items-center justify-center py-4">
-                        <Loader2 size={14} className="animate-spin" />
+                        <BrandOrbitLoader size="xs" />
                       </div>
                     ) : windows.length === 0 ? (
                       <div className="px-2 py-3 text-center text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
@@ -835,7 +833,6 @@ export function ComputerPane({
             style={{
               background: 'var(--bg-sheet)',
               borderColor: 'var(--border-default)',
-              boxShadow: 'var(--shadow-modal)',
             }}
           />
         </div>,

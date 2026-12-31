@@ -408,8 +408,8 @@ export const InfiniteCanvasStage = memo(function InfiniteCanvasStage({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
-          annotateMode ? 'cursor-crosshair' : dragging ? 'cursor-grabbing' : 'cursor-grab'
-        }`}
+ annotateMode ? 'cursor-crosshair' : dragging ? 'cursor-grabbing' : 'cursor-grab'
+ }`}
         style={{
           backgroundImage: 'radial-gradient(var(--border-default) 0.9px, transparent 0.9px)',
           backgroundSize: `${Math.max(12, Math.round(22 * Math.min(2, Math.max(0.6, viewport.scale))))}px ${Math.max(12, Math.round(22 * Math.min(2, Math.max(0.6, viewport.scale))))}px`,
@@ -432,7 +432,7 @@ export const InfiniteCanvasStage = memo(function InfiniteCanvasStage({
               src={src}
               alt={name}
               draggable={false}
-              className="block max-h-[68vh] max-w-full rounded-[8px] border object-contain shadow-sm"
+              className="block max-h-[68vh] max-w-full rounded-[8px] border object-contain"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card)' }}
             />
 
@@ -456,7 +456,7 @@ export const InfiniteCanvasStage = memo(function InfiniteCanvasStage({
                     color: 'var(--on-fill)',
                     borderColor: 'var(--bg-card)',
                   }}
-                  className="absolute flex h-5 w-5 items-center justify-center rounded-full border-2 text-[10px] font-semibold shadow transition hover:scale-110"
+                  className="absolute flex h-5 w-5 items-center justify-center rounded-full border-2 text-[10px] font-semibold transition hover:scale-110"
                   title={pin.note || t(`批注 #${idx + 1}`, `Pin #${idx + 1}`)}
                 >
                   {idx + 1}
@@ -470,7 +470,7 @@ export const InfiniteCanvasStage = memo(function InfiniteCanvasStage({
         {activePin && (
           <div
             data-canvas-ui="1"
-            className="absolute right-3 bottom-3 z-20 flex w-[280px] flex-col gap-1.5 rounded-[10px] border p-2.5 shadow-md"
+            className="absolute right-3 bottom-3 z-20 flex w-[280px] flex-col gap-1.5 rounded-[10px] border p-2.5"
             style={{ background: 'var(--bg-card)', borderColor: 'var(--border-default)' }}
           >
             <div className="flex items-center justify-between text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>

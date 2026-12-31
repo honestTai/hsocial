@@ -1,4 +1,5 @@
 import { Check, ShieldAlert } from 'lucide-react'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { inspectPermissionDetails, type PermissionEntry } from '../../../lib/approval-guard'
 import { useDesktopI18n } from '../../../lib/i18n'
 
@@ -22,7 +23,7 @@ export function PermissionCard({ entry, executionHostId, onRespondPermission }: 
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-[12.8px] font-semibold" style={{ color: 'var(--text-primary)' }}>
           {isPending ? (
-            <span className="ks-live-orb ks-live-orb-warm shrink-0" aria-hidden="true" />
+            <BrandOrbitLoader size={16} tone={executionHostId !== 'local' ? 'remote' : 'fox'} />
           ) : isApproved ? (
             <span
               className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full"

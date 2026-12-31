@@ -18,7 +18,6 @@ import {
   Paperclip,
   LayoutGrid,
   Layers,
-  Loader2,
   PanelRightOpen,
   ShieldAlert,
   Table,
@@ -89,6 +88,7 @@ import { SmoothCollapse } from '../components/SmoothCollapse'
 import { collectSessionImages, indexTurnArtifacts, publishedFile, type ChatArtifact } from '../lib/session-artifacts'
 import type { SidePanelTab } from '../components/SidePanel'
 import { AgentMark } from '../components/AgentMark'
+import { BrandOrbitLoader } from '../components/BrandOrbitLoader'
 import { getModelEffortInfo } from '../components/AgentModelPicker'
 import {
   attachmentTarget,
@@ -497,10 +497,10 @@ function InlineDatasetDeliveryCard({
 
   return (
     <div
-      className="mt-2.5 overflow-hidden rounded-[12px]"
+      className="mt-2.5 overflow-hidden rounded-[12px] border"
       style={{
         background: 'var(--bg-card)',
-        boxShadow: 'var(--shadow-card)',
+        borderColor: 'var(--border-default)',
       }}
     >
       {/* Header Bar */}
@@ -693,8 +693,8 @@ function InlineDatasetDeliveryCard({
                 key={idx}
                 type="button"
                 onClick={() => handleRowClick(r.raw, r.platformId)}
-                className="flex items-center gap-2.5 rounded-[9px] p-2 text-left transition hover:bg-[var(--bg-hover)]"
-                style={{ background: 'var(--bg-card-soft)', boxShadow: '0 0 0 0.5px var(--border-subtle)' }}
+                className="flex items-center gap-2.5 rounded-[9px] border p-2 text-left transition hover:bg-[var(--bg-hover)]"
+                style={{ background: 'var(--bg-card-soft)', borderColor: 'var(--border-subtle)' }}
               >
                 {cover ? (
                   <img
@@ -1941,7 +1941,7 @@ export function SessionView({
           {loadingDetail && blocks.length === 0 && !compactionEntry ? (
             <div className="space-y-4 py-10" aria-busy="true">
               <div className="flex items-center justify-center gap-2 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                <Loader2 size={14} className="animate-spin" style={{ color: 'var(--fox)' }} />
+                <BrandOrbitLoader size="xs" tone={executionHostId === 'local' ? 'fox' : 'remote'} />
                 <span>{t('正在加载会话记录…', 'Loading conversation…')}</span>
               </div>
               <div className="mx-auto max-w-[680px] space-y-3 opacity-60">
@@ -2287,7 +2287,7 @@ export function SessionView({
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {retry || turnPhase === 'approval'
                   ? <span className="ks-turn-dot h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--warning)' }} />
-                  : <ThinkingBars />}
+                  : <ThinkingBars agentId={session.agentId} remote={executionHostId !== 'local'} />}
                 <span className="font-medium" style={{ color: 'var(--text-primary)' }} role="status">
                   {retry ? t(
                     `模型服务暂时不可用${retryCode}，第 ${retry.attempt} 次重试中。可停止后切换模型。`,
@@ -2307,9 +2307,10 @@ export function SessionView({
           <button
             type="button"
             onClick={scrollToLatest}
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-semibold shadow-lg transition hover:brightness-105"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition hover:brightness-105"
             style={{
               background: 'var(--fill-ink)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--on-fill)',
             }}
           >
@@ -2339,7 +2340,7 @@ export function SessionView({
               style={{ color: 'var(--text-secondary)' }}
             >
               <Clock size={13} className="shrink-0" style={{ color: 'var(--text-secondary)' }} />
-              <span className="ks-live-orb ks-live-orb-warm shrink-0" aria-hidden="true" />
+              <BrandOrbitLoader size={14} tone={executionHostId !== 'local' ? 'remote' : 'fox'} />
               <span className="shrink-0 font-medium" style={{ color: 'var(--text-primary)' }}>
                 {t('等待结束后自动继续', 'Continues after')}
               </span>
@@ -2742,7 +2743,7 @@ function TurnFilesCard({
           <span className="max-w-[60%] shrink-0 truncate font-medium" style={{ color: 'var(--text-primary)' }}>{f.name}</span>
           <span className="min-w-0 flex-1 truncate text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>{f.dir}</span>
           {f.status === 'writing' ? (
-            <span className="flex shrink-0 items-center gap-1 text-[11.5px]" style={{ color: 'var(--send)' }}><Loader2 size={12} className="animate-spin" />{t('生成中', 'Writing')}</span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--send)' }}><BrandOrbitLoader size={14} tone="fox" />{t('生成中', 'Writing')}</span>
           ) : f.status === 'error' ? (
             <span className="flex shrink-0 items-center gap-1 text-[11.5px]" style={{ color: 'var(--danger)' }}><AlertCircle size={12} />{t('失败', 'Failed')}</span>
           ) : onOpen && (

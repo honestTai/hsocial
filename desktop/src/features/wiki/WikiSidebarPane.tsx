@@ -6,7 +6,6 @@ import {
   FolderMinus,
   FolderOpen,
   FolderPlus,
-  Loader2,
   Monitor,
   RefreshCw,
   Search,
@@ -26,6 +25,7 @@ import type {
 } from '../../types'
 import { formatWikiVaultOption, WikiSelect } from './WikiControls'
 import { formatBytes, formatUpdatedShort } from './useWikiWorkspace'
+import { BrandOrbitLoader } from '../../components/BrandOrbitLoader'
 
 interface WikiSidebarPaneProps {
   hostId: string
@@ -191,7 +191,7 @@ export function WikiSidebarPane({
             title={t('刷新知识库', 'Refresh wiki')}
             aria-label={t('刷新知识库', 'Refresh wiki')}
           >
-            <RefreshCw size={13} className={loadingVaults || loadingList ? 'animate-spin' : ''} />
+            {loadingVaults || loadingList ? <BrandOrbitLoader size={14} /> : <RefreshCw size={13} />}
           </button>
         </div>
       </div>
@@ -367,7 +367,7 @@ export function WikiSidebarPane({
             {searchQuery.trim() ? (
               searching ? (
                 <div className="flex items-center justify-center gap-1.5 py-8 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                  <Loader2 size={13} className="animate-spin" />
+                  <BrandOrbitLoader size="xs" />
                   <span>{t('搜索中…', 'Searching…')}</span>
                 </div>
               ) : !searchResults || searchResults.length === 0 ? (
@@ -450,7 +450,7 @@ export function WikiSidebarPane({
               )
             ) : loadingList && pages.length === 0 ? (
               <div className="flex items-center justify-center gap-1.5 py-10 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                <Loader2 size={13} className="animate-spin" />
+                <BrandOrbitLoader size="xs" />
                 <span>{t('读取目录…', 'Loading pages…')}</span>
               </div>
             ) : pages.length === 0 ? (

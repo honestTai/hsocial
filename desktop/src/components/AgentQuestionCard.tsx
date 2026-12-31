@@ -107,9 +107,6 @@ export function AgentQuestionCard({ entry, disabled = false, onSubmit }: Protoco
       style={{
         background: 'var(--bg-card)',
         borderColor: isPending ? 'var(--fox-border)' : 'var(--border-default)',
-        boxShadow: isPending
-          ? '0 10px 28px -14px rgb(242 88 27 / 24%), var(--shadow-card)'
-          : 'var(--shadow-card)',
       }}
     >
       {/* Header */}

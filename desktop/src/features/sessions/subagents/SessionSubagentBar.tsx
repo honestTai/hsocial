@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { AgentMark } from '../../../components/AgentMark'
+import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { OsGlyph } from '../../../components/OsGlyph'
 import type { RemoteLinkedSession } from '../../../lib/collab-view'
 import { useDesktopI18n } from '../../../lib/i18n'
@@ -376,12 +377,12 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px]">
               {counts.waiting > 0 ? (
                 <>
-                  <span className="ks-live-orb ks-live-orb-warm" aria-hidden="true" />
+                  <BrandOrbitLoader size={14} tone="fox" />
                   <span style={{ color: 'var(--fox-ink)' }}>{t(`${counts.waiting} 待确认`, `${counts.waiting} waiting`)}</span>
                 </>
               ) : displayRunningCount > 0 ? (
                 <>
-                  <span className="ks-live-orb ks-live-orb-cool" aria-hidden="true" />
+                  <BrandOrbitLoader size={14} tone="remote" />
                   <span className="tabular" style={{ color: 'var(--accent)' }}>{t(`${displayRunningCount} 运行中`, `${displayRunningCount} live`)}</span>
                 </>
               ) : counts.failed > 0 ? (
@@ -430,9 +431,9 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
                 style={{ background: 'var(--bg-card-soft)', color: 'var(--text-secondary)' }}
                 title={`${item.hostName ? `${item.hostName} · ` : ''}${item.role || item.title}`}
               >
-                <span
-                  className={`ks-live-orb shrink-0 ${item.waiting ? 'ks-live-orb-warm' : 'ks-live-orb-cool'}`}
-                  aria-hidden="true"
+                <BrandOrbitLoader
+                  size={14}
+                  tone={item.waiting ? 'fox' : item.scope === 'device' ? 'remote' : 'fox'}
                 />
                 <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
                   {item.scope === 'device' ? item.hostName : (item.role || item.title)}
@@ -600,7 +601,7 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
                         {t('待确认', 'Waiting')}
                       </span>
                     ) : item.running ? (
-                      <span className="ks-live-orb ks-live-orb-cool" aria-hidden="true" />
+                      <BrandOrbitLoader size={14} tone={item.scope === 'device' ? 'remote' : 'fox'} />
                     ) : item.failed ? (
                       <AlertCircle size={12.5} style={{ color: 'var(--danger)' }} />
                     ) : item.offline ? (

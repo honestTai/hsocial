@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, Check, Chrome, CircleAlert, Copy, Download, ExternalLink, FileUp, Globe2, Hand, Laptop, Loader2, Maximize2, Minimize2,
+  ArrowLeft, ArrowRight, Check, Chrome, CircleAlert, Copy, Download, ExternalLink, FileUp, Globe2, Hand, Laptop, Maximize2, Minimize2,
   MoreHorizontal, Plus, Power, RotateCw, Smartphone, Sparkles, Tablet, Trash2, X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -22,6 +22,7 @@ import {
   syncBrowserProfile,
   type BrowserModePref,
 } from '../lib/browser-profile-sync'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export { syncBrowserProfile }
 
@@ -224,7 +225,7 @@ export function BrowserPane({ sessionId, projectId, agentName, onSuggestTask }: 
               style={{ background: x.active ? 'var(--bg-sheet)' : undefined, color: x.active ? 'var(--text-primary)' : 'var(--text-tertiary)' }}
               onAuxClick={(e) => { if (e.button === 1 && !own) void run('closeTab', { targetId: x.targetId }) }}
             >
-              {x.active && busy && <Loader2 size={11} className="shrink-0 animate-spin" />}
+              {x.active && busy && <BrandOrbitLoader size={14} />}
               <button type="button" role="tab" aria-selected={x.active} title={x.title} className="min-w-0 flex-1 truncate text-left"
                 onClick={() => { if (!x.active) void run('switchTab', { targetId: x.targetId }) }}>
                 {x.url === 'about:blank' ? t('新标签页', 'New tab') : x.title || x.url}
@@ -269,7 +270,7 @@ export function BrowserPane({ sessionId, projectId, agentName, onSuggestTask }: 
           spellCheck={false}
           className="hs-search-input mx-1 h-7 min-w-0 flex-1 px-2.5 text-[12px]"
         />
-        {opening && !page.open && <Loader2 size={13} className="mx-1 shrink-0 animate-spin" />}
+        {opening && !page.open && <BrandOrbitLoader size="xs" className="mx-1" />}
         {!!page.errors && !own && (
           <div className="relative shrink-0" data-browser-menu>
             <button type="button" className="flex h-7 items-center gap-1 rounded-[7px] px-1.5 text-[11px] hover:bg-[var(--bg-hover)]" style={{ color: 'var(--danger)' }}
@@ -422,7 +423,7 @@ export function BrowserPane({ sessionId, projectId, agentName, onSuggestTask }: 
       ) : (
         <div className="flex min-h-0 flex-1 overflow-y-auto">
           <div className="m-auto flex w-full max-w-[340px] flex-col items-center px-5 py-8 text-center leading-relaxed">
-            <div className="hs-empty-tile mb-3">{own ? <Chrome size={20} /> : page.starting ? <Loader2 size={20} className="animate-spin" /> : <Globe2 size={20} />}</div>
+            <div className="hs-empty-tile mb-3">{own ? <Chrome size={20} /> : page.starting ? <BrandOrbitLoader size="sm" /> : <Globe2 size={20} />}</div>
             {own && !page.open ? (
               <>
                 <strong className="text-[13.5px]" style={{ color: 'var(--text-primary)' }}>{t('使用我的 Chrome', 'Use my Chrome')}</strong>
@@ -439,7 +440,7 @@ export function BrowserPane({ sessionId, projectId, agentName, onSuggestTask }: 
                     await run('connectDesktop', { channel })
                     setOpening(false)
                   }}>
-                    {opening && <Loader2 size={13} className="animate-spin" />}{t('连接', 'Connect')}
+                    {opening && <BrandOrbitLoader size="xs" />}{t('连接', 'Connect')}
                   </button>
                 </div>
               </>
@@ -486,7 +487,7 @@ export function BrowserPane({ sessionId, projectId, agentName, onSuggestTask }: 
         <div hidden={!large} className={large ? 'fixed inset-0 z-[90] flex p-6 pt-10 backdrop-blur-sm' : ''} style={{ background: 'rgb(0 0 0 / 45%)' }}
           onClick={(e) => { if (e.target === e.currentTarget) setLarge(false) }}>
           <div ref={largeRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border"
-            style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-modal)' }} />
+            style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)' }} />
         </div>,
         document.body,
       )}
@@ -553,7 +554,7 @@ function Strip({ tone, text, onClose }: { tone: 'danger' | 'info'; text: string;
 function Popover({ width, children }: { width: number; children: ReactNode }) {
   return (
     <div role="menu" className="absolute top-[calc(100%+4px)] right-0 z-40 max-h-[60vh] overflow-y-auto rounded-[10px] border p-1 text-[12px]"
-      style={{ width, background: 'var(--bg-card)', borderColor: 'var(--border-default)', boxShadow: '0 12px 32px -8px rgb(0 0 0 / 22%)', color: 'var(--text-primary)' }}>
+      style={{ width, background: 'var(--bg-card)', borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}>
       {children}
     </div>
   )

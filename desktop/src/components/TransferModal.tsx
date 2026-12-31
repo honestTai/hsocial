@@ -597,7 +597,6 @@ export function TransferModal({
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border-default)',
-          boxShadow: 'var(--shadow-modal)',
         }}
       >
         {/* Left Sidebar: Devices & Spool Quota */}
@@ -616,7 +615,6 @@ export function TransferModal({
                 background: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-primary)',
-                boxShadow: 'var(--shadow-card)',
               }}
             >
               <TransferGlyph size={17} />
@@ -650,7 +648,6 @@ export function TransferModal({
                   ? {
                       background: 'var(--bg-surface)',
                       color: 'var(--text-primary)',
-                      boxShadow: 'var(--shadow-card)',
                     }
                   : { color: 'var(--text-secondary)' }
               }
@@ -693,7 +690,6 @@ export function TransferModal({
                             ? {
                                 background: 'var(--bg-surface)',
                                 color: 'var(--text-primary)',
-                                boxShadow: 'var(--shadow-card)',
                               }
                             : { color: 'var(--text-secondary)' }
                         }
@@ -734,7 +730,6 @@ export function TransferModal({
                             ? {
                                 background: 'var(--bg-surface)',
                                 color: 'var(--text-primary)',
-                                boxShadow: 'var(--shadow-card)',
                               }
                             : { color: 'var(--text-secondary)' }
                         }

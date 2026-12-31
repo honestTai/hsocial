@@ -28,6 +28,7 @@ import {
 import { useDesktopI18n } from '../lib/i18n'
 import type { HsocialProcessBucket, MemoryPressureLevel, RemotePeerSummary, SystemStats } from '../types'
 import { OsGlyph } from './OsGlyph'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 function readFrontendJsHeapMB(): { usedMB: number; totalMB: number } | null {
   const perf = (typeof performance !== 'undefined' ? performance : null) as
@@ -674,7 +675,7 @@ export function SystemMemoryPill({
                 title={t('立即刷新', 'Refresh now')}
                 className="hs-icon-btn !h-6.5 !w-6.5"
               >
-                <RefreshCw size={12} className={detailed.loading ? 'animate-spin' : ''} />
+                {detailed.loading ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
               </button>
             </div>
           </div>
@@ -1029,7 +1030,7 @@ export function SystemMemorySection({
               onClick={() => void refresh()}
               className="hs-btn-surface inline-flex h-7.5 items-center gap-1 px-2.5 text-[12px] disabled:opacity-45"
             >
-              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+              {loading ? <BrandOrbitLoader size={14} /> : <RefreshCw size={12} />}
               <span>{t('刷新', 'Refresh')}</span>
             </button>
             {stats && (

@@ -8,7 +8,6 @@ import {
   Copy,
   FolderOpen,
   KeyRound,
-  Loader2,
   Server,
   ShieldCheck,
   Sparkles,
@@ -20,6 +19,7 @@ import { pickLocalPath, rpc, subscribeEvents } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import type { PeerGrantMode } from '../types'
 import { AgentMark } from './AgentMark'
+import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 export type VpsDeployRole = 'both' | 'relay' | 'node' | 'agents'
 
@@ -365,7 +365,7 @@ export function VpsDeployModal({
         aria-modal="true"
         aria-label={t('SSH 一键部署 VPS', 'SSH One-Click VPS Deploy')}
         className="flex max-h-[90vh] w-full max-w-[680px] flex-col overflow-hidden rounded-[16px] border"
-        style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-modal)' }}
+        style={{ background: 'var(--bg-sheet)', borderColor: 'var(--border-default)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -574,7 +574,7 @@ export function VpsDeployModal({
                   onClick={() => void handleProbe()}
                   className="hs-btn-surface inline-flex h-7.5 items-center gap-1.5 px-2.5 text-[11.5px] disabled:opacity-45"
                 >
-                  {probing ? <Loader2 size={12} className="animate-spin" /> : <Activity size={12} />}
+                  {probing ? <BrandOrbitLoader size={14} tone="remote" /> : <Activity size={12} />}
                   <span>{probing ? t('正在测试 SSH…', 'Testing SSH…') : t('测试 SSH 连接与环境', 'Test SSH & Environment')}</span>
                 </button>
                 <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
@@ -957,7 +957,7 @@ export function VpsDeployModal({
                     {done ? (
                       <CheckCircle2 size={13.5} className="shrink-0" />
                     ) : active ? (
-                      <Loader2 size={13.5} className="shrink-0 animate-spin" />
+                      <BrandOrbitLoader size="xs" tone="remote" />
                     ) : (
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-current opacity-50" />
                     )}
@@ -1073,7 +1073,7 @@ export function VpsDeployModal({
                 className="inline-flex h-8 items-center gap-1.5 rounded-[9px] px-3.5 text-[12px] font-medium text-white transition hover:opacity-92 disabled:opacity-45"
                 style={{ background: 'var(--fox)' }}
               >
-                {starting ? <Loader2 size={12.5} className="animate-spin" /> : <Sparkles size={12.5} />}
+                {starting ? <BrandOrbitLoader size="xs" tone="remote" /> : <Sparkles size={12.5} />}
                 <span>{t('一键 SSH 部署并接入', 'Deploy & Connect via SSH')}</span>
               </button>
             )}

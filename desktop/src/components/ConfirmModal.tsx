@@ -41,7 +41,6 @@ export function ConfirmModal({ request, busy, onClose, onAccept }: Props) {
         style={{
           background: 'var(--bg-surface)',
           border: '1px solid var(--border-default)',
-          boxShadow: 'var(--shadow-modal)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
