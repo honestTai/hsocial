@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.1-4';
+export const ASSET_VER = '0.8.2-1';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1005,6 +1005,7 @@ function renderRemoteMain(copy, locale = 'zh') {
             <p class="subcopy" style="margin-left:0" data-i18n="home.iosSub">${esc(h.iosSub)}</p>
             <div class="btn-row btn-row-left">
               <a class="btn btn-ink" id="dl-ios-tf" href="/dl/ios?src=remote-ios" target="_blank" rel="noopener"><span data-i18n="home.iosCta">${esc(h.iosCta)}</span> ${SVG.arr}</a>
+              <a class="btn btn-white-out" id="dl-android-apk" href="${esc(copy.androidApkUrl || `https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}/releases/latest`)}">${SVG.dl} <span data-i18n="download.androidApkCta">${esc(dict.download.androidApkCta)}</span></a>
               <a class="btn btn-white-out" href="https://github.com/${esc(copy.androidRepo || 'honestTai/hsocial-android')}" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="download.androidRepoCta">${esc(dict.download.androidRepoCta)}</span></a>
               <a class="btn btn-white-out" href="${hrefFor('/download#linux')}" data-page-href="/download#linux"><span data-i18n="remote.ctaSecondary">${esc(r.ctaSecondary)}</span></a>
             </div>
@@ -1229,6 +1230,8 @@ function renderDownloadMain(copy, locale = 'zh') {
   const gh = `https://github.com/${copy.repo}`;
   const iosRepoUrl = `https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'}`;
   const androidRepoUrl = `https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}`;
+  const androidApkUrl = copy.androidApkUrl || `${androidRepoUrl}/releases/latest`;
+  const androidApkVer = copy.androidApkVersion || '1.0.1';
   const brewCmd = copy.homebrewCmd || 'brew install --cask honestTai/tap/hsocial';
   const signingHref = isEn ? `${gh}/blob/master/CODE_SIGNING_POLICY.md` : `${gh}/blob/master/docs/zh-CN/code-signing-policy.md`;
   const cliCmd = `git clone https://github.com/${copy.repo}.git && cd hsocial\nnpm ci && npm run build && npm link\nhsocial doctor && hsocial mcp install --agent claude`;
@@ -1302,10 +1305,12 @@ function renderDownloadMain(copy, locale = 'zh') {
             <h2 style="margin:0 0 10px;font-size:24px" data-i18n="download.iosBannerTitle">${esc(d.iosBannerTitle)}</h2>
             <p style="margin:0 0 20px;font-size:14.5px;color:var(--ink-2)" data-i18n="download.iosDesc">${esc(d.iosDesc)}</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <a class="btn btn-ink" id="dl-android-apk" href="${esc(androidApkUrl)}">${SVG.dl} <span data-i18n="download.androidApkCta">${esc(d.androidApkCta)}</span></a>
               <a class="btn btn-ink" id="dl-ios-tf" href="/dl/ios?src=download" target="_blank" rel="noopener"><span data-i18n="download.iosCta">${esc(d.iosCta)}</span> ↗</a>
               <a class="btn btn-white-out" href="${esc(iosRepoUrl)}" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="download.iosRepoCta">${esc(d.iosRepoCta)}</span></a>
               <a class="btn btn-white-out" href="${esc(androidRepoUrl)}" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="download.androidRepoCta">${esc(d.androidRepoCta)}</span></a>
             </div>
+            <div class="mono" id="dl-android-meta" style="margin-top:10px;font-size:11.5px;color:var(--ink-3)">Android APK v${esc(androidApkVer)} · ${esc(d.androidOtaNote)}</div>
           </div>
           <div style="display:flex;justify-content:center">
             <div class="iphone-float" style="position:static;width:240px;margin-bottom:-72px">

@@ -249,9 +249,9 @@ hsocial/
 | 平台 | 最快安装方式 | 下载与仓库 |
 | --- | --- | --- |
 | **macOS（Apple Silicon）** | `brew install --cask honestTai/tap/hsocial` *（Developer ID 签名 + Apple 公证）* | [下载 `.dmg`](https://github.com/honestTai/hsocial/releases/latest) · [Homebrew Tap](https://github.com/honestTai/homebrew-tap) · [官网下载](https://hsocial.app/#download) |
-| **Windows（x64）** | 运行 `hsocial_0.8.1_windows_x64-setup.exe` *（内置 Node.js + 独立 Rust 4K 控屏）* | [下载 `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [官网下载](https://hsocial.app/#download) |
+| **Windows（x64）** | 运行 `hsocial_0.8.2_windows_x64-setup.exe` *（内置 Node.js + 独立 Rust 4K 控屏）* | [下载 `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [官网下载](https://hsocial.app/download) |
 | **iOS 伴侣端** | 加入 TestFlight 公测，或直接编译开源 SwiftUI 工程 | [TestFlight 公测](https://testflight.apple.com/join/FnP6fz5z) · [`hsocial-mobile`](https://github.com/honestTai/hsocial-mobile) |
-| **Android 伴侣端** | 构建/安装开源 Kotlin + Compose 应用 *（零 GMS 依赖）* | [`hsocial-android`](https://github.com/honestTai/hsocial-android) |
+| **Android 伴侣端** | 直接安装签名版 `hsocial_0.8.2_android.apk` *（零 GMS · 支持应用内远程更新）* | [下载 `.apk`](https://dl.hsocial.app/releases/v0.8.2/hsocial_0.8.2_android.apk) · [Android Releases](https://github.com/honestTai/hsocial-android/releases/latest) · [`hsocial-android`](https://github.com/honestTai/hsocial-android) |
 | **7×24 Linux 服务器 / NAS** | `cd deploy/linux-node && docker compose up -d --build` | [无头节点部署指南](deploy/linux-node/README.zh-CN.md) |
 
 > **安装验真提示**：可在 GitHub Releases 核对 `SHA256SUMS.txt` 并阅读 [代码签名策略](docs/zh-CN/code-signing-policy.md)。macOS 安装包已通过 Apple 公证零拦截；Windows 微软商店官方签名 MSIX 版正在上架筹备中，GitHub 直链 `.exe` 如遇 SmartScreen 弹窗请点击「**更多信息 → 仍要运行**」。

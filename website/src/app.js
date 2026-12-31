@@ -280,10 +280,17 @@
   const SPONSORS_ENABLED = Boolean(DATA.sponsorsEnabled);
 
   const state = {
-    version: DATA.version || '0.8.1',
+    version: DATA.version || '0.8.2',
     releaseDate: '',
     repo: DATA.repo || 'honestTai/hsocial',
     github: DATA.github || {},
+    androidRelease: {
+      version: DATA.androidApkVersion || '1.0.1',
+      build: 0,
+      downloadUrl: DATA.androidApkUrl || '',
+      sha256: '',
+      size: 0,
+    },
     sponsorEmail: DATA.sponsorEmail || 'sponsor@hsocial.app',
     sponsorTeaser: '',
     sponsors: SPONSORS_ENABLED && Array.isArray(DATA.defaultSponsors) ? DATA.defaultSponsors.slice() : [],
@@ -1003,6 +1010,17 @@
     });
   }
 
+  function renderAndroidRelease() {
+    const ar = state.androidRelease;
+    const apk = $('#dl-android-apk');
+    if (apk) apk.href = safeUrl(ar.downloadUrl) || `https://github.com/${DATA.androidRepo || 'honestTai/hsocial-android'}/releases/latest`;
+    const meta = $('#dl-android-meta');
+    if (meta) {
+      const parts = [`Android APK v${ar.version}`, formatBytes(ar.size), ar.sha256 && 'SHA-256', t().download.androidOtaNote];
+      meta.textContent = parts.filter(Boolean).join(' · ');
+    }
+  }
+
   function renderDownloadInteractive() {
     if (PAGE !== 'download') return;
     const dl = t().download;
@@ -1304,6 +1322,7 @@
     if (macIntel) macIntel.href = trackedDlUrl('mac-intel', 'download', safeUrl(state.artifacts['darwin-x64']?.installerUrl) || `https://github.com/${state.repo}#-quick-start`);
     if (winExe) winExe.href = trackedDlUrl('win-x64', 'download', safeUrl(state.artifacts['win32-x64']?.installerUrl) || relFallback);
     if (iosTf) iosTf.href = trackedDlUrl('ios', `${PAGE}-ios`, iosFallback);
+    renderAndroidRelease();
     $$('[data-dl-footer-ios]').forEach((el) => {
       el.href = trackedDlUrl('ios', 'footer', iosFallback);
     });
@@ -1558,7 +1577,8 @@
       pathname = rawHref.split(/[?#]/)[0];
     }
     if (/^\/dl\/(?:mac-arm(?:-zip)?|mac-intel|win-x64)(?:\/|$)/i.test(pathname)) return true;
-    if (anchor.matches('#hero-cta-btn, #cinema-dl-btn, #dl-mac-arm, #dl-mac-intel, #dl-win-exe')) {
+    if (/\.apk$/i.test(pathname)) return true;
+    if (anchor.matches('#hero-cta-btn, #cinema-dl-btn, #dl-mac-arm, #dl-mac-intel, #dl-win-exe, #dl-android-apk')) {
       return !/^\/(?:en\/)?download\/?$/i.test(pathname);
     }
     return false;
@@ -1611,6 +1631,50 @@
     scheduleDownloadStarAutoHide(DL_STAR_AUTO_HIDE_MS);
   }
 
+  function validateAndroidApkUrl(raw) {
+    if (typeof raw !== 'string' || /\s/.test(raw)) return '';
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+      if (u.hostname === 'dl.hsocial.app' || u.hostname === 'hsocial.app') {
+        return /^\/releases\/v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?\/hsocial_[0-9A-Za-z._-]+\.apk$/i.test(u.pathname) ? u.href : '';
+      }
+      if (u.hostname === 'github.com') {
+        return /^\/honestTai\/(?:hsocial-android|hsocial)\/releases\/download\/v[0-9A-Za-z._-]+\/[0-9A-Za-z._-]+\.apk$/i.test(u.pathname) ? u.href : '';
+      }
+    } catch {}
+    return '';
+  }
+
+  async function hydrateAndroidRelease() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    try {
+      const response = await fetch('/android/latest.json', { signal: controller.signal });
+      if (!response.ok) return;
+      const a = await response.json();
+      if (controller.signal.aborted || typeof a?.version !== 'string') return;
+      const version = a.version.replace(/^v/, '');
+      const downloadUrl = validateAndroidApkUrl(a.downloadUrl);
+      if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) || !downloadUrl) return;
+      if (a.sha256 !== undefined && (typeof a.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(a.sha256))) return;
+      if (a.size !== undefined && (!Number.isInteger(a.size) || a.size <= 0 || a.size > 256 * 1024 * 1024)) return;
+
+      state.androidRelease = {
+        version,
+        build: Number(a.build) || 0,
+        downloadUrl,
+        sha256: a.sha256?.toLowerCase() ?? '',
+        size: a.size ?? 0,
+      };
+      renderAndroidRelease();
+    } catch {
+      // Keep the bundled release on timeout, network errors, or malformed JSON.
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   // Live Official Portal Hydration (/api/public/bootstrap, /api/marketplace/catalog?origin=hsocial & /api/releases/changelog)
   async function hydrateLivePortal() {
     if (!isLiveOrigin) return;
@@ -1622,6 +1686,7 @@
       const bootQs = bootParams.toString();
       const bootUrl = bootQs ? `/api/public/bootstrap?${bootQs}` : '/api/public/bootstrap';
       const fetches = [fetch(bootUrl).then((r) => (r.ok ? r.json() : null))];
+      if (PAGE === 'download' || PAGE === 'remote') void hydrateAndroidRelease();
       const catIdx = PAGE === 'marketplace' || PAGE === 'home' ? fetches.push(fetch('/api/marketplace/catalog?origin=hsocial').then((r) => (r.ok ? r.json() : null))) - 1 : -1;
       const clIdx = PAGE === 'changelog' ? fetches.push(fetch('/api/releases/changelog').then((r) => (r.ok ? r.json() : null))) - 1 : -1;
 

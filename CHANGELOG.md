@@ -3,6 +3,21 @@
 All notable changes to **hsocial** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.2] - 2026-12-31
+
+### Added
+- **P2P Global Wiki, Live Force Graph & Shared Memory Sync (`desktop/bridge/wiki/`, `desktop/bridge/sync/`, `WikiView.tsx`, `WikiLiveGraphCanvas.tsx`, `WikiGraphCanvas.tsx`)**: Added multi-vault Markdown Global Wiki with live force-directed graph simulation and conflict-safe peer-to-peer Wiki & Shared Memory synchronization across paired devices over Noise encryption.
+- **Live Session Topology Canvas, Floating Mini-Map & Split Monitor (`LiveTopologyCanvas.tsx`, `LiveNodeInspectorDrawer.tsx`, `SplitMonitorView.tsx`, `live-topology-layout.ts`, `AgentLiveDock.tsx`)**: Added real-time multi-device / multi-agent session topology canvas, floating mini-topology HUD, split-screen multi-agent monitoring, slide-out node inspector drawer, and refined collaboration & tool activity formatting.
+- **Infinite Canvas, Git Worktree Isolation & Session Importers (`InfiniteCanvasStage.tsx`, `desktop/bridge/importers/`, `desktop/bridge/sessions/worktrees.mjs`, `desktop/bridge/project-git.mjs`)**: Added pan/zoom infinite annotation canvas, per-session Git worktree isolation, and one-click session importers for Claude Code, Codex, and T3 Code.
+- **Built-in Android Emulator & Device Simulator Control (`desktop/bridge/android-simulator.mjs`, `workspace-simulator.mjs`, `SimulatorPane.tsx`)**: Added native Android Emulator and USB/TCP device discovery, screen capture, input forwarding, and simulator pane integration alongside macOS iOS Simulator control.
+- **Android Companion Direct APK Distribution & In-App OTA Remote Updates (`honestTai/hsocial-android` v1.0.1, `website/`, `README.md`)**: Shipped signed zero-GMS Android APK builds (`hsocial_0.8.2_android.apk`) on GitHub Releases and `dl.hsocial.app`, plus in-app SHA-256 verified APK download & remote update feed (`https://hsocial.app/android/latest.json`).
+
+### Changed
+- **MIT License, Unified Zero-Shadow Flat UI & Brand Orbit Loader (`LICENSE`, `BrandOrbitLoader.tsx`, `desktop/src/`)**: Relicensed the open-source core & desktop workbench to MIT, unified the desktop interface around a restrained zero-shadow flat aesthetic with the brand orbit logo loader, and refreshed bilingual READMEs and `hsocial.app` around Agent & Device Social workflows.
+
+### Fixed
+- **Test/Temp Bridge DAU Isolation & Concise Workbench Guidance (`desktop/bridge/portal-traffic.mjs`, `acp-host.mjs`, `artifacts.mjs`, `file-transfers.mjs`)**: Prevented test and temp-directory bridge runs from polluting production DAU telemetry, kept workbench guidance within the macOS preamble budget, clarified workspace boundary artifact path errors, and resolved cross-device file transfer edge cases.
+
 ## [0.8.1] - 2026-12-29
 
 ### Added

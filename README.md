@@ -249,9 +249,9 @@ Desktop installers bundle a standalone **Node.js** runtime — zero environment 
 | Platform | Quickest Way to Start | Links |
 | --- | --- | --- |
 | **macOS (Apple Silicon)** | `brew install --cask honestTai/tap/hsocial` *(Signed &amp; Apple Notarized)* | [Download `.dmg`](https://github.com/honestTai/hsocial/releases/latest) · [Homebrew Tap](https://github.com/honestTai/homebrew-tap) · [Website](https://hsocial.app/#download) |
-| **Windows (x64)** | Run `hsocial_0.8.1_windows_x64-setup.exe` *(Bundled Node.js + Rust 4K Host)* | [Download `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [Website](https://hsocial.app/#download) |
+| **Windows (x64)** | Run `hsocial_0.8.2_windows_x64-setup.exe` *(Bundled Node.js + Rust 4K Host)* | [Download `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [Website](https://hsocial.app/download) |
 | **iOS Companion** | Join TestFlight Beta or build the open-source SwiftUI app | [TestFlight Beta](https://testflight.apple.com/join/FnP6fz5z) · [`hsocial-mobile`](https://github.com/honestTai/hsocial-mobile) |
-| **Android Companion** | Build/install the open-source Kotlin + Compose app *(Zero GMS)* | [`hsocial-android`](https://github.com/honestTai/hsocial-android) |
+| **Android Companion** | Install signed `hsocial_0.8.2_android.apk` *(Zero GMS · In-App OTA Updates)* | [Download `.apk`](https://dl.hsocial.app/releases/v0.8.2/hsocial_0.8.2_android.apk) · [Android Releases](https://github.com/honestTai/hsocial-android/releases/latest) · [`hsocial-android`](https://github.com/honestTai/hsocial-android) |
 | **7×24 Linux Server / NAS** | `cd deploy/linux-node && docker compose up -d --build` | [Headless Node Guide](deploy/linux-node/README.md) |
 
 > **Verification & Windows note**: Verify release checksums against `SHA256SUMS.txt` and see our [Code signing policy](CODE_SIGNING_POLICY.md). macOS releases are Developer ID signed & Apple Notarized; Windows Microsoft Store MSIX packaging is being onboarded, so direct GitHub `.exe` builds may show SmartScreen (**More info → Run anyway**).

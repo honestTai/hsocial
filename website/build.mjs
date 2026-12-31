@@ -259,7 +259,7 @@ ${copy.defaultMarketplace.map((m) => `- **${m.enName}** (\`${m.id}\`, ${m.kind},
 - macOS Homebrew Cask: \`${copy.homebrewCmd || 'brew install --cask honestTai/tap/hsocial'}\`
 - Windows x64 (.exe): ${SITE_URL}/dl/win-x64
 - iOS Companion (Open Source + TestFlight): ${TESTFLIGHT} · https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'}
-- Android Companion (Open Source, Zero GMS): https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}
+- Android Companion (Signed APK + In-App OTA Updates, Zero GMS): ${copy.androidApkUrl || `https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}/releases/latest`} · https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}
 - CLI & 26-Tool stdio MCP:
   \`\`\`bash
   git clone ${GH}.git && cd hsocial
