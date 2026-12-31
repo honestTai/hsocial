@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { WikiStore } from '../bridge/wiki-store.mjs'
 import { defer, removeTemp } from './test-teardown.mjs'
 import { AcpHost, buildSessionContextHandoff } from '../bridge/acp-host.mjs'
@@ -46,7 +46,7 @@ test('handoff recovers scoped wiki references before compaction and the tail, ma
 })
 
 test('actual MCP results retain only validated references across session storage and compaction', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'hsocial-handoff-'))
+  const dir = await mkdtemp(join(physicalTmpdir(), 'hsocial-handoff-'))
   defer(t, () => removeTemp(dir))
   const session = { id: 'acp_wiki', agentId: 'codex', permissionMode: 'full', entries: [{ kind: 'user', text: 'create' }] }
   const host = new AcpHost({ store: { getSession: () => session }, emitEvent() {} })

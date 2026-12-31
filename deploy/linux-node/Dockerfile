@@ -2,13 +2,13 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
-COPY package.json package-lock.json tsconfig.json tsconfig.build.json ./
+COPY package.json package-lock.json tsconfig.json tsconfig.build.json LICENSE ./
 COPY src ./src
 COPY assets ./assets
 COPY scripts ./scripts
 COPY desktop/package.json desktop/package-lock.json ./desktop/
 COPY desktop/bridge ./desktop/bridge
-COPY desktop/scripts/pack-linux-daemon.mjs desktop/scripts/google-client-define.mjs ./desktop/scripts/
+COPY desktop/scripts/pack-linux-daemon.mjs desktop/scripts/google-client-define.mjs desktop/scripts/physical-tmpdir.mjs ./desktop/scripts/
 COPY desktop/pack.config.json ./desktop/pack.config.json
 
 # Build the locked PTY for the target Linux architecture using the image's Node headers.

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { McpRegistry } from '../bridge/mcp/registry.mjs'
 import { normalizeScope } from '../bridge/mcp/policy-store.mjs'
 import { mcpInstanceKey, sanitizeArgsForPublic, sanitizeUrlForPublic, mcpEnvironment } from '../bridge/mcp/identity.mjs'
@@ -17,7 +17,7 @@ import { WorkbenchManager } from '../bridge/workbench-manager.mjs'
 import { AcpHost } from '../bridge/acp-host.mjs'
 
 function fixture(t, extra = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-registry-')), homeDir = join(home, 'wb')
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-registry-')), homeDir = join(home, 'wb')
   const put = (path, value) => {
     const target = join(home, path)
     mkdirSync(dirname(target), { recursive: true, mode: 0o700 })

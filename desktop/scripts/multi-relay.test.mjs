@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { AccountAndRelayStore, selectRelayTargets } from '../bridge/account-store.mjs'
 import { createHeadlessDaemon } from '../bridge/daemon.mjs'
 import { MobileLink } from '../bridge/mobile-link.mjs'
@@ -27,7 +27,7 @@ async function until(check, timeout = 4000) {
 }
 
 async function fixture(context, capacities = [10, 10]) {
-  const root = await mkdtemp(join(tmpdir(), 'hsocial-relays-'))
+  const root = await mkdtemp(join(physicalTmpdir(), 'hsocial-relays-'))
   const logs = []
   const log = (...args) => logs.push(args)
   const relays = []

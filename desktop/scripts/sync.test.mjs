@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { MobileLink } from '../bridge/mobile-link.mjs'
 import { syncTransport } from '../bridge/sync/transport.mjs'
 import { PeerSyncEngine } from '../bridge/sync/sync-engine.mjs'
@@ -12,7 +12,7 @@ import { counts, exchange } from '../bridge/sync/exchange.mjs'
 import { defer, removeTemp } from './test-teardown.mjs'
 
 async function setup(t, manifest) {
-  const dir = await mkdtemp(join(tmpdir(), 'hsocial-sync-report-'))
+  const dir = await mkdtemp(join(physicalTmpdir(), 'hsocial-sync-report-'))
   defer(t, () => removeTemp(dir))
   const peer = { hostId: 'other', deviceId: 'paired', grant: 'full', online: true }
   const peerMesh = {
@@ -484,7 +484,7 @@ async function mobileProgress(t, homeDir, pair) {
 
 for (const mode of ['unchanged', 'grant-change', 're-pair', 'new-device']) {
   test(`round9 MobileLink restart keeps only the original pairing's Wiki failure (${mode})`, async t => {
-    const root = await mkdtemp(join(tmpdir(), 'hsocial-sync-mobile-'))
+    const root = await mkdtemp(join(physicalTmpdir(), 'hsocial-sync-mobile-'))
     defer(t, () => removeTemp(root))
     const pair = { staticKey: randomBytes(32), name: 'desktop', hostId: 'a'.repeat(26), grant: 'confirm_writes' }
     const { engine, link, peer } = await mobileProgress(t, root, pair)

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { AcpHost, sanitizeSessionForClient } from '../bridge/acp-host.mjs'
 import { AgentManager } from '../bridge/agent-manager.mjs'
 import { createHeadlessDaemon } from '../bridge/daemon.mjs'
@@ -324,11 +325,19 @@ test('零知识中继协议 1 + 8 位短码配对 + 6 位确认码审批 + 权�
 })
 
 test('Linux 无头守护进程（内置私有中继）+ 跨机 Agent 协作 MCP（list_targets / host 派发 / 权限上限）', async (t) => {
-  const prevHome = process.env.HSOCIAL_HOME
-  const linuxHome = mkdtempSync(join(tmpdir(), 'hsocial-linux-daemon-'))
-  const desktopHome = mkdtempSync(join(tmpdir(), 'hsocial-desktop-mesh-'))
+  const linuxHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-linux-daemon-'))
+  const desktopHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-desktop-mesh-'))
 
-  process.env.HSOCIAL_HOME = linuxHome
+  // MCP discovery also reads the user's agent configs outside HSOCIAL_HOME.
+  const homes = { HOME: linuxHome, USERPROFILE: linuxHome, CODEX_HOME: join(linuxHome, '.codex'), HSOCIAL_HOME: linuxHome }
+  for (const [key, value] of Object.entries(homes)) {
+    const previous = process.env[key]
+    t.after(() => {
+      if (previous === undefined) delete process.env[key]
+      else process.env[key] = previous
+    })
+    process.env[key] = value
+  }
   const linuxStore = new DashboardStore(() => {})
   const linuxAcp = new AcpHost({ store: linuxStore, emitEvent: () => {} })
   linuxAcp.listAgents = async () => ({
@@ -429,8 +438,6 @@ test('Linux 无头守护进程（内置私有中继）+ 跨机 Agent 协作 MCP�
     localMobile.dispose()
     await localAcp.dispose()
     await daemon.dispose()
-    if (prevHome == null) delete process.env.HSOCIAL_HOME
-    else process.env.HSOCIAL_HOME = prevHome
     rmSync(linuxHome, { recursive: true, force: true })
     rmSync(desktopHome, { recursive: true, force: true })
   })
@@ -926,8 +933,8 @@ test('P0-04 / P1-07 / P1-09 / P2-01：并发撤销防复活、远端撤销持久
 
 test('P0-05 / P1-10 / P1-11 / P2-06：Linux 守护进程真实业务 RPC、单实例锁与配置优先级重启覆盖', async (t) => {
   const prevHome = process.env.HSOCIAL_HOME
-  const daemonHome = mkdtempSync(join(tmpdir(), 'hsocial-daemon-rpc-'))
-  const peerHome = mkdtempSync(join(tmpdir(), 'hsocial-daemon-peer-'))
+  const daemonHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-daemon-rpc-'))
+  const peerHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-daemon-peer-'))
   const accessKey = generateRelayAccessKey()
   const relay = createRelayServer({ accessKey })
   const relayBound = await relay.listen(0, '127.0.0.1')
@@ -1364,7 +1371,7 @@ test('Round 2 回归：Noise 分片超时与 close 清理、Docker PID1 遗留�
   //    AND empty HSOCIAL_MOBILE_RELAY_URL="" does NOT suppress built-in --with-relay!
   const prevHome = process.env.HSOCIAL_HOME
   const prevRelayEnv = process.env.HSOCIAL_MOBILE_RELAY_URL
-  const dockerHome = mkdtempSync(join(tmpdir(), 'hsocial-docker-pid1-'))
+  const dockerHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-docker-pid1-'))
   let daemon = null
 
   t.after(async () => {
@@ -1514,7 +1521,7 @@ test('Round 3 闭环回归：P0-R3-01 cancelAllJobs、P0-01/03/04 权限/跨源 
   // 3. P0-01 / P0-03 / P0-04: No config mutation on readonly remote prompt, persist queue source, auto-resume valid queue on revoke
   const prevHome = process.env.HSOCIAL_HOME
   const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-r3-acp-'))
-  const daemonHome = mkdtempSync(join(tmpdir(), 'hsocial-r3-lock-'))
+  const daemonHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-r3-lock-'))
   const peerDir = mkdtempSync(join(tmpdir(), 'hsocial-r3-peer-'))
   process.env.HSOCIAL_HOME = tempHome
 

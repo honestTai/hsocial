@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DESKTOP_ROOT = resolve(__dirname, '..')
@@ -404,7 +405,7 @@ test('DashboardStore 数据摄取、系统诊断过滤与热榜/数据集持久�
 })
 
 async function withTestBridge(run, preload = '') {
-  const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-server-test-'))
+  const tempHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-server-test-'))
   const port = 28620 + Math.floor(Math.random() * 1000)
   const preloads = ['--import', new URL('./block-production-portal.mjs', import.meta.url).href]
   if (preload) preloads.push('--import', `data:text/javascript,${encodeURIComponent(preload)}`)

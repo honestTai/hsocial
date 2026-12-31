@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import test from 'node:test'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { AgentLogin, readPrompt } from '../bridge/agent-login.mjs'
 import { createAgentLogin, readAccountLabel } from '../bridge/agent-signin.mjs'
 import { runCodexServer } from '../bridge/codex-app-server.mjs'
@@ -12,7 +12,7 @@ import { MemoryStore } from '../bridge/memory-store.mjs'
 import { pickModel, ProviderSwitch } from '../bridge/provider-switch.mjs'
 
 const temp = async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'hs-setup-'))
+  const dir = await mkdtemp(join(physicalTmpdir(), 'hs-setup-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   return dir
 }

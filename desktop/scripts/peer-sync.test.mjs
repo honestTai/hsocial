@@ -4,8 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { MemoryStore } from '../bridge/memory-store.mjs'
 import { WikiStore } from '../bridge/wiki-store.mjs'
 import { MobileLink } from '../bridge/mobile-link.mjs'
@@ -19,7 +19,7 @@ import { PAGE_MAX } from '../bridge/wiki/io.mjs'
 import { defer, removeTemp } from './test-teardown.mjs'
 
 async function temp(t) {
-  const root = await mkdtemp(join(tmpdir(), 'hsocial-peer-sync-'))
+  const root = await mkdtemp(join(physicalTmpdir(), 'hsocial-peer-sync-'))
   defer(t, () => removeTemp(root))
   return root
 }

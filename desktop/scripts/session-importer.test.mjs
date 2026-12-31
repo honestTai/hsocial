@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join, dirname } from 'node:path'
-import { tmpdir } from 'node:os'
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, rmSync } from 'node:fs'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { WikiStore } from '../bridge/wiki-store.mjs'
 import { DashboardStore } from '../bridge/dashboard-store.mjs'
 import { createRpcRegistry } from '../bridge/rpc/registry.mjs'
@@ -10,7 +10,7 @@ import { sessionImportRpc } from '../bridge/rpc/session-import.mjs'
 import { SessionImporter } from '../bridge/session-importer.mjs'
 
 function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-histories-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-histories-'))
   const prev = process.env.HSOCIAL_HOME
   process.env.HSOCIAL_HOME = join(home, '.hsocial')
   t.after(() => {

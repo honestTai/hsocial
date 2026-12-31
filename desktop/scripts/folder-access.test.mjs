@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { AgentProcesses } from '../bridge/agent-processes.mjs'
 import { AgentManager } from '../bridge/agent-manager.mjs'
 import { AcpHost } from '../bridge/acp-host.mjs'
@@ -48,7 +49,7 @@ test('Denied folder has a distinct error and can be reopened after consent chang
 })
 
 test('Two repositories recover files, branches and the bound session after one folder grant', async (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-folder-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-folder-'))
   const manager = new WorkbenchManager({ homeDir: join(home, 'state'), skillRoots: [] })
   t.after(() => {
     manager.dispose()

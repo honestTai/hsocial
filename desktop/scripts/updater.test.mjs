@@ -3,13 +3,13 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { once } from 'node:events'
 import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import {
   compareSemver, createUpdateManager, signUpdateManifest, verifySignedUpdateManifest, PROD_PORTAL_SERVER_URL,
   PROD_DOWNLOAD_HOST_ALLOWLIST, PROD_UPDATER_PUBLIC_KEY_SPKI_B64,
@@ -40,7 +40,7 @@ function rawToken(p) {
 }
 const token = p => signUpdateManifest(p, privateKey)
 async function temp(t) {
-  const home = await mkdtemp(join(tmpdir(), 'hsocial-update-'))
+  const home = await mkdtemp(join(physicalTmpdir(), 'hsocial-update-'))
   t.after(() => rm(home, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }).catch(() => {}))
   return home
 }

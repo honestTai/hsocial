@@ -1,3 +1,4 @@
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { defer, removeTemp, closeServer, waitForChild, disposeManager } from './test-teardown.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -5,7 +6,6 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -62,7 +62,7 @@ function bundle(dir, patch = {}) {
     }`)
 }
 function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-app-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-app-'))
   const root = join(home, 'plugins')
   const dir = join(root, 'suite')
   const oldHome = process.env.HSOCIAL_HOME

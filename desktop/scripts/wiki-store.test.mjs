@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { WikiStore } from '../bridge/wiki-store.mjs'
 import { createRpcRegistry } from '../bridge/rpc/registry.mjs'
 import { wikiRpc } from '../bridge/rpc/wiki.mjs'
@@ -12,7 +12,7 @@ import { manageSpec, runManage } from '../bridge/remote-manage.mjs'
 import { AcpHost } from '../bridge/acp-host.mjs'
 
 function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-wiki-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-wiki-'))
   const prev = process.env.HSOCIAL_HOME
   process.env.HSOCIAL_HOME = home
   t.after(() => {

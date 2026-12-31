@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import {
   AcpHost,
   detectDesktopApp,
@@ -245,7 +246,7 @@ test('AgentManager: background auto-update upgrades idle outdated agents, skips 
 })
 
 test('Bridge HTTP RPC: acp.agents lifecycle metadata, acp.updateAgentSettings, onboarding persistence, and install allowlist', async () => {
-  const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-agm-rpc-'))
+  const tempHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-agm-rpc-'))
   const port = 29720 + Math.floor(Math.random() * 500)
   const serverPath = join(DESKTOP_ROOT, 'bridge', 'server.mjs')
   const guard = new URL('./block-production-portal.mjs', import.meta.url).href

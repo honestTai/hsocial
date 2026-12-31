@@ -20,10 +20,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { googleClientDefine } from './google-client-define.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -35,7 +35,7 @@ const outFlagIdx = process.argv.indexOf('--out')
 const explicitOut = outFlagIdx >= 0 && process.argv[outFlagIdx + 1] ? resolve(process.argv[outFlagIdx + 1]) : null
 const verifyOnly = process.argv.includes('--verify-only')
 const FINAL_OUT = explicitOut || resolve(DESKTOP_ROOT, 'dist-linux')
-const stageParent = verifyOnly ? tmpdir() : dirname(FINAL_OUT)
+const stageParent = verifyOnly ? physicalTmpdir() : dirname(FINAL_OUT)
 mkdirSync(stageParent, { recursive: true })
 // Node resolves the main module to its physical path, while argv[1] can
 // contain the macOS /var symlink. Use one path for all CLI entry guards.
@@ -205,7 +205,7 @@ if (license !== readFileSync(join(REPO_ROOT, 'LICENSE'), 'utf8') ||
     !license.startsWith('MIT License') || !license.includes('Permission is hereby granted, free of charge') ||
     !license.includes('THE SOFTWARE IS PROVIDED "AS IS"')) throw new Error('Missing or invalid MIT license in runtime')
 
-const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-linux-pack-verify-'))
+const tempHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-linux-pack-verify-'))
 if (process.platform !== 'win32') chmodSync(tempHome, 0o700)
 try {
   const testEnv = { ...process.env, HSOCIAL_HOME: tempHome, HSOCIAL_OFFLINE_TEST: '1' }

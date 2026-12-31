@@ -13,10 +13,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { bundleNodeRuntime, verifyBundledNodeRuntime } from './bundle-node.mjs'
 import { googleClientDefine } from './google-client-define.mjs'
 import { preparePty } from './prepare-pty.mjs'
@@ -25,7 +25,7 @@ import { SIMULATOR_CLANG_ARGS } from '../bridge/simulator-stream.mjs'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DESKTOP_ROOT = resolve(__dirname, '..')
 const REPO_ROOT = resolve(DESKTOP_ROOT, '..')
-const verificationDir = process.argv.includes('--verify-only') ? mkdtempSync(join(tmpdir(), 'hsocial-runtime-check-')) : null
+const verificationDir = process.argv.includes('--verify-only') ? mkdtempSync(join(physicalTmpdir(), 'hsocial-runtime-check-')) : null
 if (verificationDir) process.once('exit', () => rmSync(verificationDir, { recursive: true, force: true }))
 const RUNTIME_OUT = verificationDir ? join(verificationDir, 'runtime') : resolve(DESKTOP_ROOT, 'src-tauri/runtime')
 
@@ -300,7 +300,7 @@ if (process.platform === 'win32') {
 
 // Installing a server sends it this package, so it always runs the same version as this app.
 {
-  const parent = mkdtempSync(join(tmpdir(), 'hsocial-linux-node-'))
+  const parent = mkdtempSync(join(physicalTmpdir(), 'hsocial-linux-node-'))
   try {
     const bundle = join(parent, 'bundle')
     execFileSync(process.execPath, [join(__dirname, 'pack-linux-daemon.mjs'), '--portable', '--out', bundle], {
@@ -318,7 +318,7 @@ if (license !== readFileSync(join(REPO_ROOT, 'LICENSE'), 'utf8') ||
     !license.startsWith('MIT License') || !license.includes('Permission is hereby granted, free of charge') ||
     !license.includes('THE SOFTWARE IS PROVIDED "AS IS"')) throw new Error('Missing or invalid MIT license in runtime')
 
-const tempHome = mkdtempSync(join(tmpdir(), 'hsocial-pack-verify-'))
+const tempHome = mkdtempSync(join(physicalTmpdir(), 'hsocial-pack-verify-'))
 if (process.platform !== 'win32') chmodSync(tempHome, 0o700)
 try {
   // Run all packaged runtime checks with the bundled Node.js under an isolated PATH

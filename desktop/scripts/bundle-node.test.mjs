@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { checked } from '../bridge/safe-local.mjs'
 import {
   bundleNodeRuntime,
   findNonSystemMacDeps,
@@ -88,4 +90,23 @@ test('bundleNodeRuntime packs standalone node + npm/npx with zero symlinks and r
   const verified = verifyBundledNodeRuntime(bundled, { cwd: root })
   assert.equal(verified.nodeVersion, process.versions.node)
   assert.match(verified.npmVersion, /^\d+\.\d+\.\d+/)
+})
+
+test('pack-linux-daemon starts under a linked system temp directory without allowing linked homes', t => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'hsocial-pack-'))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
+  const physical = join(root, 'private', 'var')
+  const alias = join(root, 'var')
+  mkdirSync(join(physical, 'folders'), { recursive: true })
+  symlinkSync(physical, alias, 'junction')
+  const temp = join(alias, 'folders')
+  assert.throws(() => checked(join(temp, 'wiki')), /拒绝链接或特殊文件/)
+
+  const result = spawnSync(process.execPath, [join(__dirname, 'pack-linux-daemon.mjs'), '--verify-only'], {
+    env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, HSOCIAL_SKIP_ROOT_BUILD: '1' },
+    encoding: 'utf8', timeout: 90_000, windowsHide: true,
+  })
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /relay & daemon startup verified/)
 })

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { findMissingLocalMcpTarget, parseMcpConfigInput, WorkbenchManager } from '../bridge/workbench-manager.mjs'
 import { nativeModeToCanonicalTier, resolveAgentPermissionMode } from '../bridge/agent-permissions.mjs'
 import { AcpHost, agentHasNativeChromeMcp, buildHsocialSystemPreamble, inspectNativeChromeMcp, isIosProjectDir, shouldInjectManagedChromeMcp, waitForAntigravityNativeMcpsReady } from '../bridge/acp-host.mjs'
@@ -11,8 +12,8 @@ import { isHeadlessLinuxEnv, maybeScheduleChromeDevtoolsRefresh, resolveCachedCh
 import { McpHub } from '../bridge/mcp-hub.mjs'
 
 test('Git branch selection is bound to a registered worktree and never forces checkout', async (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-git-home-'))
-  const dir = mkdtempSync(join(tmpdir(), 'hsocial-git-repo-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-git-home-'))
+  const dir = mkdtempSync(join(physicalTmpdir(), 'hsocial-git-repo-'))
   const mgr = new WorkbenchManager({ homeDir: home, skillRoots: [] })
   t.after(() => {
     mgr.dispose()
@@ -81,7 +82,7 @@ test('Git branch selection is bound to a registered worktree and never forces ch
 })
 
 test('Git status, review and diffs ignore the repository inherited by the launcher', async (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-git-scope-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-git-scope-'))
   const mgr = new WorkbenchManager({ homeDir: join(home, 'state'), skillRoots: [] })
   const previous = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE }
   t.after(() => {
@@ -259,7 +260,7 @@ test('WorkbenchManager: sandboxed project files, Git status/diff & social-pack b
   const { BotManager } = await import('../bridge/bot-manager.mjs')
 
   const home = mkdtempSync(join(tmpdir(), 'hsocial-wb-git-home-'))
-  const repoDir = mkdtempSync(join(tmpdir(), 'hsocial-wb-git-repo-'))
+  const repoDir = mkdtempSync(join(physicalTmpdir(), 'hsocial-wb-git-repo-'))
   try {
     execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir, stdio: 'ignore' })
     execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir, stdio: 'ignore' })

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { BrowserManager, systemChromeCandidates } from '../../dist/browser/manager.js'
 import { AcpHost, withoutScreenTexts } from '../bridge/acp-host.mjs'
 import { managedChromeStdio, resolveAbsoluteNpxBin } from '../bridge/cli-runner.mjs'
@@ -19,7 +20,7 @@ import { WorkspaceTools } from '../bridge/workspace-tools.mjs'
 
 function setup(t) {
   const previous = process.env.HSOCIAL_HOME
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-tools-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-tools-'))
   process.env.HSOCIAL_HOME = home
   const store = new DashboardStore(() => {})
   const host = new AcpHost({ store, emitEvent() {} })

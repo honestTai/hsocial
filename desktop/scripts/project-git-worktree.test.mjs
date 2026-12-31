@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { physicalTmpdir } from './physical-tmpdir.mjs'
 import { WorkbenchManager } from '../bridge/workbench-manager.mjs'
 import { DashboardStore } from '../bridge/dashboard-store.mjs'
 import { AcpHost } from '../bridge/acp-host.mjs'
@@ -21,7 +21,7 @@ import { FileTransfers } from '../bridge/file-transfers.mjs'
 import { manageSpec } from '../bridge/remote-manage.mjs'
 
 function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(), 'hsocial-trees-'))
+  const home = mkdtempSync(join(physicalTmpdir(), 'hsocial-trees-'))
   const previous = process.env.HSOCIAL_HOME
   process.env.HSOCIAL_HOME = home
   const dir = join(home, 'repo')
