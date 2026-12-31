@@ -2230,26 +2230,6 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 .cmp-wrap {
   max-width: 1120px;
 }
-.cmp-notice {
-  margin-top: 22px;
-  padding: 14px 18px;
-  background: var(--paper-warm);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--ink-2);
-}
-.cmp-notice strong { color: var(--ink); }
-.cmp-notice code {
-  font-family: var(--mono);
-  font-size: 0.88em;
-  background: #ffffff;
-  border: 1px solid var(--line);
-  padding: 1px 6px;
-  border-radius: 5px;
-  color: var(--ink);
-}
 .cmp-table-scroll {
   margin-top: 14px;
   overflow-x: auto;

@@ -1181,8 +1181,6 @@
     if (compareRenderedLocale === lang) return;
     const cmp = t().compare;
     if (!cmp) return;
-    const notice = $('#compare-disambiguation');
-    if (notice && cmp.disambiguation) notice.innerHTML = renderInlineMd(cmp.disambiguation);
     const host = $('#compare-content');
     if (!host) return;
     compareRenderedLocale = lang;

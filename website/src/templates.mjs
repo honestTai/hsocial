@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.2-2';
+export const ASSET_VER = '0.8.2-3';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1563,8 +1563,7 @@ function renderCompareMain(copy, locale = 'zh') {
           <span data-i18n="compare.h1">${esc(cmp.h1)}</span><span class="ember-period" data-i18n-period>${period}</span>
         </h1>
         <p class="subcopy doc-lead" data-hero-stagger style="--d:140ms" data-i18n="compare.lead">${esc(cmp.lead)}</p>
-        <div class="cmp-notice" id="compare-disambiguation" data-hero-stagger style="--d:180ms">${renderRichText(cmp.disambiguation, { locale })}</div>
-        <div class="doc-actions doc-hero-actions" data-hero-stagger style="--d:220ms">
+        <div class="doc-actions doc-hero-actions" data-hero-stagger style="--d:200ms">
           <a class="btn btn-ink" href="${hrefFor('/download')}" data-page-href="/download">${SVG.dl} <span data-i18n="compare.ctaDownload">${esc(cmp.ctaDownload)}</span></a>
           <a class="btn btn-white-out" href="${hrefFor('/workbench')}" data-page-href="/workbench" data-i18n="compare.ctaWorkbench">${esc(cmp.ctaWorkbench)}</a>
           <a class="btn btn-white-out" href="${hrefFor('/docs')}" data-page-href="/docs" data-i18n="compare.ctaDocs">${esc(cmp.ctaDocs)}</a>
