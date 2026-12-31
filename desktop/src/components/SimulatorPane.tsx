@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ExternalLink,
   House,
   Link2,
@@ -10,6 +11,7 @@ import {
   Power,
   RefreshCw,
   Smartphone,
+  Square,
   Sun,
   Tablet,
   X,
@@ -20,21 +22,30 @@ import { rpc } from '../lib/api'
 import { useDesktopI18n } from '../lib/i18n'
 import { BrandOrbitLoader } from './BrandOrbitLoader'
 
-export interface IosSimulatorDevice {
+export type SimulatorPlatform = 'ios' | 'android'
+
+export interface SimulatorDevice {
   udid: string
   name: string
   state: 'Booted' | 'Shutdown' | 'Booting' | 'Shutting Down' | string
   runtime: string
   osVersion: string
-  family: 'iphone' | 'ipad'
+  family: 'iphone' | 'ipad' | 'phone' | 'tablet'
+  platform?: SimulatorPlatform
+  serial?: string | null
+  avdName?: string | null
 }
+
+/** @deprecated Alias kept for existing imports */
+export type IosSimulatorDevice = SimulatorDevice
 
 interface SimulatorStreamState {
   supported: boolean
   reason: string
-  devices: IosSimulatorDevice[]
+  platform?: SimulatorPlatform
+  devices: SimulatorDevice[]
   selectedUdid: string | null
-  selected: IosSimulatorDevice | null
+  selected: SimulatorDevice | null
   paused: boolean
   /** Touches and keys reach the device. */
   input: boolean
@@ -53,9 +64,11 @@ for (let i = 0; i < 10; i++) KEY_USAGE[`Digit${(i + 1) % 10}`] = 0x1e + i
 export function SimulatorPane({
   sessionId,
   projectId,
+  hostPlatform,
 }: {
   sessionId: string | null
   projectId: string | null
+  hostPlatform?: string | null
 }) {
   const { t } = useDesktopI18n()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -145,7 +158,9 @@ export function SimulatorPane({
             return
           }
           const seq = ++seqCount
-          void createImageBitmap(new Blob([new Uint8Array(ev.data, 5)], { type: 'image/jpeg' }))
+          const payload = new Uint8Array(ev.data, 5)
+          const isPng = payload.length >= 4 && payload[0] === 0x89 && payload[1] === 0x50 && payload[2] === 0x4e && payload[3] === 0x47
+          void createImageBitmap(new Blob([payload], { type: isPng ? 'image/png' : 'image/jpeg' }))
             .then((bmp) => {
               if (live && seq > drawnSeq) {
                 drawnSeq = seq
@@ -225,14 +240,19 @@ export function SimulatorPane({
   const selected = state?.selected || null
   const devices = state?.devices || []
   const booted = selected?.state === 'Booted'
-  const isIpad = selected?.family === 'ipad'
+  const simPlatform: SimulatorPlatform =
+    state?.platform || selected?.platform || (hostPlatform && hostPlatform !== 'darwin' ? 'android' : 'ios')
+  const isAndroid = simPlatform === 'android'
+  const canTogglePower = !isAndroid || Boolean(selected?.avdName)
+  const isTablet = selected?.family === 'ipad' || selected?.family === 'tablet'
+  const simLabel = isAndroid ? t('Android 模拟器', 'Android Emulator') : t('iOS 模拟器', 'iOS Simulator')
 
   // Compute crisp aspect-preserving device frame dimensions
   const padX = 28
   const padY = 40
   const availW = Math.max(120, room.w - padX)
   const availH = Math.max(160, room.h - padY)
-  const aspect = frameSize.w > 0 && frameSize.h > 0 ? frameSize.w / frameSize.h : isIpad ? 0.74 : 0.46
+  const aspect = frameSize.w > 0 && frameSize.h > 0 ? frameSize.w / frameSize.h : isTablet ? 0.74 : 0.46
   let screenW = availW
   let screenH = screenW / aspect
   if (screenH > availH) {
@@ -266,8 +286,8 @@ export function SimulatorPane({
   }
   const onKey = (e: React.KeyboardEvent, down: boolean) => {
     const usage = KEY_USAGE[e.code]
-    // ⌘V arrives as a paste event, so what is on this Mac's clipboard goes in.
-    if (!usage || !input || (e.metaKey && e.code === 'KeyV')) return
+    // ⌘V / Ctrl+V arrives as a paste event, so clipboard text goes cleanly into the simulator.
+    if (!usage || !input || ((e.metaKey || e.ctrlKey) && e.code === 'KeyV')) return
     e.preventDefault()
     e.stopPropagation()
     if (down && e.repeat && usage >= 0xe0) return
@@ -350,7 +370,7 @@ export function SimulatorPane({
           }}
         />
         <select
-          aria-label={t('选择 iOS 模拟器', 'Select iOS Simulator')}
+          aria-label={isAndroid ? t('选择 Android 模拟器', 'Select Android Emulator') : t('选择 iOS 模拟器', 'Select iOS Simulator')}
           value={selected?.udid || ''}
           disabled={!devices.length}
           onChange={(e) => {
@@ -360,7 +380,7 @@ export function SimulatorPane({
           className="hs-input h-7 min-w-0 flex-1 truncate px-2 text-[11.5px]"
         >
           {!devices.length ? (
-            <option value="">{t('未检测到 iOS 模拟器', 'No iOS simulators')}</option>
+            <option value="">{isAndroid ? t('未检测到 Android 模拟器', 'No Android emulators') : t('未检测到 iOS 模拟器', 'No iOS simulators')}</option>
           ) : (
             devices.map((d) => (
               <option key={d.udid} value={d.udid}>
@@ -374,11 +394,17 @@ export function SimulatorPane({
         {selected && (
           <button
             type="button"
-            disabled={busy === 'boot' || busy === 'shutdown'}
+            disabled={!canTogglePower || busy === 'boot' || busy === 'shutdown'}
             className={iconBtn}
-            title={booted ? t('关闭该模拟器', 'Shut down simulator') : t('启动该模拟器', 'Boot simulator')}
+            title={
+              !canTogglePower
+                ? t('实体 Android 设备不支持在面板关机', 'Physical Android devices cannot be shut down from this panel')
+                : booted
+                  ? t('关闭该模拟器', 'Shut down simulator')
+                  : t('启动该模拟器', 'Boot simulator')
+            }
             aria-label={booted ? t('关闭该模拟器', 'Shut down simulator') : t('启动该模拟器', 'Boot simulator')}
-            style={{ color: booted ? 'var(--danger)' : 'var(--success)' }}
+            style={{ color: !canTogglePower ? 'var(--text-disabled)' : booted ? 'var(--danger)' : 'var(--success)' }}
             onClick={() => void callSim(booted ? 'shutdown' : 'boot', { udid: selected.udid })}
           >
             {busy === 'boot' || busy === 'shutdown' ? <BrandOrbitLoader size="xs" /> : <Power size={13} />}
@@ -387,9 +413,19 @@ export function SimulatorPane({
 
         {booted && selected && (
           <>
+            {input && isAndroid && (
+              <button type="button" className={iconBtn} title={t('返回', 'Back')} aria-label={t('返回', 'Back')} onClick={() => tell({ op: 'back' })}>
+                <ArrowLeft size={13} />
+              </button>
+            )}
             {input && (
               <button type="button" className={iconBtn} title={t('回到主屏幕', 'Home')} aria-label={t('回到主屏幕', 'Home')} onClick={() => tell({ op: 'home' })}>
                 <House size={13} />
+              </button>
+            )}
+            {input && isAndroid && (
+              <button type="button" className={iconBtn} title={t('多任务切换', 'Recents')} aria-label={t('多任务切换', 'Recents')} onClick={() => tell({ op: 'recents' })}>
+                <Square size={11.5} />
               </button>
             )}
             <button
@@ -436,8 +472,8 @@ export function SimulatorPane({
           <button
             type="button"
             className={iconBtn}
-            title={t('在 Simulator.app 中打开', 'Open in Simulator.app')}
-            aria-label={t('在 Simulator.app 中打开', 'Open in Simulator.app')}
+            title={isAndroid ? t('在独立窗口中打开（scrcpy / Emulator）', 'Open in standalone window (scrcpy / Emulator)') : t('在 Simulator.app 中打开', 'Open in Simulator.app')}
+            aria-label={isAndroid ? t('在独立窗口中打开', 'Open in standalone window') : t('在 Simulator.app 中打开', 'Open in Simulator.app')}
             onClick={() => void callSim('openApp', { udid: selected.udid })}
           >
             <ExternalLink size={12.5} />
@@ -501,7 +537,7 @@ export function SimulatorPane({
         <div ref={stageRef} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
           <BrandOrbitLoader size="sm" />
           <span className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-            {t('正在检测 Xcode iOS 模拟器…', 'Detecting Xcode iOS Simulators…')}
+            {isAndroid ? t('正在检测 Android 模拟器…', 'Detecting Android Emulators…') : t('正在检测 Xcode iOS 模拟器…', 'Detecting Xcode iOS Simulators…')}
           </span>
         </div>
       ) : !state.supported ? (
@@ -510,10 +546,12 @@ export function SimulatorPane({
             <Smartphone size={20} />
           </div>
           <strong className="text-[13.5px]" style={{ color: 'var(--text-primary)' }}>
-            {t('iOS 模拟器暂不可用', 'iOS Simulator unavailable')}
+            {isAndroid ? t('Android 模拟器暂不可用', 'Android Emulator unavailable') : t('iOS 模拟器暂不可用', 'iOS Simulator unavailable')}
           </strong>
           <p className="mt-1 max-w-[280px] text-[12px] leading-relaxed" style={{ color: 'var(--text-tertiary)' }}>
-            {state.reason || t('请先安装 Xcode 并下载 iOS Simulator Runtime。', 'Install Xcode and an iOS Simulator Runtime first.')}
+            {state.reason || (isAndroid
+              ? t('请先安装 Android SDK（adb / emulator）并创建 AVD。', 'Install Android SDK (adb / emulator) and create an AVD first.')
+              : t('请先安装 Xcode 并下载 iOS Simulator Runtime。', 'Install Xcode and an iOS Simulator Runtime first.'))}
           </p>
         </div>
       ) : booted && selected ? (
@@ -522,13 +560,13 @@ export function SimulatorPane({
           className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden p-3"
           style={{ background: 'var(--bg-subtle)' }}
         >
-          {/* Sleek iOS device bezel */}
+          {/* Sleek mobile device bezel */}
           <div
             className="relative overflow-hidden border-[5px] border-[#1c1c21] bg-black"
             style={{
               width: drawW + 10,
               height: drawH + 10,
-              borderRadius: isIpad ? 20 : 32,
+              borderRadius: isTablet ? 20 : isAndroid ? 26 : 32,
               outline: '1px solid rgb(255 255 255 / 12%)',
             }}
           >
@@ -588,21 +626,26 @@ export function SimulatorPane({
       ) : (
         <div ref={stageRef} className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
           <div className="hs-empty-tile mb-3">
-            {isIpad ? <Tablet size={20} /> : <Smartphone size={20} />}
+            {isTablet ? <Tablet size={20} /> : <Smartphone size={20} />}
           </div>
           <strong className="text-[13.5px]" style={{ color: 'var(--text-primary)' }}>
-            {selected ? selected.name : t('iOS 模拟器', 'iOS Simulator')}
+            {selected ? selected.name : simLabel}
           </strong>
           <p className="mt-1 max-w-[280px] text-[12px] leading-relaxed" style={{ color: 'var(--text-tertiary)' }}>
             {selected
               ? t(
-                  `${selected.osVersion} · 当前未启动。点下方按钮立即启动，或在对话中让 Agent 编译运行 iOS 项目时会自动连接画面。`,
+                  `${selected.osVersion} · 当前未启动。点下方按钮立即启动，或在对话中让 Agent 编译运行${isAndroid ? ' Android ' : ' iOS '}项目时会自动连接画面。`,
                   `${selected.osVersion} · Currently shut down. Boot it below, or it will connect automatically when an agent boots a simulator.`,
                 )
-              : t(
-                  '未找到可用的 iOS 模拟器设备，请在 Xcode → Settings → Components 下载 iOS Runtime。',
-                  'No available iOS simulator devices found. Download an iOS Runtime in Xcode Settings.',
-                )}
+              : isAndroid
+                ? t(
+                    '未找到可用的 Android 模拟器（AVD）或已连接的设备，请先用 avdmanager / Android Studio 创建 AVD 或开启 USB 调试。',
+                    'No available Android Virtual Devices (AVDs) or connected devices found. Create an AVD or connect a device via ADB.',
+                  )
+                : t(
+                    '未找到可用的 iOS 模拟器设备，请在 Xcode → Settings → Components 下载 iOS Runtime。',
+                    'No available iOS simulator devices found. Download an iOS Runtime in Xcode Settings.',
+                  )}
           </p>
           {selected && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -621,7 +664,7 @@ export function SimulatorPane({
                 className="hs-btn-surface inline-flex h-8 items-center gap-1.5 px-3 text-[12px]"
               >
                 <ExternalLink size={12.5} />
-                <span>{t('打开 Simulator.app', 'Open Simulator.app')}</span>
+                <span>{isAndroid ? t('打开独立窗口', 'Open Window') : t('打开 Simulator.app', 'Open Simulator.app')}</span>
               </button>
             </div>
           )}
@@ -640,7 +683,7 @@ export function SimulatorPane({
           className="m-auto text-[12px] hover:underline"
           style={{ color: 'var(--text-tertiary)' }}
         >
-          {t('iOS 模拟器已放大，点这里收回侧栏', 'iOS Simulator is enlarged. Click to bring it back.')}
+          {t(`${simLabel}已放大，点这里收回侧栏`, `${simLabel} is enlarged. Click to bring it back.`)}
         </button>
       )}
       {createPortal(

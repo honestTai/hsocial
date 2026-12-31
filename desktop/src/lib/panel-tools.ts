@@ -40,6 +40,7 @@ export function railToolAvailability(info: ToolHostInfo, t: T): Record<RailToolI
       }
   if (local) {
     const isMac = !info.platform || info.platform === 'darwin'
+    const isHeadless = Boolean(info.headless)
     return {
       code,
       preview: ok,
@@ -50,11 +51,11 @@ export function railToolAvailability(info: ToolHostInfo, t: T): Record<RailToolI
             available: false,
             reason: t('软件操作投影目前仅支持 macOS。', 'Live app projection currently requires macOS.'),
           },
-      simulator: isMac
+      simulator: !isHeadless
         ? ok
         : {
             available: false,
-            reason: t('iOS 模拟器目前仅支持 macOS（需安装 Xcode）。', 'iOS Simulator currently requires macOS with Xcode.'),
+            reason: t('无桌面环境暂不支持本机模拟器面板。', 'Local simulator preview requires a desktop environment.'),
           },
       terminal: ok,
     }

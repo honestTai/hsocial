@@ -68,6 +68,7 @@ interface RightToolRailProps {
   changedCount?: number
   terminalCount?: number
   hasPreviewTarget?: boolean
+  hostPlatform?: string | null
   onSelectTool: (tool: RailToolId) => void
 }
 
@@ -89,6 +90,7 @@ export const RightToolRail = memo(function RightToolRail({
   changedCount = 0,
   terminalCount = 0,
   hasPreviewTarget = false,
+  hostPlatform,
   onSelectTool,
 }: RightToolRailProps) {
   const { t } = useDesktopI18n()
@@ -113,12 +115,16 @@ export const RightToolRail = memo(function RightToolRail({
     }
   }, [reasonFor])
 
+  const isAndroidHost = Boolean(hostPlatform && hostPlatform !== 'darwin')
   const meta: Record<RailToolId, { label: string; icon: LucideIcon; shortcut?: string; badge?: number; dot?: 'fox' | 'accent' }> = {
     code: { label: t('代码（文件与更改）', 'Code (files & changes)'), icon: Code2, badge: changedCount > 0 ? changedCount : undefined },
     preview: { label: t('预览与产物', 'Preview & artifacts'), icon: Eye, dot: hasPreviewTarget ? 'accent' : undefined },
     browser: { label: t('浏览器', 'Browser'), icon: Globe2 },
     computer: { label: t('软件投影（电脑控制）', 'App projection (computer)'), icon: Monitor },
-    simulator: { label: t('iOS 模拟器', 'iOS Simulator'), icon: Smartphone },
+    simulator: {
+      label: isAndroidHost ? t('Android 模拟器', 'Android Emulator') : t('iOS 模拟器', 'iOS Simulator'),
+      icon: Smartphone,
+    },
     terminal: {
       label: t('终端', 'Terminal'),
       icon: SquareTerminal,
@@ -277,6 +283,7 @@ interface SidePanelProps {
   focusTerminal?: { id: string; seq: number } | null
   hostId: string
   hostName?: string
+  hostPlatform?: string | null
   hostHeadless?: boolean
   canInspect: boolean
   previewOnly?: boolean
@@ -323,6 +330,7 @@ export const SidePanel = memo(function SidePanel({
   focusTerminal,
   hostId,
   hostName,
+  hostPlatform,
   hostHeadless,
   canInspect,
   previewOnly,
@@ -427,12 +435,16 @@ export const SidePanel = memo(function SidePanel({
   if (!open) return null
 
   const tool = railToolForTab(activeTab)
+  const isAndroidHost = Boolean(hostPlatform && hostPlatform !== 'darwin')
   const toolMeta: Record<RailToolId, { title: string; icon: LucideIcon }> = {
     code: { title: t('代码', 'Code'), icon: Code2 },
     preview: { title: t('预览与产物', 'Preview & Artifacts'), icon: Eye },
     browser: { title: t('浏览器', 'Browser'), icon: Globe2 },
     computer: { title: t('软件投影', 'App Projection'), icon: Monitor },
-    simulator: { title: t('iOS 模拟器', 'iOS Simulator'), icon: Smartphone },
+    simulator: {
+      title: isAndroidHost ? t('Android 模拟器', 'Android Emulator') : t('iOS 模拟器', 'iOS Simulator'),
+      icon: Smartphone,
+    },
     terminal: { title: t('终端', 'Terminal'), icon: SquareTerminal },
   }
   const { title, icon: ActiveIcon } = toolMeta[tool]
@@ -720,6 +732,7 @@ export const SidePanel = memo(function SidePanel({
                 <LazySimulatorPane
                   sessionId={sessionId}
                   projectId={activeProjectId}
+                  hostPlatform={hostPlatform}
                 />
               </div>
             )}

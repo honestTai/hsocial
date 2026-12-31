@@ -83,9 +83,13 @@ test('right rail keeps every tool slot and explains unavailable ones per host', 
 
   const winLocal = railToolAvailability({ hostId: 'local', platform: 'win32', canInspect: true }, zh)
   assert.equal(winLocal.computer.available, false)
-  assert.equal(winLocal.simulator.available, false)
+  assert.equal(winLocal.simulator.available, true)
   assert.equal(winLocal.browser.available, true)
   assert.equal(winLocal.terminal.available, true)
+
+  const localLinux = { hostId: 'local', platform: 'linux', canInspect: true }
+  assert.equal(railToolAvailability(localLinux, zh).simulator.available, true)
+  assert.equal(railToolAvailability({ ...localLinux, headless: true }, zh).simulator.available, false)
 
   const linux = railToolAvailability({ hostId: 'peer-1', hostName: 'build-server', headless: true, canInspect: true }, zh)
   assert.equal(linux.code.available, true)

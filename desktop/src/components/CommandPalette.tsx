@@ -17,6 +17,7 @@ interface CommandPaletteProps {
   onBrowser?: () => void
   onComputer?: () => void
   onSimulator?: () => void
+  simulatorPlatform?: string | null
   onOpenMemory?: () => void
   onOpenImportSessions?: () => void
   onToggleSplitMonitor?: () => void
@@ -42,7 +43,7 @@ export function CommandPalette({
   desktops = [],
   onSelectTab,
   onNewSession,
-  onTerminal, onBrowser, onComputer, onSimulator,
+  onTerminal, onBrowser, onComputer, onSimulator, simulatorPlatform,
   onOpenMemory,
   onOpenImportSessions,
   onToggleSplitMonitor,
@@ -194,7 +195,16 @@ export function CommandPalette({
     if (onTerminal) toolItems.push({ id: 'act:terminal', kind: 'new', label: t('打开项目终端', 'Open terminal'), subtitle: 'Terminal', badge: formatShortcut('mod+`'), onRun: onTerminal })
     if (onBrowser) toolItems.push({ id: 'act:browser', kind: 'new', label: t('打开浏览器', 'Open browser'), subtitle: 'Browser', onRun: onBrowser })
     if (onComputer) toolItems.push({ id: 'act:computer', kind: 'new', label: t('打开软件投影（观看电脑操作）', 'Open live app projection'), subtitle: 'Computer Projection', onRun: onComputer })
-    if (onSimulator) toolItems.push({ id: 'act:simulator', kind: 'new', label: t('打开 iOS 模拟器', 'Open iOS Simulator'), subtitle: 'iOS Simulator', onRun: onSimulator })
+    if (onSimulator) {
+      const isAndroid = Boolean(simulatorPlatform && simulatorPlatform !== 'darwin')
+      toolItems.push({
+        id: 'act:simulator',
+        kind: 'new',
+        label: isAndroid ? t('打开 Android 模拟器', 'Open Android Emulator') : t('打开 iOS 模拟器', 'Open iOS Simulator'),
+        subtitle: isAndroid ? 'Android Emulator' : 'iOS Simulator',
+        onRun: onSimulator,
+      })
+    }
     if (toolItems.length) tabs.splice(1, 0, ...toolItems)
     tabs.splice(1, 0, ...desktops.map((d) => ({
       id: `desktop:${d.name}`, kind: 'new' as const, label: t(`远程桌面：${d.name}`, `Remote desktop: ${d.name}`),
@@ -219,7 +229,7 @@ export function CommandPalette({
     }
 
     return [...tabs, ...models]
-  }, [agents, desktops, onTerminal, onBrowser, onComputer, onSimulator, onOpenMemory, onOpenImportSessions, onToggleSplitMonitor, onNewSession, onOpenOnboarding, onOpenSettings, onSelectAgentModel, onSelectTab, t])
+  }, [agents, desktops, onTerminal, onBrowser, onComputer, onSimulator, simulatorPlatform, onOpenMemory, onOpenImportSessions, onToggleSplitMonitor, onNewSession, onOpenOnboarding, onOpenSettings, onSelectAgentModel, onSelectTab, t])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

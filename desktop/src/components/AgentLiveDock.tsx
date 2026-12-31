@@ -27,12 +27,13 @@ type Activity =
   | { kind: 'computer'; name: string; held: boolean; idle: boolean }
   | { kind: 'collab'; collab: CollabMeta; parallelCount: number; since: number }
   | { kind: 'browser'; label: string }
-  | { kind: 'simulator' }
+  | { kind: 'simulator'; platform: 'ios' | 'android' }
   | { kind: 'edit'; label: string; runtime: ToolRuntimeId; since: number }
   | { kind: 'tool'; label: string; runtime: ToolRuntimeId; since: number }
   | { kind: 'terminal'; label: string; runtime: ToolRuntimeId; since: number }
 
-const SIMULATOR_RE = /DeviceInteraction/
+const IOS_SIMULATOR_RE = /DeviceInteraction|\bsimctl\b/
+const ANDROID_SIMULATOR_RE = /\badb\b.*\b(install|shell|exec-out|emu|reverse)\b|\bemulator(?:\.exe)?\b.*-avd\b/i
 const BROWSER_RE = /\b(browser|navigate|playwright|chrome|page\.|snapshot|screenshot)\b/i
 const EDIT_TOOL_RE = /^(?:write|create|edit|multiedit|notebookedit|apply_patch|str_replace_editor|preparing file)\b/i
 const PLACEHOLDER_LABEL_RE = /^(?:terminal|preparing file(?:\.\.\.|…)?|tool|执行工具)$/i
@@ -152,7 +153,8 @@ export function AgentLiveDock({
       if (e.collab) continue
       const isFileOrSearch = step.kind === 'search' || step.kind === 'read' || step.kind === 'edit'
       if (!isFileOrSearch && COLLAB_TOOL_RE.test(text)) continue
-      if (SIMULATOR_RE.test(text)) return { kind: 'simulator' }
+      if (IOS_SIMULATOR_RE.test(text)) return { kind: 'simulator', platform: 'ios' }
+      if (ANDROID_SIMULATOR_RE.test(text)) return { kind: 'simulator', platform: 'android' }
       if (step.kind === 'web' || (!isFileOrSearch && BROWSER_RE.test(text))) return { kind: 'browser', label }
       const since = Date.parse(e.at) || Date.now()
       if (step.kind === 'edit' || e.category === 'edit' || EDIT_TOOL_RE.test(label) || EDIT_TOOL_RE.test(e.command || '')) {
@@ -313,7 +315,7 @@ export function AgentLiveDock({
           </span>
         ) : activity.kind === 'simulator' ? (
           <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
-            {t('正在操作 iOS 模拟器', 'Driving iOS Simulator')}
+            {activity.platform === 'android' ? t('正在操作 Android 模拟器', 'Driving Android Emulator') : t('正在操作 iOS 模拟器', 'Driving iOS Simulator')}
           </span>
         ) : activity.kind === 'browser' ? (
           <>

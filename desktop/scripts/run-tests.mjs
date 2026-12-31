@@ -58,6 +58,7 @@ const CORE_TESTS = [
   'scripts/artifacts.test.mjs',
   'scripts/steps-and-gallery.test.mjs',
   'scripts/simulator-control.test.mjs',
+  'scripts/android-simulator.test.mjs',
   'scripts/live-projection-and-simulator.test.mjs',
   'scripts/update-resume.test.mjs',
   'scripts/stop-session.test.mjs',

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { readFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { AndroidSimulator } from './android-simulator.mjs'
 import { LoopbackSockets } from './loopback-sockets.mjs'
 import { SimulatorStream } from './simulator-stream.mjs'
 
@@ -54,6 +55,7 @@ export function parseIosSimulators(rawJson) {
       const name = String(d.name || 'iOS Simulator')
       const family = /ipad/i.test(name) || /ipad/i.test(String(d.deviceTypeIdentifier || '')) ? 'ipad' : 'iphone'
       list.push({
+        platform: 'ios',
         udid: String(d.udid),
         name,
         state: String(d.state || 'Shutdown'),
@@ -97,19 +99,17 @@ function assertSafeSimUrl(raw) {
   return url
 }
 
-function framePacket(seq, jpegBuffer) {
-  const buf = Buffer.allocUnsafe(5 + jpegBuffer.length)
+function framePacket(seq, image) {
+  const buf = Buffer.allocUnsafe(5 + image.length)
   buf[0] = FRAME_TAG
   buf.writeUInt32BE(seq >>> 0, 1)
-  jpegBuffer.copy(buf, 5)
+  image.copy(buf, 5)
   return buf
 }
 
 /**
- * The live simulator panel. The picture and the user's touches go through native/SimulatorStream.m,
- * everything else through Xcode's `simctl`. Works with Simulator.app closed and needs no Screen
- * Recording permission. When the native part cannot run on this Xcode version, the panel falls back
- * to screenshots and is view only. Agents use Xcode's MCP server, not this.
+ * Local simulator panel. iOS uses SimulatorStream with a view-only simctl fallback.
+ * Android shares the screenshot pump and handles input separately via adb.
  */
 export class WorkspaceSimulator {
   #simctlPath = null
@@ -119,13 +119,17 @@ export class WorkspaceSimulator {
   #sockets = new LoopbackSockets((ws) => this.#serve(ws))
   #disposed = false
   #lastList = []
+  #android = null
 
   /** udid -> live picture and input */
   #streams = new Map()
   #failed = new Map()
-  constructor(driver = null, spawnHelper = undefined) {
+  constructor(driver = null, spawnHelper = undefined, options = {}) {
     this.driver = driver
     this.spawnHelper = spawnHelper
+    // A supplied simctl driver must keep working on non-Mac test hosts.
+    const platform = options.platform ?? (driver ? 'darwin' : process.platform)
+    if (platform === 'win32' || platform === 'linux') this.#android = new AndroidSimulator({ ...options, platform })
   }
 
   /** The live connection to a booted device, or null while it cannot be had. */
@@ -207,12 +211,15 @@ export class WorkspaceSimulator {
   }
 
   async listDevices() {
-    if (!this.driver && process.platform !== 'darwin') {
-      return { supported: false, reason: 'iOS 模拟器目前仅支持 macOS', devices: [], bootedCount: 0 }
+    if (this.#android) {
+      const result = await this.#android.listDevices()
+      this.#lastList = result.devices
+      return result
     }
     const bin = await this._resolveSimctl()
     if (!bin) {
       return {
+        platform: 'ios',
         supported: false,
         reason: '未检测到 Xcode / simctl，请先安装 Xcode 并下载 iOS Simulator Runtime',
         devices: [],
@@ -223,7 +230,9 @@ export class WorkspaceSimulator {
     const devices = parseIosSimulators(stdout)
     this.#lastList = devices
     return {
+      platform: 'ios',
       supported: true,
+      reason: '',
       devices,
       bootedCount: devices.filter((d) => d.state === 'Booted').length,
     }
@@ -256,6 +265,13 @@ export class WorkspaceSimulator {
 
     if (action === 'stream') {
       return this.#sockets.open({ session: scope.session })
+    }
+
+    if (this.#android) {
+      const result = await this.#android.call(action, action === 'openUrl' ? { ...params, url: assertSafeSimUrl(params.url) } : params)
+      if (result.devices) this._notifyViewersDevices(result.devices, action === 'shutdown' ? null : result.udid)
+      else if (action === 'appearance' || action === 'openUrl') this._kickViewers(result.udid)
+      return result
     }
 
     if (action === 'boot') {
@@ -324,16 +340,24 @@ export class WorkspaceSimulator {
   _sendState(viewer) {
     if (viewer.closed || viewer.ws.closed) return
     const selected = this.#lastList.find((d) => d.udid === viewer.udid) || null
+    const serial = viewer.supported && selected?.state === 'Booted' ? selected.serial : null
+    if (this.#android && (viewer.controller?.serial ?? null) !== serial) {
+      viewer.cancelInput()
+      viewer.controller = serial ? { serial } : null
+      viewer.lastHash = ''
+      viewer.awaitingAck = false
+    }
     try {
       viewer.ws.sendText(JSON.stringify({
         type: 'state',
+        platform: this.#android ? 'android' : 'ios',
         supported: viewer.supported,
         reason: viewer.reason || '',
         devices: this.#lastList,
         selectedUdid: viewer.udid,
         selected,
         paused: viewer.paused,
-        input: Boolean(viewer.stream?.input),
+        input: Boolean(viewer.stream?.input || serial),
       }))
     } catch {}
   }
@@ -354,6 +378,7 @@ export class WorkspaceSimulator {
     for (const v of this.#viewers) {
       if (v.udid === udid) {
         v.lastHash = ''
+        if (this.#android) v.inputPending = true
         v.kick()
       }
     }
@@ -364,8 +389,9 @@ export class WorkspaceSimulator {
     if (viewer.udid && devices.some((d) => d.udid === viewer.udid)) {
       const current = devices.find((d) => d.udid === viewer.udid)
       // If the user hadn't manually pinned a shutdown device and another simulator just booted, follow the booted one!
-      if (viewer.autoSelect && current?.state !== 'Booted') {
-        const booted = devices.find((d) => d.state === 'Booted')
+      if (viewer.autoSelect && current?.state !== 'Booted' && !(this.#android && current?.state === 'Booting')) {
+        // Shutting down an AVD should never redirect the next keystroke to a USB phone.
+        const booted = devices.find((d) => d.state === 'Booted' && (!this.#android || d.avdName))
         if (booted) viewer.udid = booted.udid
       }
       return
@@ -378,6 +404,11 @@ export class WorkspaceSimulator {
     const viewer = {
       ws,
       stream: null,
+      controller: null,
+      cancelInput() {
+        if (this.controller) this.controller.cancelled = true
+        this.controller = null
+      },
       shown: null,
       height: 0,
       detach: () => {},
@@ -389,6 +420,7 @@ export class WorkspaceSimulator {
       reason: '',
       seq: 0,
       awaitingAck: false,
+      inputPending: false,
       lastHash: '',
       staticStreak: 0,
       captureTimer: null,
@@ -419,6 +451,7 @@ export class WorkspaceSimulator {
 
     /** Uses the live picture of the chosen device. Until it is there, and without it, screenshots do. */
     const attach = () => {
+      if (this.#android) return
       const dev = this.#lastList.find((d) => d.udid === viewer.udid)
       const on = viewer.visible && !viewer.paused
       if (viewer.stream && viewer.stream.udid !== (dev?.state === 'Booted' ? dev.udid : null)) viewer.detach()
@@ -443,10 +476,14 @@ export class WorkspaceSimulator {
       if (viewer.stream || viewer.closed || this.#disposed || !viewer.visible || viewer.paused || viewer.capturing || viewer.awaitingAck) return
       const dev = this.#lastList.find((d) => d.udid === viewer.udid)
       if (!dev || dev.state !== 'Booted') return
+      const controller = viewer.controller
+      if (this.#android && controller?.serial !== dev.serial) return
       viewer.capturing = true
+      viewer.inputPending = false
       try {
-        const buf = await this.captureJpeg(dev.udid)
-        if (viewer.closed || ws.closed || viewer.stream) return
+        const buf = this.#android ? await this.#android.capture(dev.serial) : await this.captureJpeg(dev.udid)
+        if (viewer.closed || ws.closed || viewer.stream || viewer.udid !== dev.udid || viewer.paused || !viewer.visible) return
+        if (this.#android && controller !== viewer.controller) return
         const hash = createHash('sha1').update(buf).digest('base64')
         if (hash !== viewer.lastHash) {
           viewer.lastHash = hash
@@ -456,15 +493,13 @@ export class WorkspaceSimulator {
         } else {
           viewer.staticStreak = Math.min(viewer.staticStreak + 1, 6)
         }
-      } catch (err) {
-        if (!viewer.closed && !ws.closed) {
-          // Device may have just shut down; re-scan devices on next tick.
-          void scanDevices()
-        }
+      } catch {
+        // Android has a periodic scan. Avoid starting multiple adb queries per failed frame.
+        if (!this.#android && !viewer.closed && !ws.closed) void scanDevices()
       } finally {
         viewer.capturing = false
         if (!viewer.closed && viewer.visible && !viewer.paused && !viewer.awaitingAck) {
-          scheduleCapture(viewer.staticStreak >= 3 ? IDLE_POLL_MS : ACTIVE_POLL_MS)
+          scheduleCapture(viewer.inputPending ? 30 : viewer.staticStreak >= 3 ? IDLE_POLL_MS : ACTIVE_POLL_MS)
         }
       }
     }
@@ -503,8 +538,13 @@ export class WorkspaceSimulator {
       } catch {
         return
       }
+      if (!msg || typeof msg.op !== 'string') return
       const live = viewer.stream
-      if (msg.op === 'ack' && live) {
+      if (this.#android && ['down', 'move', 'up', 'key', 'paste', 'home', 'back', 'recents'].includes(msg.op)) {
+        if (!viewer.controller || !viewer.visible || viewer.paused) return
+        const udid = viewer.udid
+        this.#android.input(viewer.controller, msg, () => this._kickViewers(udid))
+      } else if (msg.op === 'ack' && live) {
         live.acked(viewer.shown)
       } else if (['down', 'move', 'up'].includes(msg.op)) {
         if (!live?.input || !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return
@@ -520,11 +560,12 @@ export class WorkspaceSimulator {
       } else if (msg.op === 'ack') {
         viewer.awaitingAck = false
         if (viewer.visible && !viewer.paused) {
-          scheduleCapture(ACTIVE_POLL_MS)
+          scheduleCapture(viewer.inputPending ? 30 : ACTIVE_POLL_MS)
         }
       } else if (msg.op === 'view') {
         const wasVisible = viewer.visible
         viewer.visible = msg.visible !== false
+        if (!viewer.visible) viewer.cancelInput()
         if (Number.isInteger(msg.height)) viewer.height = Math.min(Math.max(msg.height, 320), 2800)
         if (viewer.stream) attach()
         if (viewer.visible && !wasVisible) {
@@ -532,7 +573,8 @@ export class WorkspaceSimulator {
           void scanDevices()
         }
       } else if (msg.op === 'select') {
-        const nextUdid = typeof msg.udid === 'string' && UDID_RE.test(msg.udid) ? msg.udid : null
+        if (this.#android && msg.udid && !this.#lastList.some((d) => d.udid === msg.udid)) return
+        const nextUdid = typeof msg.udid === 'string' && (this.#android || UDID_RE.test(msg.udid)) ? msg.udid : null
         viewer.udid = nextUdid
         viewer.autoSelect = !nextUdid
         viewer.lastHash = ''
@@ -543,6 +585,7 @@ export class WorkspaceSimulator {
         viewer.kick()
       } else if (msg.op === 'pause') {
         viewer.paused = Boolean(msg.paused)
+        if (viewer.paused) viewer.cancelInput()
         if (viewer.stream) attach()
         this._sendState(viewer)
         if (!viewer.paused) {
@@ -559,6 +602,7 @@ export class WorkspaceSimulator {
 
     ws.on('close', () => {
       viewer.closed = true
+      viewer.cancelInput()
       viewer.detach()
       clearTimeout(viewer.captureTimer)
       clearInterval(viewer.scanTimer)
@@ -577,6 +621,7 @@ export class WorkspaceSimulator {
     this.#disposed = true
     for (const v of this.#viewers) {
       v.closed = true
+      v.cancelInput()
       clearTimeout(v.captureTimer)
       clearInterval(v.scanTimer)
     }

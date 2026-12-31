@@ -4446,6 +4446,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
               overlay={compactPanel}
               hostId={panelHostId}
               hostName={panelPeer?.name}
+              hostPlatform={panelHostId === 'local' ? catalog?.platform : panelPeer?.platform}
               hostHeadless={panelPeer?.headless}
               canInspect={panelCeiling === 'full'}
               open={showSidePanel}
@@ -4497,6 +4498,7 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
               changedCount={activeProjectIdForPanel && panelAvailability.code.available ? sideChangedCount : 0}
               terminalCount={sideTerminalCount}
               hasPreviewTarget={Boolean(previewTarget)}
+              hostPlatform={panelHostId === 'local' ? catalog?.platform : panelPeer?.platform}
               onSelectTool={(tool) => toggleRightTool(tool, effectivePanelTab)}
             />
           )}
@@ -4517,7 +4519,8 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
           }
           onBrowser={localTools ? () => openSidePanel('browser') : undefined}
           onComputer={localTools && catalog?.platform === 'darwin' ? () => openSidePanel('computer') : undefined}
-          onSimulator={localTools && catalog?.platform === 'darwin' ? () => openSidePanel('simulator') : undefined}
+          onSimulator={localTools && panelAvailability.simulator.available ? () => openSidePanel('simulator') : undefined}
+          simulatorPlatform={catalog?.platform}
           desktops={remotePeers.filter((p) => p.online && !p.revoked && hasDesktop(p)).map((p) => ({ name: p.name, onRun: () => setDesktopHost({ hostId: p.hostId, name: p.name, platform: p.platform }) }))}
           onSelectTab={navigate}
           onNewSession={openNewSessionStage}
