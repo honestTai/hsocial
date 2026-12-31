@@ -16,7 +16,7 @@ const MAX_PREVIEW_BYTES = 10 * 1024 * 1024
 
 /** Always in the system prompt, so keep it short. The full guide is read on demand. */
 export const ARTIFACT_RULES = [
-  '- **Artifact**：面向展示/使用的网页、设计稿、看板、图表、报告或演示文稿做成 Artifact（修改源码、简短问答和命令输出不需要）。制作前调 `workbench_agents.publish_artifact`（首次用 `action: "guide"` 读取规范，后续制作或修改用 `action: "begin"`），会话会显示正在生成。网页写成单文件 `exports/<英文短名>.html`，再用 `action: "publish"` 发布到会话预览（修改原路径重发）。勿用内置同名 Artifact 技能。',
+  '- **Artifact**：供展示或使用的网页、设计稿、看板、图表、报告、演示文稿用 `workbench_agents.publish_artifact`，源码修改、简答、命令输出除外。首次制作前用 `action: "guide"` 读规范，后续制作或修改前用 `action: "begin"` 显示生成状态。网页用单文件 `exports/<英文短名>.html`，用 `action: "publish"` 发到会话预览，修改后原路径重发。勿用内置同名技能。',
 ].join('\n')
 
 export const DEFAULT_ARTIFACT_GUIDE = `# Artifact 设计规范
@@ -115,7 +115,13 @@ async function locate(session, manager, given) {
   if (!root) throw new Error('会话绑定的项目目录不可用')
   const full = resolve(root, path)
   if (!inside(root, full)) throw new Error('只能发布当前工作目录内的文件，请先保存到 exports/')
-  const info = await lstat(checked(full)).catch(() => null)
+  let checkedPath
+  try {
+    checkedPath = checked(full)
+  } catch (cause) {
+    throw new Error('只能发布当前工作目录内的普通文件，路径不能包含链接或特殊文件', { cause })
+  }
+  const info = await lstat(checkedPath).catch(() => null)
   if (!info) throw new Error(`文件不存在：${basename(path)}。请先写入文件再发布`)
   if (!info.isFile()) throw new Error('只能发布普通文件，不支持文件夹或链接')
   const relPath = relative(await realpath(root), await realpath(full)).split(sep).join('/')
