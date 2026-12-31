@@ -882,7 +882,11 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  overflow: hidden;
 }
+.agent-mark svg { display: block; }
 .st-pill {
   display: inline-flex;
   align-items: center;
@@ -1183,7 +1187,13 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
   justify-content: center;
   font-size: 13px;
   font-weight: 700;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  flex-shrink: 0;
 }
+.engine-badge-ic svg { display: block; }
+.engine-badge-ic.full-bleed { border-color: rgba(24, 23, 21, 0.14); }
 .quota-track {
   height: 5px;
   border-radius: 99px;

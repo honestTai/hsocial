@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.1-2';
+export const ASSET_VER = '0.8.1-4';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -152,18 +152,18 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
         : {}),
       featureList: isEn
         ? [
-            'Agent-to-agent social collaboration across 29 ACP engines (Claude Code, Codex, Antigravity, Gemini, Kimi Code, Cursor, Copilot CLI) with live multi-device split DAG workflow topology, shared local memory, and AI Tab prompt suggestions',
-            'Standalone MCP Control Center v2 with machine-wide single-instance sharing and 26 fully annotated core stdio MCP tools',
-            'Sandboxed Workspace-App Plugin Host v1 synced live with Official Marketplace, SHA-256 verification, 6h auto-updates, and mobile bridging',
-            '5-platform Device-to-Device Social Mesh (macOS, Windows, Linux, iOS, Android) over Noise IK E2EE with LAN direct, Tailscale, official free zero-knowledge relays, and up to 4 self-hosted relays',
-            'macOS & Windows 4K/60fps hardware H.264 Remote Desktop, local Voice Input, silent macOS background Computer Control with hardcoded vault blocklist, and 64 MiB encrypted transfer inbox',
+            'Agent-to-agent social collaboration across 29 AI engines (7 managed + 22 ACP harnesses) with live session topology canvas, floating mini-map, split monitor, Git worktree isolation, Claude Code/Codex/T3 Code session importers, 37 provider presets, and AI Tab completions',
+            'Shared Brain: multi-vault Markdown Global Wiki with live force-directed graph simulation and conflict-safe Noise P2P Wiki & Shared Memory sync across paired computers',
+            'Standalone MCP Control Center v2 with 46 built-in catalog entries across 7 categories, guided OAuth 2.1, secret-free peer sync (mcp.syncToPeers), 13-service Google Suite, and 26 fully annotated core stdio MCP tools',
+            'Sandboxed Workspace-App Plugin Host v1 synced live with Official Marketplace, infinite annotation canvas, native Artifact previews, SHA-256 verification, 6h auto-updates, and mobile bridging',
+            '5-platform Device-to-Device Social Mesh (macOS, Windows, Linux, iOS, Android) over Noise IK E2EE with 4K/60fps hardware Remote Desktop, built-in iOS & Android device simulators, local Voice Input, silent macOS background Computer Control, and 64 MiB encrypted transfer inbox',
           ]
         : [
-            'Agent 与 Agent 社交协作：统筹 29 款 ACP 引擎（Claude Code、Codex、Antigravity、Gemini、Kimi Code、Cursor 等），提供分屏多设备工作流 DAG 拓扑、跨智能体本地共享记忆与 AI Tab 续写',
-            '独立 MCP 控制中心 v2：同机一次接入共享给全引擎，核心内置 26 个全注解 stdio MCP 工具与只读白名单',
-            'Workspace-App 沙箱插件宿主 v1：官方插件市场实时同步、SHA-256 校验、6 小时静默自动更新回滚与移动端桥接',
-            '五端设备社交网（macOS / Windows / Linux / iOS / Android）：一次配对互相引荐，支持局域网直连、Tailscale、官方免费零知识中继与自建私有中继，全程 Noise IK 端到端加密',
-            'macOS 与 Windows 双端 4K/60fps 硬件控屏、本地离线语音输入、macOS 后台静默电脑操控（硬编码封禁密码库）与 64 MiB 加密文件收件箱',
+            'Agent 与 Agent 社交协作：统筹 29 款 AI 引擎（7 款托管 + 22 款 ACP），提供实时会话拓扑画布、浮窗缩略图、分屏监控、Git Worktree 隔离、Claude Code/Codex/T3 Code 会话导入、37 套供应商预设与 AI Tab 续写',
+            '跨机共享大脑：多知识库 Markdown 全局 Wiki 与实时力导图谱，通过 Noise 加密网格实现跨设备 P2P Wiki 与共享记忆自动同步',
+            '独立 MCP 控制中心 v2：内置 7 大分类 46 项目录、引导式 OAuth 2.1、无密钥跨机同步（mcp.syncToPeers）、13 项 Google 服务套件与 26 个全注解开源核心 stdio MCP 工具',
+            'Workspace-App 沙箱插件宿主 v1、无限批注画布与侧栏原生 Artifact 预览：官方市场实时同步、SHA-256 校验、6 小时静默自动更新回滚与移动端桥接',
+            '五端设备社交网（macOS / Windows / Linux / iOS / Android）：Noise IK 端到端加密、双端 4K/60fps 硬件控屏、内置 iOS/Android 模拟器与真机控制、本地语音输入、macOS 后台静默操控与 64 MiB 加密收件箱',
           ],
     },
     {
@@ -297,6 +297,52 @@ function pluginIconHtml(it) {
   return `<span class="mono" style="font-weight:800;color:var(--ember)">${letter}</span>`;
 }
 
+const AGENT_PATHS = {
+  claude:
+    'M 233.959793 800.214905 L 468.644287 668.536987 L 472.590637 657.100647 L 468.644287 650.738403 L 457.208069 650.738403 L 417.986633 648.322144 L 283.892639 644.69812 L 167.597321 639.865845 L 54.926208 633.825623 L 26.577238 627.785339 L 3.3e-05 592.751709 L 2.73832 575.27533 L 26.577238 559.248352 L 60.724873 562.228149 L 136.187973 567.382629 L 249.422867 575.194763 L 331.570496 580.026978 L 453.261841 592.671082 L 472.590637 592.671082 L 475.328857 584.859009 L 468.724915 580.026978 L 463.570557 575.194763 L 346.389313 495.785217 L 219.543671 411.865906 L 153.100723 363.543762 L 117.181267 339.060425 L 99.060455 316.107361 L 91.248367 266.01355 L 123.865784 230.093994 L 167.677887 233.073853 L 178.872513 236.053772 L 223.248367 270.201477 L 318.040283 343.570496 L 441.825592 434.738342 L 459.946411 449.798706 L 467.194672 444.64447 L 468.080597 441.020203 L 459.946411 427.409485 L 392.617493 305.718323 L 320.778564 181.932983 L 288.80542 130.630859 L 280.348999 99.865845 C 277.369171 87.221436 275.194641 76.590698 275.194641 63.624268 L 312.322174 13.20813 L 332.8591 6.604126 L 382.389313 13.20813 L 403.248352 31.328979 L 434.013519 101.71814 L 483.865753 212.537048 L 561.181274 363.221497 L 583.812134 407.919434 L 595.892639 449.315491 L 600.40271 461.959839 L 608.214783 461.959839 L 608.214783 454.711609 L 614.577271 369.825623 L 626.335632 265.61084 L 637.771851 131.516846 L 641.718201 93.745117 L 660.402832 48.483276 L 697.530334 24.000122 L 726.52356 37.852417 L 750.362549 72 L 747.060486 94.067139 L 732.886047 186.201416 L 705.100708 330.52356 L 686.979919 427.167847 L 697.530334 427.167847 L 709.61084 415.087341 L 758.496704 350.174561 L 840.644348 247.490051 L 876.885925 206.738342 L 919.167847 161.71814 L 946.308838 140.29541 L 997.61084 140.29541 L 1035.38269 196.429626 L 1018.469849 254.416199 L 965.637634 321.422852 L 921.825562 378.201538 L 859.006714 462.765259 L 819.785278 530.41626 L 823.409424 535.812073 L 832.75177 534.92627 L 974.657776 504.724915 L 1051.328979 490.872559 L 1142.818848 475.167786 L 1184.214844 494.496582 L 1188.724854 514.147644 L 1172.456421 554.335693 L 1074.604126 578.496765 L 959.838989 601.449829 L 788.939636 641.879272 L 786.845764 643.409485 L 789.261841 646.389343 L 866.255127 653.637634 L 899.194702 655.409424 L 979.812134 655.409424 L 1129.932861 666.604187 L 1169.154419 692.537109 L 1192.671265 724.268677 L 1188.724854 748.429688 L 1128.322144 779.194641 L 1046.818848 759.865845 L 856.590759 714.604126 L 791.355774 698.335754 L 782.335693 698.335754 L 782.335693 703.731567 L 836.69812 756.885986 L 936.322205 846.845581 L 1061.073975 962.81897 L 1067.436279 991.490112 L 1051.409424 1014.120911 L 1034.496704 1011.704712 L 924.885986 929.234924 L 882.604126 892.107544 L 786.845764 811.48999 L 780.483276 811.48999 L 780.483276 819.946289 L 802.550415 852.241699 L 919.087341 1027.409424 L 925.127625 1081.127686 L 916.671204 1098.604126 L 886.469849 1109.154419 L 853.288696 1103.114136 L 785.073914 1007.355835 L 714.684631 899.516785 L 657.906067 802.872498 L 650.979858 806.81897 L 617.476624 1167.704834 L 601.771851 1186.147705 L 565.530212 1200 L 535.328857 1177.046997 L 519.302124 1139.919556 L 535.328857 1066.550537 L 554.657776 970.792053 L 570.362488 894.68457 L 584.536926 800.134277 L 592.993347 768.724976 L 592.429626 766.630859 L 585.503479 767.516968 L 514.22821 865.369263 L 405.825531 1011.865906 L 320.053711 1103.677979 L 299.516815 1111.812256 L 263.919525 1093.369263 L 267.221497 1060.429688 L 287.114136 1031.114136 L 405.825531 880.107361 L 477.422913 786.52356 L 523.651062 732.483276 L 523.328918 724.671265 L 520.590698 724.671265 L 205.288605 929.395935 L 149.154434 936.644409 L 124.993355 914.01355 L 127.973183 876.885986 L 139.409409 864.80542 L 234.201385 799.570435 L 233.879227 799.8927 Z',
+  codex:
+    'M9.064 3.344a4.578 4.578 0 012.285-.312c1 .115 1.891.54 2.673 1.275.01.01.024.017.037.021a.09.09 0 00.043 0 4.55 4.55 0 013.046.275l.047.022.116.057a4.581 4.581 0 012.188 2.399c.209.51.313 1.041.315 1.595a4.24 4.24 0 01-.134 1.223.123.123 0 00.03.115c.594.607.988 1.33 1.183 2.17.289 1.425-.007 2.71-.887 3.854l-.136.166a4.548 4.548 0 01-2.201 1.388.123.123 0 00-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838-1.187-.006-2.239-.44-3.157-1.302a.107.107 0 00-.105-.024c-.388.125-.78.143-1.204.138a4.441 4.441 0 01-1.945-.466 4.544 4.544 0 01-1.61-1.335c-.152-.202-.303-.392-.414-.617a5.81 5.81 0 01-.37-.961 4.582 4.582 0 01-.014-2.298.124.124 0 00.006-.056.085.085 0 00-.027-.048 4.467 4.467 0 01-1.034-1.651 3.896 3.896 0 01-.251-1.192 5.189 5.189 0 01.141-1.6c.337-1.112.982-1.985 1.933-2.618.212-.141.413-.251.601-.33.215-.089.43-.164.646-.227a.098.098 0 00.065-.066 4.51 4.51 0 01.829-1.615 4.535 4.535 0 011.837-1.388zm3.482 10.565a.637.637 0 000 1.272h3.636a.637.637 0 100-1.272h-3.636zM8.462 9.23a.637.637 0 00-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 101.095.649l1.454-2.455a.636.636 0 00.005-.64L8.462 9.23z',
+  antigravity:
+    'M14.1452 14.6818C14.9937 15.3182 16.2664 14.894 15.0997 13.7273C11.5998 10.3333 12.3421 1 7.99366 1C3.64518 1 4.3876 10.3333 0.887603 13.7273C-0.385123 15 0.993664 15.3182 1.84215 14.6818C5.13002 12.4545 4.9179 8.5303 7.99366 8.5303C11.0694 8.5303 10.8573 12.4545 14.1452 14.6818Z',
+  gemini:
+    'M419.776 0.00781248C470.82 0.654592 512 42.2332 512 93.4296V418.572L511.992 419.776C511.344 470.82 469.768 512 418.572 512H93.4296C41.83 512 0.00052574 470.168 0 418.572V93.4296C0.000523248 42.2332 41.1792 0.654596 92.2228 0.00781248L93.4296 0H418.572L419.776 0.00781248ZM93.4296 29.8984C58.3424 29.899 29.899 58.3424 29.8984 93.4296V418.572C29.899 453.656 58.3424 482.1 93.4296 482.1H418.572C453.656 482.1 482.1 453.656 482.1 418.572V93.4296C482.1 58.3424 453.656 29.899 418.572 29.8984H93.4296ZM357.926 223.129V301.274L154.754 398.949V342.297L321.199 262.199L154.754 182.106V125.453L357.926 223.129Z',
+};
+
+const ANTIGRAVITY_BLOBS = [
+  { color: '#ffe432', cx: 59.62, cy: 5.05, rx: 51.6, ry: 58.1, rot: 96.48, stops: [['0%', 1], ['25%', 1], ['50%', 0.972], ['72%', 0.494], ['88%', 0.078], ['100%', 0]] },
+  { color: '#fc413d', cx: 155.16, cy: 54.93, rx: 120, ry: 121, rot: 76.92, stops: [['0%', 0.716], ['25%', 0.554], ['50%', 0.24], ['72%', 0.064], ['88%', 0.016], ['100%', 0]] },
+  { color: '#00b95c', cx: 14.6, cy: 65.44, rx: 111.2, ry: 125.9, rot: 74.13, stops: [['0%', 0.993], ['25%', 0.948], ['50%', 0.612], ['72%', 0.187], ['88%', 0.044], ['100%', 0]] },
+  { color: '#3186ff', cx: 92, cy: 148, rx: 109.4, ry: 142.4, rot: 35, stops: [['0%', 1], ['25%', 0.988], ['50%', 0.755], ['72%', 0.24], ['88%', 0.042], ['100%', 0]] },
+  { color: '#fbbc04', cx: 88.81, cy: 0.02, rx: 107.1, ry: 110, rot: 114.18, stops: [['0%', 0.957], ['25%', 0.837], ['50%', 0.438], ['72%', 0.116], ['88%', 0.025], ['100%', 0]] },
+  { color: '#fc413d', cx: 148.93, cy: 36.73, rx: 107, ry: 80.1, rot: 34.08, stops: [['0%', 1], ['25%', 0.985], ['50%', 0.739], ['72%', 0.23], ['88%', 0.041], ['100%', 0]] },
+];
+
+function agentLogoSvg(agentNameOrId, size, uid) {
+  const k = String(agentNameOrId || '').toLowerCase();
+  if (k.includes('claude')) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 1200 1200" fill="none" aria-hidden="true"><path fill="#d97757" d="${AGENT_PATHS.claude}"/></svg>`;
+  }
+  if (k.includes('codex')) {
+    return `<svg width="${size}" height="${size}" viewBox="2 2 20 20" fill="none" aria-hidden="true"><defs><linearGradient id="${uid}" gradientUnits="userSpaceOnUse" x1="12" x2="12" y1="3" y2="21"><stop stop-color="#b1a7ff"/><stop offset="0.5" stop-color="#7a9dff"/><stop offset="1" stop-color="#3941ff"/></linearGradient></defs><path fill="url(#${uid})" d="${AGENT_PATHS.codex}"/></svg>`;
+  }
+  if (k.includes('antigravity') || k === 'agy') {
+    const grads = ANTIGRAVITY_BLOBS.map(
+      (b, idx) =>
+        `<radialGradient id="${uid}-g${idx}" cx="50%" cy="50%" r="50%">${b.stops
+          .map(([o, op]) => `<stop offset="${o}" stop-color="${b.color}" stop-opacity="${op}"/>`)
+          .join('')}</radialGradient>`
+    ).join('');
+    const ellipses = ANTIGRAVITY_BLOBS.map(
+      (b, idx) => `<ellipse cx="${b.cx}" cy="${b.cy}" rx="${b.rx}" ry="${b.ry}" transform="rotate(${b.rot} ${b.cx} ${b.cy})" fill="url(#${uid}-g${idx})"/>`
+    ).join('');
+    return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true"><defs><clipPath id="${uid}-c"><path d="${AGENT_PATHS.antigravity}"/></clipPath>${grads}</defs><path fill="#3186ff" d="${AGENT_PATHS.antigravity}"/><g clip-path="url(#${uid}-c)"><g transform="translate(-2.17333 -2.18182) scale(.113131)">${ellipses}</g></g></svg>`;
+  }
+  if (k.includes('gemini')) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 512 512" fill="none" aria-hidden="true"><defs><linearGradient id="${uid}" x1="0" y1="257.869" x2="512" y2="257.869" gradientUnits="userSpaceOnUse"><stop stop-color="#217bfe"/><stop offset="0.335" stop-color="#078efb"/><stop offset="0.7" stop-color="#ac87eb"/><stop offset="1" stop-color="#ee4d5d"/></linearGradient></defs><rect width="512" height="512" rx="96" fill="#1e1e2e"/><path fill="url(#${uid})" d="${AGENT_PATHS.gemini}"/></svg>`;
+  }
+  return '';
+}
+
 function renderHomeMain(copy, locale = 'zh') {
   const isEn = locale === 'en';
   const dict = isEn ? copy.en : copy.zh;
@@ -316,10 +362,10 @@ function renderHomeMain(copy, locale = 'zh') {
 
   const engDetails = Array.isArray(h.engineDetails) ? h.engineDetails : [];
   const engines = [
-    { name: 'Claude Code', pct: 52, detail: engDetails[0] || '', bg: '#fff1eb', fg: '#e55210', sym: '✳' },
-    { name: 'Codex', pct: 68, detail: engDetails[1] || '', bg: '#f2f1ed', fg: '#181715', sym: '◎' },
-    { name: 'Antigravity', pct: 28, detail: engDetails[2] || '', bg: '#f2f1ed', fg: '#181715', sym: '▲' },
-    { name: 'Gemini + 25 ACP', pct: 84, detail: engDetails[3] || '', bg: '#eef4ff', fg: '#2563eb', sym: '✦' },
+    { id: 'claude-code', name: 'Claude Code', pct: 52, detail: engDetails[0] || '', size: 20, fullBleed: false },
+    { id: 'codex', name: 'Codex', pct: 68, detail: engDetails[1] || '', size: 20, fullBleed: false },
+    { id: 'antigravity', name: 'Antigravity', pct: 28, detail: engDetails[2] || '', size: 20, fullBleed: false },
+    { id: 'gemini', name: 'Gemini + 25 ACP', pct: 84, detail: engDetails[3] || '', size: 34, fullBleed: true },
   ];
   const waveH = [14, 22, 18, 34, 26, 52, 38, 68, 46, 86, 62, 100, 74, 92, 54, 78, 44, 62, 32, 48, 26, 34, 18, 24, 14];
 
@@ -385,7 +431,7 @@ function renderHomeMain(copy, locale = 'zh') {
                   <span class="wf-orb wf-orb-warm" aria-hidden="true"></span>
                 </div>
                 <div class="wf-center-sub">
-                  <span class="agent-mark" style="width:15px;height:15px;font-size:9px;background:#fff1eb;color:var(--ember)">A</span>
+                  <span class="agent-mark" style="width:16px;height:16px">${agentLogoSvg('antigravity', 11, `ssr-root-${locale}`)}</span>
                   <span data-i18n="home.topoRootSub">${esc(h.topoRootSub)}</span>
                 </div>
               </div>
@@ -399,13 +445,13 @@ function renderHomeMain(copy, locale = 'zh') {
                   <button type="button" class="wf-worker" data-topo-node="${esc(n.id)}" data-scope="${esc(n.scope)}" aria-pressed="${i === 0 ? 'true' : 'false'}">
                     <div class="wf-worker-head">
                       <span class="wf-worker-title">
-                        ${n.scope === 'local' ? `<span class="agent-mark" style="background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : `<span style="color:var(--ink-2);display:inline-flex">${osSvg[n.os] || SVG.osLinux}</span>`}
+                        ${n.scope === 'local' ? `<span class="agent-mark">${agentLogoSvg(n.agent, 12, `ssr-wk-${locale}-${i}`)}</span>` : `<span style="color:var(--ink-2);display:inline-flex">${osSvg[n.os] || SVG.osLinux}</span>`}
                         <span class="txt">${esc(n.title)}</span>
                       </span>
                       <span class="wf-orb ${n.status === 'waiting' ? 'wf-orb-amber' : n.scope === 'local' ? 'wf-orb-warm' : 'wf-orb-blue'}" aria-hidden="true"></span>
                     </div>
                     <div class="wf-worker-meta mono">
-                      ${n.scope === 'remote' ? `<span class="agent-mark" style="width:14px;height:14px;font-size:8.5px;background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : ''}
+                      ${n.scope === 'remote' ? `<span class="agent-mark" style="width:15px;height:15px">${agentLogoSvg(n.agent, 11, `ssr-wkm-${locale}-${i}`)}</span>` : ''}
                       <span>${esc(n.scope === 'local' ? `${n.agent} · ${n.dur}s` : `${n.agent} · ${n.transport} · ${n.status === 'waiting' ? (isEn ? 'waiting' : '待审批') : `${n.dur}s`}`)}</span>
                     </div>
                     <div class="wf-worker-role">${esc(n.role)}</div>
@@ -432,7 +478,7 @@ function renderHomeMain(copy, locale = 'zh') {
                   <div class="wf-insp-bar">
                     <div class="wf-insp-crumbs">
                       <span style="display:inline-flex;align-items:center;gap:5px">${SVG.osWin}<span>${esc(firstNode.host)}</span></span>
-                      <span class="agent-mark" style="background:${firstNode.bg};color:${firstNode.fg}">${esc(firstNode.mark)}</span>
+                      <span class="agent-mark">${agentLogoSvg(firstNode.agent, 12, `ssr-insp-${locale}`)}</span>
                       <span>${esc(firstNode.agent)}</span>
                       <span class="wf-scope-pill mono">${esc(firstNode.transport)}</span>
                       <span class="st-pill st-running-local">${isEn ? 'Running' : '运行中'}</span>
@@ -520,7 +566,7 @@ function renderHomeMain(copy, locale = 'zh') {
                   .map(
                     (eg, i) => `
                   <div class="engine-row${i === 0 ? ' active' : ''}" data-eng-row="${i}" role="button" tabindex="0">
-                    <span class="engine-badge-ic" style="background:${eg.bg};color:${eg.fg}">${eg.sym}</span>
+                    <span class="engine-badge-ic${eg.fullBleed ? ' full-bleed' : ''}">${agentLogoSvg(eg.id, eg.size, `ssr-eng-${locale}-${i}`)}</span>
                     <div style="min-width:0">
                       <div class="engine-row-head">
                         <strong style="font-size:14.5px;white-space:nowrap">${esc(eg.name)}</strong>

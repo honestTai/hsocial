@@ -633,6 +633,39 @@
     linux: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="17" r="1" fill="currentColor"/></svg>',
   };
 
+  const CODEX_PATH =
+    'M9.064 3.344a4.578 4.578 0 012.285-.312c1 .115 1.891.54 2.673 1.275.01.01.024.017.037.021a.09.09 0 00.043 0 4.55 4.55 0 013.046.275l.047.022.116.057a4.581 4.581 0 012.188 2.399c.209.51.313 1.041.315 1.595a4.24 4.24 0 01-.134 1.223.123.123 0 00.03.115c.594.607.988 1.33 1.183 2.17.289 1.425-.007 2.71-.887 3.854l-.136.166a4.548 4.548 0 01-2.201 1.388.123.123 0 00-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838-1.187-.006-2.239-.44-3.157-1.302a.107.107 0 00-.105-.024c-.388.125-.78.143-1.204.138a4.441 4.441 0 01-1.945-.466 4.544 4.544 0 01-1.61-1.335c-.152-.202-.303-.392-.414-.617a5.81 5.81 0 01-.37-.961 4.582 4.582 0 01-.014-2.298.124.124 0 00.006-.056.085.085 0 00-.027-.048 4.467 4.467 0 01-1.034-1.651 3.896 3.896 0 01-.251-1.192 5.189 5.189 0 01.141-1.6c.337-1.112.982-1.985 1.933-2.618.212-.141.413-.251.601-.33.215-.089.43-.164.646-.227a.098.098 0 00.065-.066 4.51 4.51 0 01.829-1.615 4.535 4.535 0 011.837-1.388zm3.482 10.565a.637.637 0 000 1.272h3.636a.637.637 0 100-1.272h-3.636zM8.462 9.23a.637.637 0 00-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 101.095.649l1.454-2.455a.636.636 0 00.005-.64L8.462 9.23z';
+  const AGY_PATH =
+    'M14.1452 14.6818C14.9937 15.3182 16.2664 14.894 15.0997 13.7273C11.5998 10.3333 12.3421 1 7.99366 1C3.64518 1 4.3876 10.3333 0.887603 13.7273C-0.385123 15 0.993664 15.3182 1.84215 14.6818C5.13002 12.4545 4.9179 8.5303 7.99366 8.5303C11.0694 8.5303 10.8573 12.4545 14.1452 14.6818Z';
+  const AGY_BLOBS = [
+    { color: '#ffe432', cx: 59.62, cy: 5.05, rx: 51.6, ry: 58.1, rot: 96.48, stops: [['0%', 1], ['25%', 1], ['50%', 0.972], ['72%', 0.494], ['88%', 0.078], ['100%', 0]] },
+    { color: '#fc413d', cx: 155.16, cy: 54.93, rx: 120, ry: 121, rot: 76.92, stops: [['0%', 0.716], ['25%', 0.554], ['50%', 0.24], ['72%', 0.064], ['88%', 0.016], ['100%', 0]] },
+    { color: '#00b95c', cx: 14.6, cy: 65.44, rx: 111.2, ry: 125.9, rot: 74.13, stops: [['0%', 0.993], ['25%', 0.948], ['50%', 0.612], ['72%', 0.187], ['88%', 0.044], ['100%', 0]] },
+    { color: '#3186ff', cx: 92, cy: 148, rx: 109.4, ry: 142.4, rot: 35, stops: [['0%', 1], ['25%', 0.988], ['50%', 0.755], ['72%', 0.24], ['88%', 0.042], ['100%', 0]] },
+    { color: '#fbbc04', cx: 88.81, cy: 0.02, rx: 107.1, ry: 110, rot: 114.18, stops: [['0%', 0.957], ['25%', 0.837], ['50%', 0.438], ['72%', 0.116], ['88%', 0.025], ['100%', 0]] },
+    { color: '#fc413d', cx: 148.93, cy: 36.73, rx: 107, ry: 80.1, rot: 34.08, stops: [['0%', 1], ['25%', 0.985], ['50%', 0.739], ['72%', 0.23], ['88%', 0.041], ['100%', 0]] },
+  ];
+
+  function agentLogoSvg(agentName, size, uid) {
+    const k = String(agentName || '').toLowerCase();
+    if (k.includes('codex')) {
+      return `<svg width="${size}" height="${size}" viewBox="2 2 20 20" fill="none" aria-hidden="true"><defs><linearGradient id="${uid}" gradientUnits="userSpaceOnUse" x1="12" x2="12" y1="3" y2="21"><stop stop-color="#b1a7ff"/><stop offset="0.5" stop-color="#7a9dff"/><stop offset="1" stop-color="#3941ff"/></linearGradient></defs><path fill="url(#${uid})" d="${CODEX_PATH}"/></svg>`;
+    }
+    if (k.includes('antigravity') || k === 'agy') {
+      const grads = AGY_BLOBS.map(
+        (b, idx) =>
+          `<radialGradient id="${uid}-g${idx}" cx="50%" cy="50%" r="50%">${b.stops
+            .map(([o, op]) => `<stop offset="${o}" stop-color="${b.color}" stop-opacity="${op}"/>`)
+            .join('')}</radialGradient>`
+      ).join('');
+      const ellipses = AGY_BLOBS.map(
+        (b, idx) => `<ellipse cx="${b.cx}" cy="${b.cy}" rx="${b.rx}" ry="${b.ry}" transform="rotate(${b.rot} ${b.cx} ${b.cy})" fill="url(#${uid}-g${idx})"/>`
+      ).join('');
+      return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true"><defs><clipPath id="${uid}-c"><path d="${AGY_PATH}"/></clipPath>${grads}</defs><path fill="#3186ff" d="${AGY_PATH}"/><g clip-path="url(#${uid}-c)"><g transform="translate(-2.17333 -2.18182) scale(.113131)">${ellipses}</g></g></svg>`;
+    }
+    return '';
+  }
+
   function buildHomeFanSvg(nodes, direction) {
     const count = Math.max(1, nodes.length);
     const w = 720;
@@ -715,7 +748,7 @@
     };
 
     const workersHtml = nodes
-      .map((n) => {
+      .map((n, idx) => {
         const isSel = n.id === state.topoSelected;
         const baseSec = Number(n.dur) || 2;
         const timePart =
@@ -732,13 +765,13 @@
           <button type="button" class="wf-worker" data-topo-node="${esc(n.id)}" data-scope="${esc(n.scope)}" aria-pressed="${String(isSel)}">
             <div class="wf-worker-head">
               <span class="wf-worker-title">
-                ${n.scope === 'local' ? `<span class="agent-mark" style="background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : `<span style="color:var(--ink-2);display:inline-flex">${OS_IC[n.os] || OS_IC.linux}</span>`}
+                ${n.scope === 'local' ? `<span class="agent-mark">${agentLogoSvg(n.agent, 12, `dyn-wk-${idx}`) || esc(n.mark)}</span>` : `<span style="color:var(--ink-2);display:inline-flex">${OS_IC[n.os] || OS_IC.linux}</span>`}
                 <span class="txt">${esc(n.title)}</span>
               </span>
               ${orbFor(n)}
             </div>
             <div class="wf-worker-meta mono">
-              ${n.scope === 'remote' ? `<span class="agent-mark" style="width:14px;height:14px;font-size:8.5px;background:${n.bg};color:${n.fg}">${esc(n.mark)}</span>` : ''}
+              ${n.scope === 'remote' ? `<span class="agent-mark" style="width:15px;height:15px">${agentLogoSvg(n.agent, 11, `dyn-wkm-${idx}`) || esc(n.mark)}</span>` : ''}
               <span>${subStr}</span>
             </div>
             <div class="wf-worker-role">${esc(n.role)}</div>
@@ -762,7 +795,7 @@
           ${allDone ? '<span class="wf-orb-done">✓</span>' : '<span class="wf-orb wf-orb-warm"></span>'}
         </div>
         <div class="wf-center-sub">
-          <span class="agent-mark" style="width:15px;height:15px;font-size:9px;background:#fff1eb;color:var(--ember)">A</span>
+          <span class="agent-mark" style="width:16px;height:16px">${agentLogoSvg('antigravity', 11, 'dyn-root')}</span>
           <span>${esc(h.topoRootSub)}</span>
         </div>
       </div>
@@ -792,7 +825,7 @@
         <div class="wf-insp-bar">
           <div class="wf-insp-crumbs">
             <span style="display:inline-flex;align-items:center;gap:5px">${OS_IC[cur.os] || OS_IC.linux}<span>${esc(cur.host)}</span></span>
-            <span class="agent-mark" style="background:${cur.bg};color:${cur.fg}">${esc(cur.mark)}</span>
+            <span class="agent-mark">${agentLogoSvg(cur.agent, 12, 'dyn-insp') || esc(cur.mark)}</span>
             <span>${esc(cur.agent)}</span>
             <span class="wf-scope-pill mono">${esc(cur.transport)}</span>
             ${statePill}

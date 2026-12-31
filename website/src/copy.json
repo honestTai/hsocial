@@ -90,8 +90,8 @@
   ],
   "zh": {
     "metaTitle": "hsocial — 让你的 Agent 与设备，开始彼此社交",
-    "metaDesc": "hsocial 是开源的本地多设备 AI Agent 协同工作台。让 Mac、Windows、Linux 服务器上的 29 款引擎像团队一样实时分工与拓扑协作，共享记忆与 MCP；五端一次配对互相引荐，随时在 iOS / Android 审批或 4K 接管桌面。全程 Noise IK 端到端加密。",
-    "keywords": "hsocial,AI Agent社交,多设备多Agent拓扑,开源AI工作台,Claude Code客户端,Codex桌面端,Antigravity,MCP控制中心,工作台插件市场,4K远程桌面,本地语音输入,后台电脑操控,Noise IK加密,Linux无头节点,iOS,Android,MIT",
+    "metaDesc": "hsocial 是开源的本地多设备 AI Agent 协同工作台。让 Mac、Windows、Linux 上的 29 款引擎通过实时拓扑画布、跨机 P2P 知识库与共享记忆、MCP 控制中心 v2 并肩协作；五端一次配对互相引荐，支持内置 iOS / Android 模拟器、手机审批或 4K 硬件控屏。全程 Noise IK 端到端加密。",
+    "keywords": "hsocial,AI Agent社交,多设备多Agent拓扑,P2P知识库Wiki,无限画布,Git Worktree,开源AI工作台,Claude Code客户端,Codex桌面端,Antigravity,MCP控制中心,OAuth 2.1,iOS模拟器,Android模拟器,工作台插件市场,4K远程桌面,本地语音输入,后台电脑操控,Noise IK加密,Linux无头节点,iOS,Android,MIT",
     "nav": {
       "overview": "概览",
       "workbench": "工作台",
@@ -110,15 +110,15 @@
     "pages": {
       "home": {
         "title": "hsocial — 让你的 Agent 与设备，开始彼此社交",
-        "desc": "开源本地多设备 AI Agent 协同工作台：多设备多 Agent 实时 DAG 拓扑、29 款引擎与 MCP 控制中心、官方插件市场热加载、五端开源互联与 Noise IK 端到端加密。"
+        "desc": "开源本地多设备 AI Agent 协同工作台：29 款引擎实时拓扑画布、P2P 全局 Wiki 与共享记忆、46 项 MCP 控制中心 v2、无限画布、内置 iOS/Android 模拟器、五端 Noise IK 端到端加密互联与 4K 硬件控屏。"
       },
       "workbench": {
         "title": "工作台与多 Agent 拓扑 — hsocial",
-        "desc": "让 29 款 AI 引擎彼此分工协作：分屏工作流拓扑画布、独立 MCP 控制中心 v2、AI Tab 续写、Git 工作树、Artifact 实时预览、本地语音与后台静默操控。"
+        "desc": "让 29 款 AI 引擎并肩协作：实时会话拓扑画布与分屏监控、P2P 全局 Wiki 与力导图谱、46 项 MCP 控制中心 v2（OAuth 2.1 + Google 13 套件）、无限画布、Git Worktree、历史会话导入、Artifact 实时预览与本地语音。"
       },
       "remote": {
         "title": "五端设备社交与 4K 控屏 — hsocial",
-        "desc": "macOS、Windows、Linux、iOS 与 Android 五端一次配对互相引荐：4K/60fps 硬件远程桌面、官方免费零知识中继与自建中继、64 MiB 文件收件箱与 7×24 云端节点。"
+        "desc": "macOS、Windows、Linux、iOS 与 Android 五端一次配对互相引荐：4K/60fps 硬件远程桌面、内置 iOS / Android 模拟器控制、P2P Wiki 与记忆同步、官方免费零知识与自建中继、64 MiB 收件箱与 7×24 云端节点。"
       },
       "marketplace": {
         "title": "官方插件市场 — hsocial",
@@ -130,7 +130,7 @@
       },
       "download": {
         "title": "五端下载与部署 — hsocial",
-        "desc": "免费下载 hsocial macOS（Apple 公证 + Homebrew）、Windows 安装包（内置独立 Node.js v24），获取开源 iOS / Android 伴侣端或一键部署 Linux 节点。"
+        "desc": "免费下载 hsocial macOS（Apple 公证 + Homebrew）、Windows 安装包（内置独立 Node.js 运行时 + Rust 4K 控屏与 Android 模拟器支持），获取开源 iOS / Android 伴侣端或一键部署 Linux 节点。"
       },
       "changelog": {
         "title": "更新日志 — hsocial",
@@ -147,17 +147,17 @@
     },
     "home": {
       "ribbonPrefix": "现已发布",
-      "ribbonBody": "多设备多 Agent 实时工作流拓扑、独立 MCP 控制中心 v2、工作台应用插件与五端开源互联",
+      "ribbonBody": "实时会话拓扑与分屏监控、P2P Wiki 知识图谱与共享记忆、无限画布、内置 iOS/Android 模拟器与 46 项 MCP 控制中心 v2",
       "ribbonLink": "查看更新日志",
       "eyebrow": "MIT 开源 · 五端原生 · Noise IK 端到端加密",
       "h1a": "让你的 Agent 与设备，",
       "h1b": "开始彼此社交。",
       "h1bNoDot": "开始彼此社交",
-      "sub": "在一座本地工作台里，让 Mac、Windows 和 Linux 上的 29 款 AI 引擎彼此分工对话、共享记忆与 MCP；让你的五台设备一次配对、互相引荐，出门用手机随时审批或 4K 接管桌面。",
+      "sub": "在一座零阴影极简工作台里，让 Mac、Windows 和 Linux 上的 29 款 AI 引擎彼此分工对话、点对点同步全局 Wiki 与共享记忆；让五台设备一次配对互相引荐，支持内置 iOS / Android 模拟器、手机审批与 4K 硬件控屏。",
       "axis1Title": "Agent 与 Agent 社交",
-      "axis1Sub": "29 款引擎并发派发、Parent → Child 实时拓扑、本地共享记忆与同机 MCP 控制中心。",
+      "axis1Sub": "29 款引擎并发派发、实时拓扑画布与分屏监控、P2P 全局 Wiki 与共享记忆、Git Worktree 与 46 项 MCP 控制中心。",
       "axis2Title": "设备与设备社交",
-      "axis2Sub": "Mac / Win / Linux / iOS / Android 一次配对互相引荐，加密互传、跨机唤醒与 4K 控屏。",
+      "axis2Sub": "Mac / Win / Linux / iOS / Android 一次配对互相引荐，加密互传、内置 iOS/Android 模拟器与 4K 硬件控屏。",
       "watchFilm": "观看发布会短片",
       "filmBadge": "发布会短片 · 4K 60FPS",
       "filmAriaSection": "hsocial 官方发布会短片",
@@ -198,7 +198,7 @@
           "transport": "本机",
           "status": "running",
           "dur": 3,
-          "log": "纯只读巡检任务，严禁修改任何文件。\n1. 核对当前 git 分支与最新 commit\n2. 校验内置 Node.js v24 运行时版本\n3. 统计工作流拓扑核心组件精确行数"
+          "log": "纯只读巡检任务，严禁修改任何文件。\n1. 核对当前 git 分支与最新 commit\n2. 校验内置独立 Node.js 运行时与 Android 模拟器通道\n3. 核验实时拓扑画布与 P2P Wiki 同步状态"
         },
         {
           "id": "n2",
@@ -230,7 +230,7 @@
           "transport": "LAN 8ms",
           "status": "running",
           "dur": 2,
-          "log": "[MacBook Pro · LAN 8ms · Antigravity] 正在核验中性细线卡片、中文表格列宽保护与拓扑折叠动画…\n✓ 五端界面规范与响应布局校验通过。"
+          "log": "[MacBook Pro · LAN 8ms · Antigravity] 正在核验零阴影扁平 UI、实时力导 Wiki 图谱与浮窗缩略拓扑…\n✓ 五端界面规范与响应布局校验通过。"
         },
         {
           "id": "n4",
@@ -254,17 +254,17 @@
       "pluginsTitle": "纯净开源核心，按需热装官方插件",
       "pluginsSub": "主仓保持 100% 平台无关；以下扩展实时同步自官方市场，桌面端一键热装即用，支持 SHA-256 校验与后台自动更新。",
       "pluginsMore": "前往插件市场",
-      "bentoEnginesTitle": "29 款引擎 · 独立 MCP 控制中心",
-      "bentoEnginesSub": "同一台电脑接入一次 MCP，全部 29 款引擎自动共享；内置官方直登、30+ 供应商预设与跨智能体本地共享记忆。",
+      "bentoEnginesTitle": "29 款引擎 · MCP 控制中心 v2",
+      "bentoEnginesSub": "46 项分类 MCP 目录（OAuth 2.1 + 无密钥跨机同步 + 13 项 Google 套件），全引擎共享单实例；内置 37 套供应商预设、EffortSlider、会话导入与 P2P 全局 Wiki 记忆。",
       "bentoEnginesMore": "探索工作台与 MCP 控制中心",
       "engineDetails": [
         "官方直登 · 实时转向",
         "Fast Mode · 共享 MCP",
-        "SHA-512 托管 · 拓扑编排",
-        "29 款引擎 · 30+ 供应商"
+        "拓扑编排 · 会话导入",
+        "29 款引擎 · 37 套预设"
       ],
-      "bentoRdTitle": "双端 4K / 60fps 硬件控屏",
-      "bentoRdSub": "macOS 与 Windows 原生硬件编码，iOS / Android 随手触控审批，默认关闭、随时一键急停。",
+      "bentoRdTitle": "4K 控屏 · iOS & Android 模拟器",
+      "bentoRdSub": "macOS 与 Windows 原生 4K/60fps 硬件控屏，内置 iOS / Android 模拟器与真机投屏控制，默认关闭、一键急停。",
       "rdStop": "一键急停",
       "rdResume": "恢复控屏",
       "bentoVoiceTitle": "本地语音 · 零上传",
@@ -311,12 +311,12 @@
       "h1Short": "29 款引擎，一处协同",
       "altMain": "hsocial 多设备工作流拓扑与会话界面",
       "ariaModules": "工作台核心模块",
-      "wf1Title": "研发工程",
-      "wf1Desc": "本机与远端多 Agent 并发写代码、跑回归与审 Diff，结论自动收敛回主会话。",
-      "wf2Title": "插件扩展协作",
-      "wf2Desc": "从市场按需热装官方工作台插件，自动带入专属 MCP、Skills 与只读定时巡检。",
-      "wf3Title": "办公与文件交付",
-      "wf3Desc": "HTML、PPTX、Excel、Word 与 PDF 实时侧栏预览，64 MiB 加密收件箱直发手机。",
+      "wf1Title": "研发与 Worktree 并发",
+      "wf1Desc": "本机与远端多 Agent 在独立 Git Worktree 并发写代码、跑回归与审 Diff，实时拓扑与分屏监控一目了然。",
+      "wf2Title": "插件扩展与安全审批",
+      "wf2Desc": "从市场按需热装官方工作台插件，自动带入专属 MCP、Skills 与只读定时巡检；高危写操作等待单次审批。",
+      "wf3Title": "知识库、无限画布与交付",
+      "wf3Desc": "跨机 P2P Wiki 图谱与无限批注画布沉淀上下文，HTML / Office / PDF 侧栏原生预览，64 MiB 加密直发手机。",
       "approveTitle": "confirmToken 写入审批",
       "approveSub": "单次作用域确认",
       "controlTerm": ">_ 辅助功能 + Apple Vision",
@@ -329,34 +329,34 @@
       "apConfirm": "批准放行",
       "apSent": "✓ 已放行",
       "exportsCount": "3 个产物",
-      "sub": "告别割裂的终端孤岛。hsocial 把 29 款编程与办公智能体、分屏工作流拓扑、独立 MCP 控制中心、Git 工作树、终端与产物预览融进同一座原生工作台。",
+      "sub": "告别割裂的终端孤岛。hsocial 把 29 款 AI 引擎、实时会话拓扑与分屏监控、P2P 全局 Wiki 图谱、46 项 MCP 控制中心 v2、无限画布、Git Worktree 与内置 iOS/Android 模拟器融进同一座零阴影原生工作台。",
       "ctaPrimary": "免费下载工作台",
       "ctaSecondary": "查看全部更新",
       "inspectLabel": "点击切换工作台核心模块",
       "inspectors": [
         {
           "id": "topology",
-          "tab": "多设备工作流拓扑",
-          "title": "分屏 DAG 拓扑画布，一眼看清本机与跨设备子 Agent 状态",
-          "desc": "主会话并发派发本机子智能体（橙流光）与远端设备节点（蓝流光），右侧点阵画布实时呈现扇出/收敛进度与节点详情，底部直接派发续写，支持 AI Tab 灰字补全。"
+          "tab": "实时拓扑与分屏监控",
+          "title": "实时会话拓扑画布、悬浮缩略图与多智能体并排分屏监控",
+          "desc": "主会话并发派发本机子智能体（橙流光）与远端设备节点（蓝流光），支持浮窗迷你拓扑、滑出式节点详情抽屉与分屏监控，底部直接派发续写并支持 AI Tab 灰字补全。"
         },
         {
           "id": "mcp",
           "tab": "MCP 控制中心 v2",
-          "title": "从插件市场独立解耦，粘贴一次同机共享给全引擎",
-          "desc": "粘贴命令、URL 或 JSON 自动识别并去重，同机仅运行单一实例并支持远端主机 RPC；内置 Google Workspace 官方连接器与严格工作区隔离的 hsocial-chrome。"
+          "title": "46 项分类目录、OAuth 2.1 引导授权与无密钥跨设备同步",
+          "desc": "粘贴命令、URL 或 JSON 自动识别并去重，同机仅运行单一实例；支持无密钥 mcp.syncToPeers 跨机同步、远端代理 OAuth、13 项 Google 套件与工作区隔离的 hsocial-chrome。"
         },
         {
           "id": "engines",
-          "tab": "29 款引擎与路由",
-          "title": "17 款应用内一键安装，30+ 供应商预设与跨智能体共享记忆",
-          "desc": "原生调度 Claude Code、Codex、Antigravity、Gemini、Kimi Code、Cursor、Copilot CLI 等 29 款 ACP 引擎。支持官方账号直登、hsocial:// 深链导入与 CC Switch 只读导入。"
+          "tab": "29 款引擎与 P2P 记忆",
+          "title": "37 套供应商预设、历史会话导入与跨机 P2P 全局 Wiki 图谱",
+          "desc": "原生调度 7 款一等托管引擎 + 22 款外部 ACP 引擎，配备可拖拽 EffortSlider 与 Claude Code / Codex / T3 Code 会话导入；内置多知识库 Markdown Wiki、实时力导图谱与 Noise P2P 记忆同步。"
         },
         {
           "id": "artifact",
-          "tab": "Git、终端与产物预览",
-          "title": "不上传源码，在工作树写完测完并侧栏原生预览交付物",
-          "desc": "内置 PTY 终端（Ctrl+`）、Git 更改审查、隔离/桌面 Chrome 浏览器舞台，以及 HTML / PDF / DOCX / XLSX / PPTX 与本机流式音视频预览。"
+          "tab": "画布、Worktree 与模拟器",
+          "title": "无限批注画布、Git Worktree 隔离、产物预览与 iOS/Android 模拟器",
+          "desc": "内置无限画布、会话级 Git Worktree 隔离、PTY 终端（Ctrl+`）、HTML / PDF / Office / 流式音视频预览，以及 macOS iOS Simulator 与 Windows/Linux Android 模拟器/真机投屏操控。"
         }
       ],
       "voiceBadge": "零云端录音上传",
@@ -367,19 +367,19 @@
       "controlDesc": "基于 Accessibility + Apple Vision 直接向目标窗口投递点击与输入，窗口被遮挡也能稳定执行。底层硬编码永久屏蔽 1Password、钥匙串、系统授权与 hsocial 审批弹窗。",
       "specs": [
         {
-          "k": "Node.js v24",
-          "t": "开箱内置独立运行时",
-          "d": "macOS / Windows 安装包内置独立 Node + npm/npx，同时优先尊重你本机已装的 nvm / Homebrew Node。"
+          "k": "Node.js 内置",
+          "t": "开箱独立运行时（零配置）",
+          "d": "macOS / Windows 安装包内置独立 Node.js + npm/npx，同时优先尊重你本机已装的 nvm / Homebrew Node。"
         },
         {
-          "k": "定时任务隔离",
-          "t": "零 Token 哨兵 & 独立标签",
-          "d": "定时巡检会话在侧栏独立分组；支持先跑纯 Shell 哨兵，仅在触发阈值时才升级唤起 AI。"
+          "k": "P2P Wiki 同步",
+          "t": "知识图谱 & 跨机共享记忆",
+          "d": "全局 Markdown Wiki、实时力导图谱与持久化 Agent 记忆经 Noise 加密网格自动点对点同步且拒绝存密钥。"
         },
         {
-          "k": "AI Tab + 记忆",
-          "t": "上下文续写与共享记忆",
-          "d": "输入框提供上下文灰字续写一键采纳；本机共享记忆跨引擎生效且自动拒绝存储密钥。"
+          "k": "定时哨兵 + 模拟器",
+          "t": "零 Token 巡检 & iOS/Android 模拟器",
+          "d": "定时会话侧栏独立隔离并支持零 Token Shell 哨兵；工作台原生直连 macOS iOS 模拟器与 Win/Linux Android 模拟器。"
         },
         {
           "k": "灵动岛 + 0600",
@@ -397,13 +397,13 @@
       "ariaHub": "hsocial 五端设备社交拓扑图",
       "altIphone": "hsocial iPhone 伴侣端",
       "nodeMac": "macOS",
-      "nodeMacSub": "ScreenCaptureKit · 4K",
+      "nodeMacSub": "ScreenCaptureKit · iOS 模拟器",
       "nodeWin": "Windows",
-      "nodeWinSub": "原生 Rust DXGI · H.264",
+      "nodeWinSub": "Rust DXGI · Android 模拟器",
       "nodeLinux": "Linux 节点",
       "nodeLinuxSub": "7×24 无头守护 · 定时哨兵",
       "nodeIphone": "iOS & Android",
-      "sub": "把你的 Mac、Windows 电脑、7×24 Linux 服务器、iPhone 和 Android 织进同一张 Noise IK 端到端加密私有网——局域网直连优先，外出自动走 Tailscale、官方免费零知识中继或自建私有中继。",
+      "sub": "把你的 Mac、Windows 电脑、7×24 Linux 服务器、iPhone 和 Android 织进同一张 Noise IK 端到端加密私有网——直连优先、跨网自动容灾，同步承载跨机子 Agent 拓扑、P2P Wiki 记忆、iOS/Android 模拟器与 4K 硬件控屏。",
       "ctaPrimary": "下载客户端",
       "ctaSecondary": "部署 Linux 节点",
       "metrics": [
@@ -430,14 +430,14 @@
       ],
       "rdCards": [
         {
-          "badge": "macOS 被控端",
-          "title": "ScreenCaptureKit + VideoToolbox",
-          "desc": "直调 Apple 原生捕获与硬编管线，局域网最高 60 Mbps 清晰锐利，4G/5G 自动平滑降码，极低 CPU 占用。"
+          "badge": "macOS 节点",
+          "title": "ScreenCaptureKit + VideoToolbox · iOS 模拟器",
+          "desc": "直调 Apple 原生捕获与硬编管线（局域网最高 60 Mbps、4G/5G 自动降码），同步内置 iOS Simulator 实时画面与触控操控。"
         },
         {
-          "badge": "Windows 被控端",
-          "title": "原生 Rust · DXGI + Media Foundation",
-          "desc": "独立静态编译 Rust 被控端（免装额外运行库），GPU NV12 转换与 H.264 硬编（自动软编回落），支持 Per-Monitor DPI v2 与精准键鼠回放。"
+          "badge": "Windows / Linux 节点",
+          "title": "原生 Rust DXGI + Media Foundation · Android 模拟器",
+          "desc": "Windows 独立静态编译 Rust 4K/60fps 被控端（GPU NV12 + H.264 硬编与软编回落），并在 Windows / 桌面 Linux 原生集成 Android 模拟器与 USB/TCP 真机投屏操控。"
         }
       ],
       "topos": [
@@ -595,21 +595,21 @@
     "download": {
       "subTitle": "下载与部署",
       "eyebrow": "免费 · 开源 · 五端原生",
-      "signMeta": "Ed25519 离线签名校验 · 内置独立 Node.js v24",
+      "signMeta": "Ed25519 离线签名校验 · 内置独立 Node.js 运行时",
       "h1": "下载 hsocial，让你的设备开始协作。",
       "h1Short": "下载 hsocial，让设备彼此相认",
       "iosBannerTitle": "iOS & Android 开源伴侣端",
-      "sub": "桌面端已内置独立 Node.js v24 运行时，开箱免配环境。五端全面开源，官方发布包附带 Ed25519 签名与 SHA-256 校验。",
+      "sub": "桌面端已内置独立 Node.js 运行时，开箱免配环境。五端全面开源，官方发布包附带 Ed25519 签名与 SHA-256 校验。",
       "recommended": "为当前设备推荐",
       "macTitle": "macOS 桌面端",
-      "macMeta": "macOS 14 Sonoma+ · Apple 公证 · 内置 Node.js v24",
-      "macDesc": "支持多设备多 Agent 实时拓扑、4K 硬件远程桌面、本地隐私语音输入、后台静默操控与灵动岛状态。",
+      "macMeta": "macOS 14 Sonoma+ · Apple 公证 · 内置独立 Node.js",
+      "macDesc": "支持实时多设备拓扑、P2P 全局 Wiki 图谱、无限画布、内置 iOS 模拟器、4K 硬件控屏、本地隐私语音、后台静默操控与灵动岛。",
       "macArm": "下载 Apple 芯片版 (.dmg)",
       "macIntel": "Intel 芯片（源码构建）",
       "brewLabel": "或使用 Homebrew Cask 一行安装",
       "winTitle": "Windows 桌面端",
-      "winMeta": "Windows 10 / 11 (x64) · 内置 Node.js v24",
-      "winDesc": "原生 Tauri v2 工作台，内置独立 Rust 4K/60fps 硬件远程桌面被控端（DXGI + Media Foundation），免装额外运行库。",
+      "winMeta": "Windows 10 / 11 (x64) · 内置独立 Node.js",
+      "winDesc": "原生 Tauri v2 工作台，内置独立 Rust 4K/60fps 硬件远程桌面被控端（DXGI + Media Foundation）、Android 模拟器与真机投屏控制，免装额外运行库。",
       "winBtn": "下载 Windows 安装包 (.exe)",
       "winFormatsLabel": "原生安装包支持",
       "winSigningNote": "Microsoft Store 微软签名 MSIX 版筹备上架中 · 直链包附 SHA256SUMS.txt",
@@ -826,6 +826,7 @@
       "closeAria": "关闭下载提示"
     },
     "footer": {
+      "tagline": "开源、本地优先的五端 AI Agent 协同工作台，让你的 Agent 与设备安全彼此社交。",
       "cols": {
         "explore": "探索产品",
         "get": "获取与部署",
@@ -862,8 +863,8 @@
   },
   "en": {
     "metaTitle": "hsocial — Where your agents and devices socialize",
-    "metaDesc": "Open-source local-first multi-device AI Agent workbench. Let 29 engines collaborate across Mac, Windows, and Linux with live DAG topology, shared memory & MCP Control Center v2, while your five devices pair once over Noise IK and stay in command from iOS or Android.",
-    "keywords": "hsocial,AI agent social network,multi-device multi-agent topology,open source AI workbench,Claude Code GUI,Codex desktop,Antigravity,MCP Control Center,workspace-app marketplace,4K remote desktop,local voice input,silent computer control,Noise IK E2EE,iOS,Android,MIT",
+    "metaDesc": "Open-source local-first multi-device AI Agent workbench. Orchestrate 29 engines across Mac, Windows, and Linux with live topology canvas, P2P Global Wiki & shared memory, and MCP Control Center v2 — with built-in iOS/Android simulators, Noise IK E2EE mesh, mobile approvals, and 4K/60fps remote desktop.",
+    "keywords": "hsocial,AI agent social network,multi-device multi-agent topology,P2P Wiki knowledge graph,infinite canvas,Git worktree,open source AI workbench,Claude Code GUI,Codex desktop,Antigravity,MCP Control Center,OAuth 2.1,iOS simulator,Android emulator,workspace-app marketplace,4K remote desktop,local voice input,silent computer control,Noise IK E2EE,iOS,Android,MIT",
     "nav": {
       "overview": "Overview",
       "workbench": "Workbench",
@@ -882,15 +883,15 @@
     "pages": {
       "home": {
         "title": "hsocial — Where your agents and devices socialize",
-        "desc": "Open-source local-first AI Agent workbench: live multi-device multi-agent DAG topology, 29 ACP engines & MCP Control Center v2, live-synced Marketplace, and 5-platform Noise IK E2EE mesh."
+        "desc": "Open-source local-first AI Agent workbench: 29 engines with live session topology canvas, P2P Global Wiki & shared memory, 46-entry MCP Control Center v2, infinite canvas, built-in iOS/Android simulators, and 5-platform Noise IK E2EE mesh."
       },
       "workbench": {
         "title": "Workbench & Agent Topology — hsocial",
-        "desc": "Orchestrate 29 AI engines together: split workflow DAG canvas, standalone MCP Control Center v2, AI Tab completions, Git worktrees, live Artifacts, local Voice Input, and silent macOS control."
+        "desc": "Orchestrate 29 AI engines together: live topology canvas & split monitor, P2P Global Wiki & force graph, 46-entry MCP Control Center v2 (OAuth 2.1 + 13 Google services), infinite canvas, Git worktrees, session importers, and live Artifacts."
       },
       "remote": {
         "title": "5-Device Mesh & 4K Remote — hsocial",
-        "desc": "Pair macOS, Windows, Linux, iOS, and Android once into an encrypted mesh: 4K/60fps hardware Remote Desktop, official free zero-knowledge & self-hosted relays, 64 MiB transfer inbox, and 24/7 cloud nodes."
+        "desc": "Pair macOS, Windows, Linux, iOS, and Android once into an encrypted mesh: 4K/60fps hardware Remote Desktop, built-in iOS & Android simulators, P2P Wiki/Memory sync, free & self-hosted relays, 64 MiB inbox, and 24/7 Linux nodes."
       },
       "marketplace": {
         "title": "Official Marketplace — hsocial",
@@ -902,7 +903,7 @@
       },
       "download": {
         "title": "Download across 5 Platforms — hsocial",
-        "desc": "Download Apple-notarized macOS (.dmg / Homebrew) and Windows installers (bundled Node.js v24), get open-source iOS & Android companions, or deploy a 24/7 headless Linux node."
+        "desc": "Download Apple-notarized macOS (.dmg / Homebrew) and Windows installers (bundled standalone Node.js + Rust 4K host & Android emulator support), get open-source iOS & Android companions, or deploy a 24/7 Linux node."
       },
       "changelog": {
         "title": "Changelog — hsocial",
@@ -919,17 +920,17 @@
     },
     "home": {
       "ribbonPrefix": "Now available",
-      "ribbonBody": "Multi-device multi-agent workflow topology, MCP Control Center v2, Workspace Apps & 5-platform open-source mesh",
+      "ribbonBody": "Live session topology & split monitor, P2P Wiki graph & shared memory, infinite canvas, built-in iOS/Android simulators & 46-entry MCP Control Center v2",
       "ribbonLink": "See what's new",
       "eyebrow": "MIT Open Source · 5 Native Platforms · Noise IK E2EE",
       "h1a": "Where your agents and devices",
       "h1b": "socialize and ship together.",
       "h1bNoDot": "socialize and ship together",
-      "sub": "Coordinate 29 AI engines across Mac, Windows, and Linux in one local workbench — sharing memory, MCP tools, and live sub-agent handoffs — while your five devices pair once, introduce each other, and stay in command from iOS or Android.",
+      "sub": "Coordinate 29 AI engines across Mac, Windows, and Linux in one zero-shadow desk — syncing P2P Global Wiki, shared memory, and MCP tools — while your five devices pair once, drive iOS & Android simulators, and stay in command in 4K.",
       "axis1Title": "Agent-to-Agent Social",
-      "axis1Sub": "29 engines delegating in parallel, Parent → Child live DAG topology, shared local memory & MCP Control Center v2.",
+      "axis1Sub": "29 engines delegating in parallel, live topology canvas & split monitor, P2P Global Wiki & memory, Git worktrees & 46-entry MCP Hub.",
       "axis2Title": "Device-to-Device Social",
-      "axis2Sub": "Mac, Windows, Linux, iOS & Android pair once and introduce each other — encrypted inbox, remote wake & 4K control.",
+      "axis2Sub": "Mac, Windows, Linux, iOS & Android pair once and introduce each other — encrypted inbox, iOS/Android simulators & 4K control.",
       "watchFilm": "Watch Launch Film",
       "filmBadge": "LAUNCH FILM · 4K 60FPS",
       "filmAriaSection": "hsocial Official Launch Film",
@@ -970,7 +971,7 @@
           "transport": "Local",
           "status": "running",
           "dur": 3,
-          "log": "Read-only inspection task (zero file edits):\n1. Verify current git branch & latest commit SHA\n2. Check bundled Node.js v24 runtime version\n3. Count exact lines of core workflow topology components"
+          "log": "Read-only inspection task (zero file edits):\n1. Verify current git branch & latest commit SHA\n2. Check bundled standalone Node.js runtime & Android simulator bridge\n3. Verify live topology canvas & P2P Wiki sync state"
         },
         {
           "id": "n2",
@@ -1002,7 +1003,7 @@
           "transport": "LAN 8ms",
           "status": "running",
           "dur": 2,
-          "log": "[MacBook Pro · LAN 8ms · Antigravity] Verifying hairline card polish, CJK table widths & smooth collapse…\n✓ Five-platform UI contract checks passed."
+          "log": "[MacBook Pro · LAN 8ms · Antigravity] Verifying zero-shadow flat UI, live Wiki force graph & floating mini-topology…\n✓ Five-platform UI contract checks passed."
         },
         {
           "id": "n4",
@@ -1027,16 +1028,16 @@
       "pluginsSub": "The open-source core stays 100% platform-agnostic. Extensions below sync live from the official registry for one-click install with SHA-256 verification and silent updates.",
       "pluginsMore": "Browse Marketplace",
       "bentoEnginesTitle": "29 Engines · MCP Control Center v2",
-      "bentoEnginesSub": "Wire an MCP once per machine and share it across all 29 engines — with official sign-in, 30+ provider presets & shared local memory.",
+      "bentoEnginesSub": "46-entry MCP catalog (OAuth 2.1, secret-free peer sync & 13 Google services) shared across all 29 engines — with 37 provider presets, EffortSlider, session importers & P2P Wiki memory.",
       "bentoEnginesMore": "Explore Workbench & MCP Hub",
       "engineDetails": [
         "Official sign-in · Steer",
         "Fast Mode · Shared MCP",
-        "SHA-512 Managed · DAG",
-        "29 Engines · 30+ Providers"
+        "Live Topology · Importers",
+        "29 Engines · 37 Presets"
       ],
-      "bentoRdTitle": "Dual-Platform 4K / 60fps Remote",
-      "bentoRdSub": "Native hardware H.264 on macOS & Windows with iOS / Android control — disabled by default with one-tap kill switch.",
+      "bentoRdTitle": "4K Remote · iOS & Android Simulators",
+      "bentoRdSub": "Native 4K/60fps hardware H.264 on macOS & Windows plus built-in iOS & Android simulator control — off by default with one-tap kill switch.",
       "rdStop": "Disconnect",
       "rdResume": "Reconnect",
       "bentoVoiceTitle": "Local Voice · Zero Upload",
@@ -1083,12 +1084,12 @@
       "h1Short": "29 engines. One calm desk",
       "altMain": "hsocial multi-device workflow topology and live session",
       "ariaModules": "Workbench core modules",
-      "wf1Title": "Engineering",
-      "wf1Desc": "Dispatch local and remote agents to code, run tests, and merge clean diffs back to one coordinator.",
-      "wf2Title": "Hot-Loaded Extensions",
-      "wf2Desc": "Install official workspace apps and adapters from Marketplace with bundled MCP, Skills & schedules.",
-      "wf3Title": "Office & File Delivery",
-      "wf3Desc": "Preview HTML, PPTX, XLSX, and PDF beside the chat and send up to 64 MiB straight to mobile inbox.",
+      "wf1Title": "Engineering & Worktrees",
+      "wf1Desc": "Dispatch local and remote agents in isolated Git worktrees to code, test, and inspect live topology & split monitor.",
+      "wf2Title": "Extensions & Write Gates",
+      "wf2Desc": "Hot-load official workspace apps with bundled MCP, Skills & watchdogs while risky writes pause for scoped approval.",
+      "wf3Title": "Wiki, Canvas & Delivery",
+      "wf3Desc": "Build context in P2P Wiki graphs & infinite canvas, preview HTML/Office/PDF inline, and send 64 MiB straight to mobile.",
       "approveTitle": "confirmToken Write Gate",
       "approveSub": "Scoped single-use check",
       "controlTerm": ">_ Accessibility + Vision",
@@ -1101,34 +1102,34 @@
       "apConfirm": "Approve",
       "apSent": "✓ Approved",
       "exportsCount": "3 files",
-      "sub": "Stop juggling isolated terminals. hsocial unites 29 coding and office agents, split workflow DAG topology, a standalone MCP Control Center v2, Git worktrees, PTY terminals, and live Artifact previews.",
+      "sub": "Stop juggling isolated terminals. hsocial unites 29 AI engines, a live topology canvas & split monitor, P2P Global Wiki & force graph, 46-entry MCP Control Center v2, infinite canvas, Git worktrees, and built-in iOS/Android simulators in one zero-shadow desk.",
       "ctaPrimary": "Download Workbench",
       "ctaSecondary": "View Changelog",
       "inspectLabel": "Select a module to inspect how the workbench fits together",
       "inspectors": [
         {
           "id": "topology",
-          "tab": "Workflow Topology",
-          "title": "Split DAG topology pane for local and cross-device sub-agents",
-          "desc": "Coordinate local sub-agents (warm ember) and paired remote machines (cool blue) side by side with a live dot-grid graph, node inspector, bottom delegation composer, and AI Tab completions."
+          "tab": "Live Topology & Split",
+          "title": "Live session topology canvas, floating mini-map & side-by-side split monitor",
+          "desc": "Coordinate local sub-agents (warm ember) and paired remote machines (cool blue) with a live DAG canvas, floating mini-topology HUD, slide-out node inspector drawer, split monitor, and AI Tab completions."
         },
         {
           "id": "mcp",
           "tab": "MCP Control Center v2",
-          "title": "Decoupled from Marketplace — wire once, share across every engine",
-          "desc": "Paste a command, URL, or JSON for automatic detection and single-instance deduplication across all agents, with remote host RPC, built-in Google Workspace connectors, and roots-scoped hsocial-chrome."
+          "title": "46-entry catalog, guided OAuth 2.1 & secret-free cross-device sync",
+          "desc": "Paste a command, URL, or JSON for automatic detection and single-instance deduplication, plus secret-free mcp.syncToPeers sync, proxied remote OAuth, 13 Google services, and roots-scoped hsocial-chrome."
         },
         {
           "id": "engines",
-          "tab": "29 Engines & Providers",
-          "title": "17 one-click installs, 30+ providers & shared local memory",
-          "desc": "Run Claude Code, Codex, Antigravity, Gemini, Kimi Code, Cursor, Copilot CLI, and 22 more ACP agents with official sign-in, hsocial:// deep-link imports, and CC Switch read-only import."
+          "tab": "29 Engines & P2P Wiki",
+          "title": "37 provider presets, session importers & P2P Global Wiki knowledge graph",
+          "desc": "Run 7 managed engines + 22 external ACP harnesses with draggable EffortSlider and Claude Code / Codex / T3 Code session import — backed by multi-vault Markdown Wiki, live force graph, and Noise P2P memory sync."
         },
         {
           "id": "artifact",
-          "tab": "Git, Terminal & Artifacts",
-          "title": "Edit in place, test transparently & preview deliverables inline",
-          "desc": "Built-in PTY terminal (Ctrl+`), inline Git diffs, isolated or desktop Chrome stage, plus HTML, PDF, DOCX, XLSX, PPTX, and local Byte-Range video/audio previews."
+          "tab": "Canvas, Worktrees & Simulators",
+          "title": "Infinite annotation canvas, Git worktrees, live Artifacts & iOS/Android simulators",
+          "desc": "Built-in infinite canvas, per-session Git worktree isolation, PTY terminal (Ctrl+`), HTML/PDF/Office/Range media previews, plus macOS iOS Simulator and Windows/Linux Android emulator & device control."
         }
       ],
       "voiceBadge": "Zero Cloud Audio",
@@ -1139,19 +1140,19 @@
       "controlDesc": "Accessibility + Apple Vision delivers clicks and keystrokes straight to background windows without stealing your mouse. Permanently blocks 1Password, Keychain, OS auth dialogs, and hsocial approval prompts.",
       "specs": [
         {
-          "k": "Node.js v24",
-          "t": "Bundled Standalone Runtime",
-          "d": "macOS and Windows installers bundle standalone Node + npm/npx while keeping external nvm / Homebrew Node preferred."
+          "k": "Node.js Bundled",
+          "t": "Zero-Setup Standalone Runtime",
+          "d": "macOS and Windows installers bundle standalone Node.js + npm/npx while keeping external nvm / Homebrew Node preferred."
         },
         {
-          "k": "Schedules",
-          "t": "Zero-Token Watchdogs",
-          "d": "Scheduled runs live in an isolated sidebar tab; run zero-token shell checks that escalate to AI only on threshold."
+          "k": "P2P Wiki & Memory",
+          "t": "Force Graph & Noise Sync",
+          "d": "Sync multi-vault Markdown Wiki and persistent cross-agent memory peer-to-peer over Noise while refusing secrets."
         },
         {
-          "k": "AI Tab + Memory",
-          "t": "Completions & Local Memory",
-          "d": "Context-aware ghost completions in the composer plus local cross-agent shared memory that refuses secrets."
+          "k": "Watchdogs & Simulators",
+          "t": "Zero-Token Cron & Mobile Simulators",
+          "d": "Isolated scheduled tabs with zero-token shell watchdogs, plus built-in macOS iOS Simulator & Win/Linux Android emulator control."
         },
         {
           "k": "Island + 0600",
@@ -1169,13 +1170,13 @@
       "ariaHub": "hsocial 5-device social mesh diagram",
       "altIphone": "hsocial mobile companion app",
       "nodeMac": "macOS",
-      "nodeMacSub": "ScreenCaptureKit · 4K",
+      "nodeMacSub": "ScreenCaptureKit · iOS Sim",
       "nodeWin": "Windows",
-      "nodeWinSub": "Rust DXGI · H.264",
+      "nodeWinSub": "Rust DXGI · Android Sim",
       "nodeLinux": "Linux Node",
       "nodeLinuxSub": "24/7 Headless · Watchdogs",
       "nodeIphone": "iOS & Android",
-      "sub": "Weave your Mac, Windows PC, 24/7 Linux servers, iPhone, and Android into one Noise IK encrypted mesh — LAN direct first, with automatic failover across Tailscale, official free zero-knowledge relays, or up to 4 self-hosted relays.",
+      "sub": "Weave your Mac, Windows PC, 24/7 Linux servers, iPhone, and Android into one Noise IK encrypted mesh — carrying cross-device agent topologies, P2P Wiki & memory sync, built-in iOS/Android simulators, and 4K hardware remote desktop over direct LAN or zero-knowledge relays.",
       "ctaPrimary": "Download Clients",
       "ctaSecondary": "Deploy Linux Node",
       "metrics": [
@@ -1202,14 +1203,14 @@
       ],
       "rdCards": [
         {
-          "badge": "macOS Host",
-          "title": "ScreenCaptureKit + VideoToolbox",
-          "desc": "Hardware H.264 pipeline hitting up to 60 Mbps on LAN with smooth adaptive scaling over 4G/5G and minimal CPU footprint."
+          "badge": "macOS Node",
+          "title": "ScreenCaptureKit + VideoToolbox · iOS Simulator",
+          "desc": "Hardware H.264 pipeline hitting up to 60 Mbps on LAN with adaptive 4G/5G scaling, paired with built-in iOS Simulator live streaming and touch control."
         },
         {
-          "badge": "Windows Host",
-          "title": "Native Rust · DXGI + Media Foundation",
-          "desc": "Standalone static-CRT Rust host (no extra runtime install) using GPU NV12 conversion, Media Foundation H.264 with software fallback, per-monitor DPI v2, and SendInput replay."
+          "badge": "Windows & Linux Nodes",
+          "title": "Native Rust DXGI + Media Foundation · Android Simulator",
+          "desc": "Standalone static-CRT Rust 4K/60fps host on Windows (GPU NV12 + Media Foundation H.264 with software fallback), plus native Android Emulator and USB/TCP device control on Windows and desktop Linux."
         }
       ],
       "topos": [
@@ -1367,21 +1368,21 @@
     "download": {
       "subTitle": "Download",
       "eyebrow": "Free · Open Source · 5 Native Platforms",
-      "signMeta": "Ed25519 Signed · Bundled Standalone Node.js v24",
+      "signMeta": "Ed25519 Signed · Bundled Standalone Node.js",
       "h1": "Download hsocial and introduce your devices.",
       "h1Short": "Download hsocial. Start now",
       "iosBannerTitle": "Open-Source iOS & Android Companions",
-      "sub": "Desktop installers bundle standalone Node.js v24 with zero prerequisites. All five platforms are open source with Ed25519 signed updates and SHA-256 checksums.",
+      "sub": "Desktop installers bundle standalone Node.js with zero prerequisites. All five platforms are open source with Ed25519 signed updates and SHA-256 checksums.",
       "recommended": "Recommended for this device",
       "macTitle": "macOS Desktop",
-      "macMeta": "macOS 14 Sonoma+ · Apple Notarized · Bundled Node.js v24",
-      "macDesc": "Includes live multi-device workflow topology, 4K hardware Remote Desktop, local Voice Input, silent background control, and Dynamic Island HUD.",
+      "macMeta": "macOS 14 Sonoma+ · Apple Notarized · Bundled Node.js",
+      "macDesc": "Includes live multi-device topology, P2P Global Wiki graph, infinite canvas, built-in iOS Simulator, 4K hardware Remote Desktop, local Voice Input, silent background control, and Dynamic Island HUD.",
       "macArm": "Download Apple Silicon (.dmg)",
       "macIntel": "Intel x64 (Build from source)",
       "brewLabel": "Or install in one line via Homebrew Cask",
       "winTitle": "Windows Desktop",
-      "winMeta": "Windows 10 / 11 (x64) · Bundled Node.js v24",
-      "winDesc": "Native Tauri v2 workbench with standalone Rust 4K/60fps hardware Remote Desktop host (DXGI + Media Foundation) and zero extra runtime installs.",
+      "winMeta": "Windows 10 / 11 (x64) · Bundled Node.js",
+      "winDesc": "Native Tauri v2 workbench with standalone Rust 4K/60fps hardware Remote Desktop host (DXGI + Media Foundation), built-in Android Emulator & device control, and zero extra runtime installs.",
       "winBtn": "Download Windows Installer (.exe)",
       "winFormatsLabel": "Native installers",
       "winSigningNote": "Microsoft Store signed MSIX onboarding in progress · Direct .exe ships with SHA256SUMS.txt",
