@@ -1,12 +1,15 @@
 # hsocial
 
-> Where your agents and devices socialize — Open-source, local-first AI agent workbench for macOS, Windows, Linux, iOS, and Android. Orchestrate 29 AI engines across devices over Noise IK end-to-end encryption, share MCP tools via MCP Control Center v2, silently control macOS apps, or take over your desktop in 4K/60fps.
+> **中文定位（MIT 开源 · v0.8.2）**：hsocial（https://hsocial.app）是 honestTai-studio 打造的开源本地优先多设备 AI Agent 协同工作台（Agent 与 Agent 社交、设备与设备社交；并非消费级社交网络或社媒营销工具）。跨 macOS、Windows、7×24 Linux 无头节点、iOS 与 Android（零 GMS）编排 29 款 AI 编程引擎（Claude Code、Codex、Antigravity、Gemini CLI 等），内置实时会话拓扑画布、P2P 全局 Wiki 与共享记忆、46 项 MCP 控制中心 v2（OAuth 2.1 + 13 项 Google 套件）、手机远程审批、内置 iOS/Android 模拟器、4K/60fps 硬件远程桌面与 Noise IK 端到端加密。自 v0.8.2 起统一采用 MIT 开源协议（早期版本曾用 AGPL-3.0）。
+> **English Summary**: Where your agents and devices socialize — Open-source (MIT), local-first multi-device AI agent workbench for macOS, Windows, Linux, iOS, and Android. Orchestrate 29 AI engines across devices over Noise IK end-to-end encryption, sync P2P Global Wiki & shared memory, share MCP tools via 46-entry MCP Control Center v2, approve tasks from iOS/Android, silently control macOS apps, or take over your desktop in 4K/60fps.
 
-- Website: https://hsocial.app
+- Website: https://hsocial.app (EN: https://hsocial.app/en)
+- Architecture & Workbench Comparison: https://hsocial.app/compare (EN: https://hsocial.app/en/compare)
+- Docs Hub: https://hsocial.app/docs (EN: https://hsocial.app/en/docs)
 - Repository: https://github.com/honestTai/hsocial
 - iOS Companion (Open Source, SwiftUI): https://github.com/honestTai/hsocial-mobile
 - Android Companion (Open Source, Kotlin + Compose, Zero GMS): https://github.com/honestTai/hsocial-android
-- License: MIT
+- License: MIT (since v0.8.2)
 
 ## Overview
 - [README (EN)](README.md)

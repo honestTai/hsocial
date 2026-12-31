@@ -11,13 +11,15 @@ Zero-dependency multi-page static website built for `https://hsocial.app` (Cloud
 - `/security` (`security/index.html`) — Noise IK 6-digit pairing verification, interactive 3-tier device permission matrix, and 6-layer defense architecture
 - `/download` (`download/index.html`) — OS-aware macOS/Windows installer cards (`/dl/*` attribution), iPhone TestFlight banner, CLI/Linux node switcher, and FAQ
 - `/changelog` (`changelog/index.html`) — Editorial release journal with version filtering and Ed25519 signature metadata
+- `/compare` (`compare/index.html`) — Factual architecture & workbench comparison (`hsocial` vs OpenClaw / Cherry Studio / OpenAgents / OpenCode & stitched stacks) with `FAQPage` JSON-LD
+- `/docs` (`docs/index.html`) — Bilingual documentation & architecture guide hub indexing all core guides and CLI/MCP quick verification
 - `/privacy` (`privacy/index.html`) — Strict bilingual zero-data-collection privacy policy and iOS permission disclosures
 - `/support` (`support/index.html`) — Strict bilingual quick setup guide, LAN/relay troubleshooting, and GitHub support channels
 
 ## Build
 
 ```bash
-node website/build.mjs          # Build all 18 dual-language SSR pages (9 zh-CN + 9 en) + SEO/GEO files into website/dist/
+node website/build.mjs          # Build all 22 dual-language SSR pages (11 zh-CN + 11 en) + SEO/GEO files into website/dist/
 node website/build.mjs --sync   # Refresh 14-day GitHub commit cadence from local git history before building
 ```
 

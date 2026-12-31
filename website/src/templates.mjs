@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.2-1';
+export const ASSET_VER = '0.8.2-2';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,6 +44,8 @@ export const ROUTES = [
   { id: 'security', path: '/security', outFile: 'security/index.html', priority: '0.9', darkNav: true, darkFooter: false },
   { id: 'download', path: '/download', outFile: 'download/index.html', priority: '0.95', darkNav: false, darkFooter: false },
   { id: 'changelog', path: '/changelog', outFile: 'changelog/index.html', priority: '0.85', darkNav: false, darkFooter: false },
+  { id: 'compare', path: '/compare', outFile: 'compare/index.html', priority: '0.92', darkNav: false, darkFooter: false },
+  { id: 'docs', path: '/docs', outFile: 'docs/index.html', priority: '0.9', darkNav: false, darkFooter: false },
   { id: 'privacy', path: '/privacy', outFile: 'privacy/index.html', priority: '0.6', darkNav: false, darkFooter: false },
   { id: 'support', path: '/support', outFile: 'support/index.html', priority: '0.75', darkNav: false, darkFooter: false },
 ];
@@ -96,6 +98,8 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
     security: dict.nav.security,
     download: dict.nav.download,
     changelog: dict.nav.changelog,
+    compare: dict.footer.links.compare,
+    docs: dict.footer.links.docs,
     privacy: dict.footer.links.privacy,
     support: dict.footer.links.support,
   };
@@ -138,6 +142,9 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
       image: `${siteUrl}/media/og-cover.jpg`,
       screenshot: `${siteUrl}/media/desktop-session.webp`,
       description: dict.metaDesc,
+      disambiguatingDescription: isEn
+        ? 'hsocial (https://hsocial.app, MIT License) is an open-source local-first multi-device AI Agent workbench by honestTai-studio where your AI agents and devices socialize — not a consumer social network, chat app, or social-media marketing agency tool.'
+        : 'hsocial（https://hsocial.app，MIT 开源）是 honestTai-studio 打造的开源本地多设备 AI Agent 协同工作台，主打 Agent 与 Agent 社交、设备与设备社交，并非消费级社交网络、IM 聊天软件或社媒营销代运营工具。',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       author: { '@id': `${siteUrl}/#organization` },
       ...(activeSponsors.length > 0
@@ -211,6 +218,19 @@ function buildJsonLd(route, copy, siteUrl, locale = 'zh') {
       '@id': `${pageUrl}#faq`,
       inLanguage: inLang,
       mainEntity: visibleFaqs.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: { '@type': 'Answer', text: item.a },
+      })),
+    });
+  }
+
+  if (route.id === 'compare' && Array.isArray(dict.compare?.faqs)) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${pageUrl}#faq`,
+      inLanguage: inLang,
+      mainEntity: dict.compare.faqs.map((item) => ({
         '@type': 'Question',
         name: item.q,
         acceptedAnswer: { '@type': 'Answer', text: item.a },
@@ -1529,6 +1549,168 @@ function renderSupportMain(copy, locale = 'zh') {
   `;
 }
 
+function renderCompareMain(copy, locale = 'zh') {
+  const isEn = locale === 'en';
+  const dict = isEn ? copy.en : copy.zh;
+  const period = isEn ? '.' : '。';
+  const hrefFor = (p) => localePath(p, locale);
+  const cmp = dict.compare;
+  return `
+    <section class="sec sec-paper doc-hero">
+      <div class="wrap cmp-wrap">
+        <div class="eyebrow eyebrow-ember" data-hero-stagger style="--d:0ms" data-i18n="compare.eyebrow">${esc(cmp.eyebrow)}</div>
+        <h1 class="h-hero" data-hero-stagger style="--d:80ms">
+          <span data-i18n="compare.h1">${esc(cmp.h1)}</span><span class="ember-period" data-i18n-period>${period}</span>
+        </h1>
+        <p class="subcopy doc-lead" data-hero-stagger style="--d:140ms" data-i18n="compare.lead">${esc(cmp.lead)}</p>
+        <div class="cmp-notice" id="compare-disambiguation" data-hero-stagger style="--d:180ms">${renderRichText(cmp.disambiguation, { locale })}</div>
+        <div class="doc-actions doc-hero-actions" data-hero-stagger style="--d:220ms">
+          <a class="btn btn-ink" href="${hrefFor('/download')}" data-page-href="/download">${SVG.dl} <span data-i18n="compare.ctaDownload">${esc(cmp.ctaDownload)}</span></a>
+          <a class="btn btn-white-out" href="${hrefFor('/workbench')}" data-page-href="/workbench" data-i18n="compare.ctaWorkbench">${esc(cmp.ctaWorkbench)}</a>
+          <a class="btn btn-white-out" href="${hrefFor('/docs')}" data-page-href="/docs" data-i18n="compare.ctaDocs">${esc(cmp.ctaDocs)}</a>
+        </div>
+
+        <div class="doc-stack" id="compare-content" data-hero-stagger style="--d:260ms">
+          <article class="wcard doc-card">
+            <h2 class="doc-h2">${esc(cmp.matrixTitle)}</h2>
+            <p class="doc-p">${esc(cmp.matrixNote)}</p>
+            <div class="cmp-table-scroll">
+              <table class="cmp-table">
+                <thead>
+                  <tr>
+                    ${cmp.matrixCols.map((col, idx) => `<th${idx === 1 ? ' class="cmp-col-self"' : ''}>${esc(col)}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${cmp.matrixRows
+                    .map(
+                      (row) =>
+                        `<tr>${row
+                          .map((cell, idx) => `<td${idx === 1 ? ' class="cmp-col-self"' : ''}>${renderRichText(cell, { locale })}</td>`)
+                          .join('')}</tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="wcard doc-card">
+            <h2 class="doc-h2">${esc(cmp.bundleTitle)}</h2>
+            <p class="doc-p">${esc(cmp.bundleNote)}</p>
+            <div class="cmp-table-scroll">
+              <table class="cmp-table cmp-table-narrow">
+                <thead>
+                  <tr>
+                    ${cmp.bundleCols.map((col, idx) => `<th${idx === 2 ? ' class="cmp-col-self"' : ''}>${esc(col)}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${cmp.bundleRows
+                    .map(
+                      (row) =>
+                        `<tr>${row
+                          .map((cell, idx) => `<td${idx === 2 ? ' class="cmp-col-self"' : ''}>${renderRichText(cell, { locale })}</td>`)
+                          .join('')}</tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="wcard doc-card">
+            <h2 class="doc-h2">${esc(cmp.scenariosTitle)}</h2>
+            <div class="cmp-grid">
+              ${cmp.scenarios
+                .map(
+                  (item) => `
+                <div class="cmp-card">
+                  <span class="cmp-tag">${esc(item.badge)}</span>
+                  <h3 class="cmp-card-title">${esc(item.title)}</h3>
+                  <p class="doc-p">${renderRichText(item.desc, { locale })}</p>
+                </div>`
+                )
+                .join('')}
+            </div>
+          </article>
+
+          <article class="wcard doc-card">
+            <h2 class="doc-h2">${esc(cmp.faqsTitle)}</h2>
+            <div class="cmp-faq-list">
+              ${cmp.faqs
+                .map(
+                  (item) => `
+                <div class="cmp-faq-item">
+                  <h3 class="cmp-faq-q">${esc(item.q)}</h3>
+                  <p class="doc-p">${renderRichText(item.a, { locale })}</p>
+                </div>`
+                )
+                .join('')}
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderDocsMain(copy, locale = 'zh') {
+  const isEn = locale === 'en';
+  const dict = isEn ? copy.en : copy.zh;
+  const period = isEn ? '.' : '。';
+  const hrefFor = (p) => localePath(p, locale);
+  const gh = `https://github.com/${copy.repo}`;
+  const docsPath = isEn ? '/tree/master/docs/en' : '/tree/master/docs/zh-CN';
+  const dc = dict.docs;
+  return `
+    <section class="sec sec-paper doc-hero">
+      <div class="wrap cmp-wrap">
+        <div class="eyebrow eyebrow-ember" data-hero-stagger style="--d:0ms" data-i18n="docs.eyebrow">${esc(dc.eyebrow)}</div>
+        <h1 class="h-hero" data-hero-stagger style="--d:80ms">
+          <span data-i18n="docs.h1">${esc(dc.h1)}</span><span class="ember-period" data-i18n-period>${period}</span>
+        </h1>
+        <p class="subcopy doc-lead" data-hero-stagger style="--d:140ms" data-i18n="docs.lead">${esc(dc.lead)}</p>
+        <div class="doc-actions doc-hero-actions" data-hero-stagger style="--d:200ms">
+          <a class="btn btn-ink" href="${hrefFor('/compare')}" data-page-href="/compare" data-i18n="docs.ctaCompare">${esc(dc.ctaCompare)}</a>
+          <a class="btn btn-white-out" href="${hrefFor('/download')}" data-page-href="/download" data-i18n="docs.ctaDownload">${esc(dc.ctaDownload)}</a>
+          <a class="btn btn-white-out" href="${hrefFor('/support')}" data-page-href="/support" data-i18n="docs.ctaSupport">${esc(dc.ctaSupport)}</a>
+          <a class="btn btn-white-out" href="${esc(gh + docsPath)}" data-repo-path-zh="/tree/master/docs/zh-CN" data-repo-path-en="/tree/master/docs/en" target="_blank" rel="noopener noreferrer">${SVG.gh} <span data-i18n="docs.ctaGithub">${esc(dc.ctaGithub)}</span></a>
+        </div>
+
+        <div class="docs-grid" id="docs-groups" data-hero-stagger style="--d:250ms">
+          ${dc.groups
+            .map(
+              (group) => `
+            <article class="wcard doc-card">
+              <h2 class="doc-h2">${esc(group.title)}</h2>
+              <p class="doc-p">${esc(group.desc)}</p>
+              <ul class="docs-link-list">
+                ${group.links
+                  .map((lnk) => {
+                    const ext = /^https?:\/\//.test(lnk.href);
+                    const href = ext ? lnk.href : hrefFor(lnk.href);
+                    return `<li><a href="${esc(href)}"${ext ? ' target="_blank" rel="noopener noreferrer"' : ` data-page-href="${esc(lnk.href)}"`}><span>${esc(lnk.label)}</span><span aria-hidden="true">${ext ? '↗' : '→'}</span></a></li>`;
+                  })
+                  .join('')}
+              </ul>
+            </article>`
+            )
+            .join('')}
+        </div>
+
+        <div class="doc-stack" data-hero-stagger style="--d:300ms">
+          <article class="wcard doc-card">
+            <h2 class="doc-h2" data-i18n="docs.cliTitle">${esc(dc.cliTitle)}</h2>
+            <p class="doc-p" data-i18n="docs.cliNote">${esc(dc.cliNote)}</p>
+            <pre class="docs-cli-pre"><code>${esc(dc.cliSnippet)}</code></pre>
+          </article>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
 export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = 'zh') {
   const isEn = locale === 'en';
   const dict = isEn ? copy.en : copy.zh;
@@ -1561,6 +1743,8 @@ export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = '
   else if (route.id === 'security') mainBody = renderSecurityMain(copy, locale);
   else if (route.id === 'download') mainBody = renderDownloadMain(copy, locale);
   else if (route.id === 'changelog') mainBody = renderChangelogMain(copy, locale);
+  else if (route.id === 'compare') mainBody = renderCompareMain(copy, locale);
+  else if (route.id === 'docs') mainBody = renderDocsMain(copy, locale);
   else if (route.id === 'privacy') mainBody = renderPrivacyMain(copy, locale);
   else if (route.id === 'support') mainBody = renderSupportMain(copy, locale);
   else mainBody = renderHomeMain(copy, locale);
@@ -1662,11 +1846,13 @@ export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = '
             <li><a href="${hrefFor('/workbench')}" data-page-href="/workbench" data-i18n="footer.links.workbench">${esc(dict.footer.links.workbench)}</a></li>
             <li><a href="${hrefFor('/remote')}" data-page-href="/remote" data-i18n="footer.links.remote">${esc(dict.footer.links.remote)}</a></li>
             <li><a href="${hrefFor('/marketplace')}" data-page-href="/marketplace" data-i18n="footer.links.marketplace">${esc(dict.footer.links.marketplace)}</a></li>
+            <li><a href="${hrefFor('/compare')}" data-page-href="/compare" data-i18n="footer.links.compare">${esc(dict.footer.links.compare)}</a></li>
           </ul>
         </div>
         <div class="foot-col">
           <h4 data-i18n="footer.cols.dev">${esc(dict.footer.cols.dev)}</h4>
           <ul>
+            <li><a href="${hrefFor('/docs')}" data-page-href="/docs" data-i18n="footer.links.docs">${esc(dict.footer.links.docs)}</a></li>
             <li><a href="${esc(gh)}" data-github-link target="_blank" rel="noopener noreferrer">GitHub ↗ <span class="mono" data-gh-stars style="font-size:11px;opacity:0.75"></span></a></li>
             <li><a href="${esc(gh)}/blob/master/LICENSE" data-repo-path="/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
             <li><a href="${esc(quickStartHref)}" data-repo-path-zh="/blob/master/docs/zh-CN/quick-start.md" data-repo-path-en="/blob/master/docs/en/quick-start.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.links.quickstart">${esc(dict.footer.links.quickstart)}</a></li>

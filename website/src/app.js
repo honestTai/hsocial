@@ -1172,6 +1172,87 @@
     }
   }
 
+  const initialSsrLocale = d.documentElement.getAttribute('data-locale') || 'zh';
+  let compareRenderedLocale = PAGE === 'compare' ? initialSsrLocale : '';
+  let docsRenderedLocale = PAGE === 'docs' ? initialSsrLocale : '';
+
+  function renderCompareInteractive() {
+    if (PAGE !== 'compare') return;
+    if (compareRenderedLocale === lang) return;
+    const cmp = t().compare;
+    if (!cmp) return;
+    const notice = $('#compare-disambiguation');
+    if (notice && cmp.disambiguation) notice.innerHTML = renderInlineMd(cmp.disambiguation);
+    const host = $('#compare-content');
+    if (!host) return;
+    compareRenderedLocale = lang;
+    host.innerHTML = `
+      <article class="wcard doc-card">
+        <h2 class="doc-h2">${esc(cmp.matrixTitle)}</h2>
+        <p class="doc-p">${esc(cmp.matrixNote)}</p>
+        <div class="cmp-table-scroll">
+          <table class="cmp-table">
+            <thead><tr>${(cmp.matrixCols || []).map((col, idx) => `<th${idx === 1 ? ' class="cmp-col-self"' : ''}>${esc(col)}</th>`).join('')}</tr></thead>
+            <tbody>${(cmp.matrixRows || [])
+              .map((row) => `<tr>${row.map((cell, idx) => `<td${idx === 1 ? ' class="cmp-col-self"' : ''}>${renderInlineMd(cell)}</td>`).join('')}</tr>`)
+              .join('')}</tbody>
+          </table>
+        </div>
+      </article>
+      <article class="wcard doc-card">
+        <h2 class="doc-h2">${esc(cmp.bundleTitle)}</h2>
+        <p class="doc-p">${esc(cmp.bundleNote)}</p>
+        <div class="cmp-table-scroll">
+          <table class="cmp-table cmp-table-narrow">
+            <thead><tr>${(cmp.bundleCols || []).map((col, idx) => `<th${idx === 2 ? ' class="cmp-col-self"' : ''}>${esc(col)}</th>`).join('')}</tr></thead>
+            <tbody>${(cmp.bundleRows || [])
+              .map((row) => `<tr>${row.map((cell, idx) => `<td${idx === 2 ? ' class="cmp-col-self"' : ''}>${renderInlineMd(cell)}</td>`).join('')}</tr>`)
+              .join('')}</tbody>
+          </table>
+        </div>
+      </article>
+      <article class="wcard doc-card">
+        <h2 class="doc-h2">${esc(cmp.scenariosTitle)}</h2>
+        <div class="cmp-grid">${(cmp.scenarios || [])
+          .map((item) => `<div class="cmp-card"><span class="cmp-tag">${esc(item.badge)}</span><h3 class="cmp-card-title">${esc(item.title)}</h3><p class="doc-p">${renderInlineMd(item.desc)}</p></div>`)
+          .join('')}</div>
+      </article>
+      <article class="wcard doc-card">
+        <h2 class="doc-h2">${esc(cmp.faqsTitle)}</h2>
+        <div class="cmp-faq-list">${(cmp.faqs || [])
+          .map((item) => `<div class="cmp-faq-item"><h3 class="cmp-faq-q">${esc(item.q)}</h3><p class="doc-p">${renderInlineMd(item.a)}</p></div>`)
+          .join('')}</div>
+      </article>
+    `;
+  }
+
+  function renderDocsInteractive() {
+    if (PAGE !== 'docs') return;
+    if (docsRenderedLocale === lang) return;
+    const dc = t().docs;
+    const host = $('#docs-groups');
+    if (!dc || !host || !Array.isArray(dc.groups)) return;
+    docsRenderedLocale = lang;
+    host.innerHTML = dc.groups
+      .map(
+        (group) => `
+      <article class="wcard doc-card">
+        <h2 class="doc-h2">${esc(group.title)}</h2>
+        <p class="doc-p">${esc(group.desc)}</p>
+        <ul class="docs-link-list">
+          ${(group.links || [])
+            .map((lnk) => {
+              const ext = /^https?:\/\//.test(lnk.href);
+              const href = ext ? safeUrl(lnk.href) : pageHrefFor(lnk.href);
+              return `<li><a href="${esc(href)}"${ext ? ' target="_blank" rel="noopener noreferrer"' : ` data-page-href="${esc(lnk.href)}"`}><span>${esc(lnk.label)}</span><span aria-hidden="true">${ext ? '↗' : '→'}</span></a></li>`;
+            })
+            .join('')}
+        </ul>
+      </article>`
+      )
+      .join('');
+  }
+
   function setMobileMenuOpen(open) {
     const drawer = $('#mobile-nav-drawer');
     const btn = $('#nav-menu-btn');
@@ -1235,6 +1316,117 @@
     });
   }
 
+  function syncHeadSeoMetadata(dict, pMeta, siteOrigin, canonicalHref) {
+    const en = isEn();
+    const inLang = en ? 'en' : 'zh-CN';
+    const metaKeywords = $('meta[name="keywords"]');
+    if (metaKeywords && dict.keywords) metaKeywords.setAttribute('content', dict.keywords);
+    const ogTitle = $('meta[property="og:title"]');
+    if (ogTitle && pMeta?.title) ogTitle.setAttribute('content', pMeta.title);
+    const ogDesc = $('meta[property="og:description"]');
+    if (ogDesc && pMeta?.desc) ogDesc.setAttribute('content', pMeta.desc);
+    const ogLocale = $('meta[property="og:locale"]');
+    if (ogLocale) ogLocale.setAttribute('content', en ? 'en_US' : 'zh_CN');
+    const ogLocaleAlt = $('meta[property="og:locale:alternate"]');
+    if (ogLocaleAlt) ogLocaleAlt.setAttribute('content', en ? 'zh_CN' : 'en_US');
+    const twTitle = $('meta[name="twitter:title"]');
+    if (twTitle && pMeta?.title) twTitle.setAttribute('content', pMeta.title);
+    const twDesc = $('meta[name="twitter:description"]');
+    if (twDesc && pMeta?.desc) twDesc.setAttribute('content', pMeta.desc);
+
+    const ldEl = $('script[type="application/ld+json"]');
+    if (!ldEl?.textContent) return;
+    try {
+      const ld = JSON.parse(ldEl.textContent);
+      const graph = Array.isArray(ld?.['@graph']) ? ld['@graph'] : null;
+      if (!graph) return;
+      const homeUrl = `${siteOrigin}${pageHrefFor('/')}`;
+      const pageNameMap = {
+        home: dict.nav?.overview,
+        workbench: dict.nav?.workbench,
+        remote: dict.nav?.remote,
+        marketplace: dict.nav?.marketplace,
+        security: dict.nav?.security,
+        download: dict.nav?.download,
+        changelog: dict.nav?.changelog,
+        compare: dict.footer?.links?.compare,
+        docs: dict.footer?.links?.docs,
+        privacy: dict.footer?.links?.privacy,
+        support: dict.footer?.links?.support,
+      };
+      for (const node of graph) {
+        if (!node || typeof node !== 'object') continue;
+        if (node['@type'] === 'WebSite' && dict.metaDesc) {
+          node.description = dict.metaDesc;
+        } else if (node['@type'] === 'SoftwareApplication') {
+          node.alternateName = en ? 'hsocial AI Agent Workbench' : 'hsocial AI Agent 工作台';
+          node.url = homeUrl;
+          node.downloadUrl = `${siteOrigin}${pageHrefFor('/download')}`;
+          if (dict.metaDesc) node.description = dict.metaDesc;
+          node.disambiguatingDescription = en
+            ? 'hsocial (https://hsocial.app, MIT License) is an open-source local-first multi-device AI Agent workbench by honestTai-studio where your AI agents and devices socialize — not a consumer social network, chat app, or social-media marketing agency tool.'
+            : 'hsocial（https://hsocial.app，MIT 开源）是 honestTai-studio 打造的开源本地多设备 AI Agent 协同工作台，主打 Agent 与 Agent 社交、设备与设备社交，并非消费级社交网络、IM 聊天软件或社媒营销代运营工具。';
+          node.featureList = en
+            ? [
+                'Agent-to-agent social collaboration across 29 AI engines (7 managed + 22 ACP harnesses) with live session topology canvas, floating mini-map, split monitor, Git worktree isolation, Claude Code/Codex/T3 Code session importers, 37 provider presets, and AI Tab completions',
+                'Shared Brain: multi-vault Markdown Global Wiki with live force-directed graph simulation and conflict-safe Noise P2P Wiki & Shared Memory sync across paired computers',
+                'Standalone MCP Control Center v2 with 46 built-in catalog entries across 7 categories, guided OAuth 2.1, secret-free peer sync (mcp.syncToPeers), 13-service Google Suite, and 26 fully annotated core stdio MCP tools',
+                'Sandboxed Workspace-App Plugin Host v1 synced live with Official Marketplace, infinite annotation canvas, native Artifact previews, SHA-256 verification, 6h auto-updates, and mobile bridging',
+                '5-platform Device-to-Device Social Mesh (macOS, Windows, Linux, iOS, Android) over Noise IK E2EE with 4K/60fps hardware Remote Desktop, built-in iOS & Android device simulators, local Voice Input, silent macOS background Computer Control, and 64 MiB encrypted transfer inbox',
+              ]
+            : [
+                'Agent 与 Agent 社交协作：统筹 29 款 AI 引擎（7 款托管 + 22 款 ACP），提供实时会话拓扑画布、浮窗缩略图、分屏监控、Git Worktree 隔离、Claude Code/Codex/T3 Code 会话导入、37 套供应商预设与 AI Tab 续写',
+                '跨机共享大脑：多知识库 Markdown 全局 Wiki 与实时力导图谱，通过 Noise 加密网格实现跨设备 P2P Wiki 与共享记忆自动同步',
+                '独立 MCP 控制中心 v2：内置 7 大分类 46 项目录、引导式 OAuth 2.1、无密钥跨机同步（mcp.syncToPeers）、13 项 Google 服务套件与 26 个全注解开源核心 stdio MCP 工具',
+                'Workspace-App 沙箱插件宿主 v1、无限批注画布与侧栏原生 Artifact 预览：官方市场实时同步、SHA-256 校验、6 小时静默自动更新回滚与移动端桥接',
+                '五端设备社交网（macOS / Windows / Linux / iOS / Android）：Noise IK 端到端加密、双端 4K/60fps 硬件控屏、内置 iOS/Android 模拟器与真机控制、本地语音输入、macOS 后台静默操控与 64 MiB 加密收件箱',
+              ];
+        } else if (node['@type'] === 'WebPage') {
+          node['@id'] = `${canonicalHref}#webpage`;
+          node.url = canonicalHref;
+          if (pMeta?.title) node.name = pMeta.title;
+          if (pMeta?.desc) node.description = pMeta.desc;
+          node.inLanguage = inLang;
+        } else if (node['@type'] === 'BreadcrumbList' && Array.isArray(node.itemListElement)) {
+          if (node.itemListElement[0]) node.itemListElement[0].item = homeUrl;
+          if (node.itemListElement[1]) {
+            node.itemListElement[1].name = pageNameMap[PAGE] || PAGE;
+            node.itemListElement[1].item = canonicalHref;
+          }
+        } else if (node['@type'] === 'VideoObject') {
+          node['@id'] = `${canonicalHref}#launch-film`;
+          node.name = en
+            ? 'hsocial — Open-Source Multi-Device AI Agent Workbench Launch Film'
+            : 'hsocial — 开源本地多设备 AI Agent 工作台官方发布会短片';
+          node.inLanguage = inLang;
+          if (dict.metaDesc) node.description = dict.metaDesc;
+        } else if (node['@type'] === 'ItemList' && Array.isArray(DATA.defaultMarketplace)) {
+          node.name = en ? 'hsocial Official Marketplace & MCP Catalog' : 'hsocial 官方插件市场与扩展目录';
+          node.itemListElement = DATA.defaultMarketplace.map((item, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: en ? item.enName || item.name : item.name,
+            description: en ? item.enDescription || item.description : item.description,
+          }));
+        } else if (node['@type'] === 'FAQPage') {
+          node['@id'] = `${canonicalHref}#faq`;
+          node.inLanguage = inLang;
+          const faqs = PAGE === 'compare'
+            ? (dict.compare?.faqs || [])
+            : (dict.download?.faqs || []).filter((item) => Boolean(DATA.sponsorsEnabled) || !item.sponsorOnly);
+          if (faqs.length) {
+            node.mainEntity = faqs.map((item) => ({
+              '@type': 'Question',
+              name: item.q,
+              acceptedAnswer: { '@type': 'Answer', text: item.a },
+            }));
+          }
+        }
+      }
+      ldEl.textContent = JSON.stringify(ld).replace(/</g, '\\u003c');
+    } catch {}
+  }
+
   function renderAllBindings() {
     const dict = t();
     d.documentElement.lang = isEn() ? 'en' : 'zh-CN';
@@ -1250,6 +1442,7 @@
     if (canonEl) canonEl.setAttribute('href', canonicalHref);
     const ogUrlEl = $('meta[property="og:url"]');
     if (ogUrlEl) ogUrlEl.setAttribute('content', canonicalHref);
+    syncHeadSeoMetadata(dict, pMeta, siteOrigin, canonicalHref);
 
     $$('[data-page-href]').forEach((el) => {
       const baseHref = el.getAttribute('data-page-href');
@@ -1350,6 +1543,8 @@
     renderChangelogInteractive();
     renderPrivacyInteractive();
     renderSupportInteractive();
+    renderCompareInteractive();
+    renderDocsInteractive();
   }
 
   // Launch Film 1080p 60fps 5-Beat Controller (Home Page)

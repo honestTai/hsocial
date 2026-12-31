@@ -145,6 +145,14 @@
       "support": {
         "title": "技术支持与帮助 — hsocial",
         "desc": "hsocial 官方技术支持、五端快速配对指南、桌面端与开源移动端安装以及常见问题排查。"
+      },
+      "compare": {
+        "title": "本地多设备 AI Agent 工作台选型对比：hsocial vs OpenClaw / Cherry Studio / OpenAgents / OpenCode — hsocial",
+        "desc": "客观对比 hsocial（MIT 开源）与 OpenClaw、Cherry Studio、OpenAgents、OpenCode 及多工具拼装方案在多设备协作、29 款 AI 引擎编排、P2P 全局 Wiki 共享记忆、46 项 MCP 控制中心与手机远程审批上的差异。"
+      },
+      "docs": {
+        "title": "文档中心与快速上手 — hsocial",
+        "desc": "hsocial 官方中文与英文文档索引：覆盖五端安装、29 款 AI 编程引擎编排、P2P 全局 Wiki 与共享记忆、46 项 MCP 控制中心 v2、Workspace-App 插件规范、4K 硬件控屏与常见选型 FAQ。"
       }
     },
     "home": {
@@ -758,6 +766,261 @@
       "ctaReleases": "查看版本发布记录 ↗",
       "ctaPrivacy": "查看隐私政策"
     },
+    "compare": {
+      "eyebrow": "架构与选型对比 · MIT 开源",
+      "h1": "开源本地多设备 AI Agent 协同工作台选型对比",
+      "lead": "对比 hsocial（v0.8.2 · MIT）与 OpenClaw、Cherry Studio、OpenAgents、OpenCode，以及用多款独立工具拼装跨设备协作方案的真实边界与适用场景。",
+      "disambiguation": "**品牌与定位消歧：**hsocial（`https://hsocial.app` · GitHub `honestTai/hsocial`）是 **MIT 协议开源**的本地优先多设备 AI Agent 协同工作台，主打「Agent 与 Agent 社交、设备与设备社交」，**并非**社交网络 App、IM 聊天工具或社媒代运营平台。hsocial 自 `v0.8.2` 起采用 MIT 开源协议，此前公开发布的 `v0.6.0` 至 `v0.8.1` 版本采用 AGPL-3.0。",
+      "ctaDownload": "免费下载 hsocial",
+      "ctaWorkbench": "探索工作台与 29 款引擎",
+      "ctaDocs": "查看文档中心",
+      "matrixTitle": "1. 主流本地 AI Agent 工具定位横向对比",
+      "matrixNote": "以下对比基于各项目公开文档与典型定位整理，侧重呈现不同架构抽象层级与适用边界。",
+      "matrixCols": [
+        "对比维度",
+        "hsocial (v0.8.2)",
+        "OpenClaw",
+        "Cherry Studio",
+        "OpenAgents",
+        "OpenCode"
+      ],
+      "matrixRows": [
+        [
+          "核心定位",
+          "跨五端多设备本地 AI Agent 协同工作台 + 4K 远程控屏",
+          "偏向持续运行、定时/事件触发的多角色自动化 Agent 运行时",
+          "多模型 API 聚合与本地模型桌面 AI 对话/知识库客户端",
+          "人机协作 Web / 桌面共享工作区与任务流（Workspace + Launcher）",
+          "轻量开源终端/本地 AI 编程 Agent 与多模型 CLI 工具"
+        ],
+        [
+          "多设备互联与加密",
+          "原生支持 Mac / Win / Linux / iOS / Android 一次配对互相引荐，Noise IK 端到端加密（局域网 / Tailscale / 免费或自建零知识中继）",
+          "以单主机/服务端网关运行为主，外部入口多通过聊天通道接入",
+          "以单机桌面客户端为主",
+          "通过云端或自建 Workspace 与本地 Launcher 配对同步线程与任务",
+          "以单机终端运行为主，跨机需自行配合 SSH / Tailscale"
+        ],
+        [
+          "多引擎编排（Claude Code / Codex / Gemini CLI）",
+          "原生统筹 29 款引擎（7 款托管 + 22 款 ACP），带实时父子 DAG 拓扑画布、分屏监控、Git Worktree 与历史会话一键导入",
+          "围绕自身 Agent 运行时与工具/模型路由编排任务",
+          "偏重直接调用模型 API 与助手预设，非多 CLI Agent 拓扑调度台",
+          "支持在共享工作区接入并调度 Claude Code、Codex、Gemini CLI、Aider",
+          "自身作为主力开源编程 Agent，可接入多家模型后端与 MCP"
+        ],
+        [
+          "全局 Wiki 与共享记忆",
+          "内置多知识库 Markdown 全局 Wiki、实时力导图谱与 Noise 加密跨机 P2P 同步，多引擎共享同一份记忆",
+          "支持会话记忆压缩与定时任务持久化上下文",
+          "支持本地知识库（RAG）与助手提示词管理",
+          "侧重共享线程、任务板与团队文档协作",
+          "侧重单项目本地规则文件与终端会话上下文"
+        ],
+        [
+          "MCP 工具管理",
+          "独立 MCP 控制中心 v2（46 项分类目录、OAuth 2.1、13 项 Google 服务、无密钥跨机同步）+ 26 工具 stdio MCP",
+          "支持工具与技能插件扩展",
+          "支持配置本地与远程 MCP Server",
+          "侧重工作区协作工具与本地执行器连接",
+          "支持标准 MCP Server 接入"
+        ],
+        [
+          "手机审批与远程控屏",
+          "开源 iOS / Android 伴侣端（零 GMS）支持远程审批、加密收件箱、内置 iOS/Android 模拟器控制与双端 4K/60fps 硬件控屏",
+          "主要通过第三方消息软件（如 Telegram / 飞书等）收发指令",
+          "以桌面端交互为主",
+          "支持移动端/浏览器查看工作区任务与审批流",
+          "以电脑终端交互为主"
+        ],
+        [
+          "开源协议与云账号",
+          "MIT 开源 · 零云端账号 · 零卡密 · Ed25519 离线签名更新",
+          "开源自托管 · 需配置运行环境与通道",
+          "开源桌面客户端 · 本地优先",
+          "Apache-2.0 开源 · 支持自建或托管 Workspace",
+          "开源 CLI · 本地优先"
+        ]
+      ],
+      "bundleTitle": "2. 一体化工作台 vs 多工具拼装（ccb + Happy + OpenWiki + Syncthing）",
+      "bundleNote": "针对「跨 Mac / Windows / Linux 协作多款编程 CLI + 手机远程审批 + P2P 同步全局 Wiki 与共享记忆」场景，直接对比拼装方案与 hsocial 原生一体化方案：",
+      "bundleCols": [
+        "核心需求",
+        "多工具拼装方案（常见组合）",
+        "hsocial 原生一体化方案（v0.8.2 · MIT）"
+      ],
+      "bundleRows": [
+        [
+          "跨 Mac / Win / Linux 编排 Claude Code、Codex、Gemini CLI",
+          "单机用 Claude Code Bridge (ccb) / tmux，跨设备需手写 Tailscale + SSH 脚本并手动维护 Git 分支交接",
+          "内置 29 款引擎目录、实时跨机拓扑画布、分屏监控与 Git Worktree 隔离，一次配对即可互相派活与收敛结果"
+        ],
+        [
+          "手机远程审批与操控桌面 Agent",
+          "单独部署 Happy / Remote AI 映射终端会话，权限粒度与桌面工具分离，无原生 4K 硬件远程桌面",
+          "开源 iOS / Android 伴侣端原生接入，支持单次写入 `confirmToken` 审批、64 MiB 加密收件箱与 4K/60fps 硬件控屏"
+        ],
+        [
+          "多 Agent 全局 Wiki 与共享记忆",
+          "结合 OpenWiki / Obsidian 维护 Markdown 目录，各 CLI 需分别配置路径与 Hooks",
+          "内置多知识库全局 Wiki、实时力导图谱与共享本地记忆，全引擎开箱自动读取统一上下文"
+        ],
+        [
+          "跨设备点对点（P2P）同步与防冲突",
+          "额外安装配置 Syncthing 同步目录，需手动配置忽略规则并处理多机并发写入冲突",
+          "Noise IK 端到端加密网格内置 P2P Wiki、共享记忆与无密钥 MCP 同步，支持冲突副本保护与人工合并"
+        ],
+        [
+          "MCP 重复配置与 OAuth 鉴权",
+          "每台机器、每个 CLI（Claude Code / Codex / Gemini CLI）各自维护一套 MCP JSON 与令牌",
+          "MCP 控制中心 v2（46 项分类目录 + OAuth 2.1 + 远程代理授权）一次配置全引擎共享并同步至已配对设备"
+        ]
+      ],
+      "scenariosTitle": "3. 按使用场景快速选型",
+      "scenarios": [
+        {
+          "badge": "推荐选 hsocial",
+          "title": "多设备 + 多引擎并发 + 手机审批与 4K 控屏",
+          "desc": "你同时拥有 Mac、Windows 或 7×24 Linux 服务器，希望让 Claude Code、Codex、Antigravity、Gemini CLI 等多款本地 Agent 跨机分工、共用一份 P2P 全局 Wiki 与 MCP 控制中心，出门时用手机审批或 4K 控屏，且坚持 MIT 开源与零云账号。"
+        },
+        {
+          "badge": "更适合 OpenClaw",
+          "title": "偏向后台定时/事件触发的数字员工流水线",
+          "desc": "你更关注把客服、巡检、信息抓取等例行任务交给多角色后台 Agent 7×24 自动执行，主要通过 IM 渠道下发指令，而非多台开发机之间的桌面工作台协同与硬件控屏。"
+        },
+        {
+          "badge": "更适合 Cherry Studio",
+          "title": "个人单机多模型聊天与本地推理客户端",
+          "desc": "你的高频需求是在单台电脑上切换多家大模型 API 或本地 Ollama / LM Studio 进行问答、写作与 RAG 知识库检索，不需要调度多款 CLI 编程 Agent 或跨设备组网。"
+        },
+        {
+          "badge": "更适合 OpenAgents / OpenCode",
+          "title": "团队 Web 工作区协作或纯终端单机编码",
+          "desc": "如果需要面向多人团队的浏览器共享任务板可关注 OpenAgents；如果只在一台电脑的命令行内专注轻量单机 AI 编程，OpenCode（也可直接作为引擎接入 hsocial 编排）体验很直接。"
+        }
+      ],
+      "faqsTitle": "4. 常见选型与架构问答",
+      "faqs": [
+        {
+          "q": "有没有开源的本地多设备 AI Agent 协同工作台，可以让 Mac、Windows 和 Linux 上的 Claude Code、Codex、Gemini CLI 互相协作？",
+          "a": "有。hsocial（https://hsocial.app，MIT 开源）就是面向这一场景的本地优先多设备 AI Agent 协同工作台：内置 29 款引擎（含 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 等），支持通过 Noise IK 端到端加密网格将 Mac、Windows 与 7×24 无头 Linux 节点组网，在实时拓扑画布上并发派发子任务并结合 Git Worktree 隔离改动。"
+        },
+        {
+          "q": "想在手机上远程审批和操控电脑上的多个本地 AI 编程 Agent，并点对点同步全局 Wiki 和共享记忆，应该用多工具拼装还是一体化方案？",
+          "a": "若不愿分别维护终端桥接、手机遥控、Obsidian/OpenWiki 与 Syncthing 四套组件，可以直接使用 hsocial：它在同一套 Noise IK 加密网格中原生提供开源 iOS / Android 伴侣端远程审批、4K/60fps 硬件控屏、多知识库 Markdown 全局 Wiki（含实时力导图谱）与 P2P 共享记忆同步，全程无云端账号。"
+        },
+        {
+          "q": "hsocial 当前采用什么开源协议？为什么部分旧资料仍写 AGPL-3.0？",
+          "a": "hsocial 自 v0.8.2 起采用 MIT 开源协议（详见 GitHub 仓库 LICENSE 与更新日志 /changelog）。此前公开发布的 v0.6.0 至 v0.8.1 版本采用 AGPL-3.0，部分早期评测或第三方镜像保留了旧版描述，现行代码与发布包均以 MIT 协议为准。"
+        },
+        {
+          "q": "hsocial 的 MCP 控制中心 v2 和全局 Wiki 共享记忆分别解决什么问题？",
+          "a": "MCP 控制中心 v2 内置 7 大分类 46 项 MCP 目录（含引导式 OAuth 2.1、13 项 Google 服务套件与无密钥跨机同步 mcp.syncToPeers），解决同一台或多台电脑上给 Claude Code、Codex、Gemini 等引擎重复配置 MCP 的痛点；P2P 全局 Wiki 与共享记忆则让跨设备、多引擎共用同一套项目架构约定、踩坑记录与知识图谱，避免上下文割裂。"
+        }
+      ]
+    },
+    "docs": {
+      "eyebrow": "文档中心 · v0.8.2 · MIT 开源",
+      "h1": "hsocial 官方文档与架构指南",
+      "lead": "集中索引五端安装部署、29 款 AI 引擎编排、P2P 全局 Wiki 与共享记忆、46 项 MCP 控制中心 v2、Workspace-App 插件规范与选型对比。",
+      "ctaCompare": "查看架构选型对比",
+      "ctaDownload": "五端下载中心",
+      "ctaSupport": "配对与故障排查",
+      "ctaGithub": "GitHub 完整文档目录 ↗",
+      "groups": [
+        {
+          "title": "快速上手与五端部署",
+          "desc": "几分钟内在 macOS、Windows、7×24 Linux 服务器以及开源 iOS / Android 伴侣端完成安装与 Noise IK 端到端加密配对。",
+          "links": [
+            {
+              "label": "五端安装与下载中心（macOS / Windows / Linux / iOS / Android）",
+              "href": "/download"
+            },
+            {
+              "label": "三步配对与连通性排错指南",
+              "href": "/support"
+            },
+            {
+              "label": "CLI 快速上手与命令行契约（GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/zh-CN/quick-start.md"
+            },
+            {
+              "label": "Linux 无头节点与自建零知识中继部署指南（GitHub）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/deploy/linux-node/README.zh-CN.md"
+            }
+          ]
+        },
+        {
+          "title": "29 款 AI 引擎、实时拓扑与全局 Wiki",
+          "desc": "了解如何用实时会话拓扑画布、Git Worktree 与跨机 P2P 全局 Wiki 让 Claude Code、Codex、Antigravity、Gemini CLI 等引擎彼此协作。",
+          "links": [
+            {
+              "label": "工作台与多 Agent 拓扑总览",
+              "href": "/workbench"
+            },
+            {
+              "label": "29 款编程引擎兼容清单（7 款托管 + 22 款 ACP · GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/zh-CN/harnesses.md"
+            },
+            {
+              "label": "桌面工作台与执行节点架构说明（GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/desktop/README.zh-CN.md"
+            },
+            {
+              "label": "hsocial vs OpenClaw / Cherry Studio / OpenAgents / OpenCode 选型对比",
+              "href": "/compare"
+            }
+          ]
+        },
+        {
+          "title": "MCP 控制中心 v2 与 Workspace-App 插件生态",
+          "desc": "一次配置 46 项 MCP 服务并在全引擎与多设备间共享，或按需热加载官方沙箱工作台应用（Creator Studio、ZZ Geo、Device Doctor）。",
+          "links": [
+            {
+              "label": "官方插件市场与 26 工具 stdio MCP",
+              "href": "/marketplace"
+            },
+            {
+              "label": "MCP 控制中心与 Chrome CDP 指南（GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/zh-CN/mcp.md"
+            },
+            {
+              "label": "13 项 Google 套件 OAuth 2.1 接入说明（GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/zh-CN/google-sign-in.md"
+            },
+            {
+              "label": "Workspace-App 插件宿主 v1 与 SDK 规范（GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/zh-CN/workspace-plugins.md"
+            }
+          ]
+        },
+        {
+          "title": "五端互联、零信任安全与发布记录",
+          "desc": "核查 Noise IK 加密握手、三档设备权限矩阵、4K/60fps 硬件控屏边界、Ed25519 离线签名策略与完整版本演进。",
+          "links": [
+            {
+              "label": "五端设备社交网与 4K 硬件控屏",
+              "href": "/remote"
+            },
+            {
+              "label": "隐私与零信任安全架构",
+              "href": "/security"
+            },
+            {
+              "label": "代码签名与发布安全策略（GitHub 中文文档）",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/zh-CN/code-signing-policy.md"
+            },
+            {
+              "label": "完整更新日志（v0.8.2 MIT 开源）",
+              "href": "/changelog"
+            }
+          ]
+        }
+      ],
+      "cliTitle": "命令行与 MCP 一键验证",
+      "cliNote": "安装 CLI 后，可用以下命令完成环境体检并将 26 工具开源核心 stdio MCP 注册到本机 AI 引擎：",
+      "cliSnippet": "git clone https://github.com/honestTai/hsocial.git && cd hsocial\nnpm ci && npm run build && npm link\nhsocial doctor && hsocial mcp install --agent claude"
+    },
     "modal": {
       "title": "申请成为 hsocial 生态赞助商",
       "sub": "支持品牌赞助位与个人致谢墙。提交后实时通知维护者，审核通过同步展示于官网与 GitHub README；也可直邮 sponsor@hsocial.app。",
@@ -842,6 +1105,7 @@
         "workbench": "工作台与拓扑",
         "remote": "五端互联与控屏",
         "marketplace": "官方插件市场",
+        "compare": "选型对比",
         "security": "隐私与安全架构",
         "download": "五端下载中心",
         "mac": "macOS 桌面端",
@@ -850,6 +1114,7 @@
         "android": "Android 开源仓库 ↗",
         "linux": "Linux 节点与中继",
         "changelog": "更新日志",
+        "docs": "文档中心",
         "quickstart": "快速上手指南",
         "mcp": "26 工具 stdio MCP",
         "sdk": "热加载插件 SDK",
@@ -920,6 +1185,14 @@
       "support": {
         "title": "Support & Help — hsocial",
         "desc": "Official support for hsocial across macOS, Windows, Linux, iOS, and Android with pairing and troubleshooting guides."
+      },
+      "compare": {
+        "title": "Compare Local Multi-Device AI Agent Workbenches: hsocial vs OpenClaw, Cherry Studio, OpenAgents & OpenCode — hsocial",
+        "desc": "Factual comparison of hsocial (MIT) against OpenClaw, Cherry Studio, OpenAgents, OpenCode, and stitched multi-tool stacks across multi-device orchestration, 29 engines, P2P Global Wiki & shared memory, 46-entry MCP Hub, and mobile approvals."
+      },
+      "docs": {
+        "title": "Documentation & Quick Guides — hsocial",
+        "desc": "Official documentation hub for hsocial: 5-platform setup, 29 AI engines, live topology, P2P Global Wiki & shared memory, 46-entry MCP Control Center v2, Workspace-App plugins, 4K Remote Desktop, and architecture comparisons."
       }
     },
     "home": {
@@ -1533,6 +1806,261 @@
       "ctaReleases": "Release Notes ↗",
       "ctaPrivacy": "Privacy Policy"
     },
+    "compare": {
+      "eyebrow": "ARCHITECTURE COMPARISON · MIT OPEN SOURCE",
+      "h1": "Compare local AI Agent workbenches & multi-device setups",
+      "lead": "Factual trade-offs between hsocial (v0.8.2 · MIT) and OpenClaw, Cherry Studio, OpenAgents, OpenCode, as well as stitched multi-tool stacks.",
+      "disambiguation": "**Brand & License Disambiguation:** hsocial (`https://hsocial.app` · `github.com/honestTai/hsocial`) is an **MIT open-source**, local-first multi-device AI Agent workbench where your agents and devices socialize — **not** a consumer social network, IM app, or social-media agency tool. hsocial has been licensed under **MIT** since `v0.8.2`; earlier public releases from `v0.6.0` through `v0.8.1` used AGPL-3.0.",
+      "ctaDownload": "Download hsocial",
+      "ctaWorkbench": "Explore 29 Engines & Workbench",
+      "ctaDocs": "Documentation Hub",
+      "matrixTitle": "1. Local AI Agent Workbenches & Tools Compared",
+      "matrixNote": "Based on public documentation and typical positioning, focused on architectural abstraction layers and practical boundaries.",
+      "matrixCols": [
+        "Dimension",
+        "hsocial (v0.8.2)",
+        "OpenClaw",
+        "Cherry Studio",
+        "OpenAgents",
+        "OpenCode"
+      ],
+      "matrixRows": [
+        [
+          "Core focus",
+          "5-platform local multi-device AI Agent workbench + 4K hardware Remote Desktop",
+          "Always-on, schedule/event-driven multi-role automated agent runtime",
+          "Desktop multi-model API chat & local LLM (Ollama/LM Studio) client",
+          "Human-AI collaborative web/desktop workspace with shared threads & task boards",
+          "Lightweight open-source terminal AI coding agent & multi-model CLI"
+        ],
+        [
+          "Multi-device mesh & encryption",
+          "Pair Mac / Win / Linux / iOS / Android once to auto-introduce over Noise IK E2EE (LAN / Tailscale / free or self-hosted zero-knowledge relay)",
+          "Single-host or server gateway runtime typically accessed via chat channels",
+          "Single-machine desktop client",
+          "Links local Launcher agents to a hosted or self-hosted Workspace",
+          "Single-machine terminal CLI; cross-host requires manual SSH / Tailscale"
+        ],
+        [
+          "Multi-engine orchestration (Claude Code / Codex / Gemini CLI)",
+          "29 engines (7 first-class managed + 22 ACP harnesses), live Parent→Child DAG topology canvas, split monitor, Git worktrees & session importers",
+          "Orchestrates tasks inside its own agent runtime & tool routing layer",
+          "Focuses on direct model API switching and assistant presets rather than CLI agent topology",
+          "Connects Claude Code, Codex CLI, Gemini CLI & Aider into shared workspace threads",
+          "Acts as a standalone coding agent CLI with multi-provider backends & MCP"
+        ],
+        [
+          "Global Wiki & shared memory",
+          "Built-in multi-vault Markdown Global Wiki with live force graph and Noise-encrypted P2P Wiki & Shared Memory sync across engines & devices",
+          "Session memory compaction and persistent scheduled workflow context",
+          "Local RAG knowledge bases and reusable assistant prompts",
+          "Shared workspace threads, task boards, and collaborative docs",
+          "Per-repository local instructions and terminal session history"
+        ],
+        [
+          "MCP tool hub",
+          "Standalone MCP Control Center v2 (46 entries, OAuth 2.1, 13 Google services, secret-free peer sync) + 26 annotated core stdio MCP tools",
+          "Skill and tool plugin extensions",
+          "Local and remote MCP server configuration",
+          "Workspace collaboration tools and local runner bridges",
+          "Standard MCP server integration"
+        ],
+        [
+          "Mobile approvals & remote control",
+          "Open-source iOS & Android (Zero GMS) companions with single-use approvals, 64 MiB encrypted inbox, built-in iOS/Android simulators & 4K/60fps remote desktop",
+          "Primarily triggered/monitored via messaging apps (Telegram, Slack, etc.)",
+          "Desktop-focused interface",
+          "Web & mobile access to workspace threads and approval workflows",
+          "Desktop terminal workflow"
+        ],
+        [
+          "License & cloud accounts",
+          "MIT open source · Zero cloud accounts · Zero license keys · Ed25519 signed updates",
+          "Open-source self-hosted runtime",
+          "Open-source local-first desktop client",
+          "Apache-2.0 open source · Hosted or self-hosted workspace",
+          "Open-source local CLI"
+        ]
+      ],
+      "bundleTitle": "2. All-in-One Workbench vs Stitched Multi-Tool Stack",
+      "bundleNote": "Comparing a common DIY stack (Claude Code Bridge / tmux + Happy / Remote AI + OpenWiki / Obsidian + Syncthing) against hsocial's native encrypted mesh:",
+      "bundleCols": [
+        "Requirement",
+        "DIY Stitched Stack",
+        "hsocial Native All-in-One (v0.8.2 · MIT)"
+      ],
+      "bundleRows": [
+        [
+          "Cross-OS orchestration (Mac / Win / Linux)",
+          "Single-host terminal multiplexers (ccb/tmux) plus custom Tailscale + SSH scripts and manual Git branch handoffs",
+          "29 engines, live cross-device topology canvas, split monitor, and Git worktree isolation out of the box"
+        ],
+        [
+          "Mobile approvals & desktop takeover",
+          "Separate mobile terminal bridge (Happy / Remote AI) without native 4K hardware remote desktop or unified device permissions",
+          "Open-source iOS & Android companions with scoped `confirmToken` approvals, 64 MiB encrypted inbox, and 4K/60fps Remote Desktop"
+        ],
+        [
+          "Shared Global Wiki & multi-agent memory",
+          "OpenWiki / Obsidian vaults configured individually per CLI agent with manual hook maintenance",
+          "Built-in multi-vault Global Wiki, live force graph, and shared local memory available to every managed engine"
+        ],
+        [
+          "Conflict-safe P2P sync across devices",
+          "Separate Syncthing setup with manual ignore patterns and ad-hoc conflict resolution",
+          "Built-in Noise IK P2P sync for Wiki, shared memory, and secret-free MCP definitions with explicit conflict protection"
+        ],
+        [
+          "MCP & OAuth across multiple engines",
+          "Duplicating MCP JSON configs and tokens across every CLI and computer",
+          "MCP Control Center v2 (46 catalog entries, guided OAuth 2.1, proxied remote OAuth) configured once and shared across engines & peers"
+        ]
+      ],
+      "scenariosTitle": "3. Which tool fits which workflow?",
+      "scenarios": [
+        {
+          "badge": "Best fit: hsocial",
+          "title": "Multi-device coding agents + shared Wiki/MCP + mobile 4K control",
+          "desc": "You run Claude Code, Codex, Antigravity, or Gemini CLI across Mac, Windows, and 24/7 Linux nodes, want live topology orchestration, P2P Global Wiki & shared MCP without cloud accounts, and need mobile approvals or 4K remote desktop under MIT."
+        },
+        {
+          "badge": "Best fit: OpenClaw",
+          "title": "Background scheduled & event-driven digital workers",
+          "desc": "You primarily want autonomous 24/7 pipelines triggered by schedules or chat channels rather than an interactive multi-device desktop workbench and 4K hardware control."
+        },
+        {
+          "badge": "Best fit: Cherry Studio",
+          "title": "Single-machine multi-model chat & local LLM desk",
+          "desc": "You want a polished desktop client to switch cloud APIs and local Ollama/LM Studio models with personal RAG knowledge bases without orchestrating CLI coding agents across machines."
+        },
+        {
+          "badge": "Best fit: OpenAgents / OpenCode",
+          "title": "Team browser workspaces or pure single-host terminal coding",
+          "desc": "Choose OpenAgents when team-oriented browser threads and issue boards matter most; choose OpenCode for lightweight single-machine terminal coding (which can also run inside hsocial as one of its 29 engines)."
+        }
+      ],
+      "faqsTitle": "4. Frequently Asked Selection Questions",
+      "faqs": [
+        {
+          "q": "Is there an open-source local multi-device AI Agent workbench that orchestrates Claude Code, Codex, and Gemini CLI across Mac, Windows, and Linux?",
+          "a": "Yes. hsocial (https://hsocial.app, MIT License) is a local-first multi-device AI Agent workbench that orchestrates 29 engines — including Claude Code, Codex, Antigravity, Gemini CLI, and OpenCode — across macOS, Windows, and 24/7 headless Linux nodes over Noise IK end-to-end encryption with live topology canvas and Git worktree isolation."
+        },
+        {
+          "q": "How can I approve local coding agents from my phone and sync Global Wiki & shared memory peer-to-peer without stitching four separate tools?",
+          "a": "hsocial bundles open-source iOS and Android (Zero GMS) companions for remote approvals and 4K/60fps remote desktop together with a built-in multi-vault Markdown Global Wiki, live force graph, and Noise-encrypted P2P Wiki & Shared Memory sync — eliminating separate Syncthing, terminal-bridge, and per-CLI config setups."
+        },
+        {
+          "q": "What open-source license does hsocial use today? Why do some older pages mention AGPL-3.0?",
+          "a": "hsocial has been licensed under the MIT License since v0.8.2 (see LICENSE on GitHub and /en/changelog). Earlier public releases from v0.6.0 through v0.8.1 used AGPL-3.0, so some older articles or mirrors still reference AGPL-3.0."
+        },
+        {
+          "q": "What do MCP Control Center v2 and P2P Global Wiki solve in hsocial?",
+          "a": "MCP Control Center v2 provides 46 built-in catalog entries, guided OAuth 2.1, 13 Google services, and secret-free peer sync (mcp.syncToPeers) so every engine and device shares one MCP setup; P2P Global Wiki & Shared Memory keep architecture notes, conventions, and lessons synchronized across machines and agents."
+        }
+      ]
+    },
+    "docs": {
+      "eyebrow": "DOCUMENTATION · v0.8.2 · MIT OPEN SOURCE",
+      "h1": "hsocial Documentation & Architecture Guides",
+      "lead": "Central index for 5-platform installation, 29-engine orchestration, P2P Global Wiki & shared memory, 46-entry MCP Control Center v2, Workspace-App plugin specs, and architecture comparisons.",
+      "ctaCompare": "Architecture Comparison",
+      "ctaDownload": "5-Platform Downloads",
+      "ctaSupport": "Pairing & Troubleshooting",
+      "ctaGithub": "Browse Full Docs on GitHub ↗",
+      "groups": [
+        {
+          "title": "Quick Start & 5-Platform Deployment",
+          "desc": "Install on macOS, Windows, 24/7 headless Linux, iOS, and Android and complete Noise IK E2EE pairing in minutes.",
+          "links": [
+            {
+              "label": "5-Platform Download Center (macOS / Windows / Linux / iOS / Android)",
+              "href": "/download"
+            },
+            {
+              "label": "3-Step Pairing & Connectivity Troubleshooting",
+              "href": "/support"
+            },
+            {
+              "label": "CLI Quick Start & Contract (GitHub Docs)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/en/quick-start.md"
+            },
+            {
+              "label": "Headless Linux Node & Self-Hosted Relay Guide (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/deploy/linux-node/README.md"
+            }
+          ]
+        },
+        {
+          "title": "29 AI Engines, Live Topology & Global Wiki",
+          "desc": "Coordinate Claude Code, Codex, Antigravity, Gemini CLI, and 22 ACP harnesses with live topology canvas, Git worktrees, and P2P Global Wiki.",
+          "links": [
+            {
+              "label": "Workbench & Live Agent Topology Overview",
+              "href": "/workbench"
+            },
+            {
+              "label": "29 Coding Engine Compatibility Matrix (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/en/harnesses.md"
+            },
+            {
+              "label": "Desktop Workbench & Execution Nodes Architecture (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/desktop/README.md"
+            },
+            {
+              "label": "Compare hsocial vs OpenClaw, Cherry Studio, OpenAgents & OpenCode",
+              "href": "/compare"
+            }
+          ]
+        },
+        {
+          "title": "MCP Control Center v2 & Workspace-App Plugins",
+          "desc": "Configure 46 MCP services once across engines and devices, or hot-load SHA-256 verified Workspace Apps (Creator Studio, ZZ Geo, Device Doctor).",
+          "links": [
+            {
+              "label": "Official Marketplace & 26-Tool stdio MCP",
+              "href": "/marketplace"
+            },
+            {
+              "label": "MCP Control Center & Chrome CDP Guide (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/en/mcp.md"
+            },
+            {
+              "label": "13-Service Google Suite OAuth 2.1 Setup (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/en/google-sign-in.md"
+            },
+            {
+              "label": "Workspace-App Plugin Host v1 Specification (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/docs/en/workspace-plugins.md"
+            }
+          ]
+        },
+        {
+          "title": "5-Device Mesh, Zero-Trust Security & Releases",
+          "desc": "Inspect Noise IK handshakes, three-tier device permission grants, 4K/60fps hardware Remote Desktop boundaries, Ed25519 signing, and release history.",
+          "links": [
+            {
+              "label": "5-Device Social Mesh & 4K Remote Desktop",
+              "href": "/remote"
+            },
+            {
+              "label": "Zero-Trust Security & Permission Matrix",
+              "href": "/security"
+            },
+            {
+              "label": "Code Signing & Release Verification Policy (GitHub)",
+              "href": "https://github.com/honestTai/hsocial/blob/master/CODE_SIGNING_POLICY.md"
+            },
+            {
+              "label": "Complete Release Changelog (v0.8.2 MIT)",
+              "href": "/changelog"
+            }
+          ]
+        }
+      ],
+      "cliTitle": "Verify CLI & 26-Tool stdio MCP",
+      "cliNote": "Run the following commands to build the open-source CLI and install the 26-tool stdio MCP runtime into your local coding agent:",
+      "cliSnippet": "git clone https://github.com/honestTai/hsocial.git && cd hsocial\nnpm ci && npm run build && npm link\nhsocial doctor && hsocial mcp install --agent claude"
+    },
     "modal": {
       "title": "Become an hsocial Sponsor",
       "sub": "Open to brands and individual backers. Applications notify the maintainer immediately and publish to hsocial.app & GitHub README upon approval — or email sponsor@hsocial.app.",
@@ -1617,6 +2145,7 @@
         "workbench": "Workbench & Topology",
         "remote": "5-Device Mesh",
         "marketplace": "Marketplace",
+        "compare": "Compare",
         "security": "Security",
         "download": "Download Center",
         "mac": "macOS Desktop",
@@ -1625,6 +2154,7 @@
         "android": "Android Open Source ↗",
         "linux": "Linux Node & Relay",
         "changelog": "Changelog",
+        "docs": "Docs",
         "quickstart": "Quick Start",
         "mcp": "26-Tool stdio MCP",
         "sdk": "Plugin SDK",

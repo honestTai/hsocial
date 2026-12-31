@@ -139,7 +139,7 @@ function collectVisibleAndAccessibleText(doc: Document): string[] {
 }
 
 describe('hsocial website strict single-language isolation & mobile nav contracts', () => {
-  it('renders strictly English (zero CJK anywhere outside the language toggle) on all 9 pages for ?lang=en', async () => {
+  it('renders strictly English (zero CJK anywhere outside the language toggle) on all 11 pages for ?lang=en', async () => {
     for (const route of templatesMod.ROUTES) {
       const dom = await runPage({
         routeId: route.id,
@@ -167,7 +167,7 @@ describe('hsocial website strict single-language isolation & mobile nav contract
     }
   })
 
-  it('renders strictly Chinese (zero mixed bilingual headers/copy) on all 9 pages for ?lang=zh', async () => {
+  it('renders strictly Chinese (zero mixed bilingual headers/copy) on all 11 pages for ?lang=zh', async () => {
     for (const route of templatesMod.ROUTES) {
       const dom = await runPage({
         routeId: route.id,
@@ -342,6 +342,41 @@ describe('hsocial website strict single-language isolation & mobile nav contract
     expect(STYLE_CSS).toContain('.mobile-nav-drawer')
     expect(STYLE_CSS).toContain('.hub-mobile')
     expect(STYLE_CSS).toContain('.doc-card')
+    expect(STYLE_CSS).toContain('.cmp-table-scroll')
+    expect(STYLE_CSS).toContain('.docs-grid')
     expect(STYLE_CSS).toContain('overflow-wrap: anywhere')
+  })
+
+  it('syncs OpenGraph, Twitter, and JSON-LD metadata on language toggle and preserves /compare DOM across bootstrap refresh', async () => {
+    const dom = await runPage({
+      routeId: 'compare',
+      locale: 'zh',
+      url: 'https://hsocial.app/compare',
+      navigatorLanguage: 'zh-CN',
+    })
+    const doc = dom.window.document
+
+    const firstTable = doc.querySelector('#compare-content table')
+    expect(firstTable).not.toBeNull()
+    expect(doc.querySelector('meta[property="og:locale"]')?.getAttribute('content')).toBe('zh_CN')
+
+    const toggleBtn = doc.querySelector('[data-lang-toggle]') as HTMLButtonElement
+    toggleBtn.click()
+
+    expect(doc.documentElement.lang).toBe('en')
+    expect(doc.querySelector('meta[property="og:locale"]')?.getAttribute('content')).toBe('en_US')
+    expect(doc.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Compare')
+    expect(doc.querySelector('meta[name="twitter:title"]')?.getAttribute('content')).toContain('Compare')
+
+    const ldRaw = doc.querySelector('script[type="application/ld+json"]')?.textContent || ''
+    expect(CJK_RE.test(ldRaw)).toBe(false)
+    const ld = JSON.parse(ldRaw) as { '@graph': Array<Record<string, unknown>> }
+    const webPage = ld['@graph'].find((g) => g['@type'] === 'WebPage')
+    const faqPage = ld['@graph'].find((g) => g['@type'] === 'FAQPage')
+    expect(webPage?.inLanguage).toBe('en')
+    expect(webPage?.url).toBe('https://hsocial.app/en/compare')
+    expect(faqPage?.inLanguage).toBe('en')
+
+    dom.window.close()
   })
 })
