@@ -13,7 +13,7 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../lib/api'
 import { notifyProjectChange, workspaceRpc } from '../lib/execution'
 import { useDesktopI18n } from '../lib/i18n'
@@ -390,6 +390,7 @@ function AgentExecutionPane({
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const entryRefs = useRef(new Map<string, HTMLDivElement>())
   const scrollerRef = useRef<HTMLDivElement>(null)
 
   const hasRunning = entries.some((e) => e.status === 'running')
@@ -409,29 +410,62 @@ function AgentExecutionPane({
     return `${visible.length}:${last?.id ?? ''}:${last?.status ?? ''}:${last?.output?.length ?? 0}`
   }, [visible])
 
+  const entriesRef = useRef(entries)
+  const visibleRef = useRef(visible)
+  const filterRef = useRef(filter)
+  const pendingFocusRef = useRef(false)
+  const highlightTimerRef = useRef<number | undefined>(undefined)
+  const programmaticScrollUntilRef = useRef(0)
+  const resumeManualScroll = () => { programmaticScrollUntilRef.current = 0 }
+
+  useLayoutEffect(() => {
+    entriesRef.current = entries
+    visibleRef.current = visible
+    filterRef.current = filter
+  })
+
+  useLayoutEffect(() => {
+    pendingFocusRef.current = pulseSeq > 0
+    return () => window.clearTimeout(highlightTimerRef.current)
+  }, [pulseSeq])
+
+  // Wait for the first entry or the filter commit. Streaming must not restart a consumed request.
+  const hasEntries = entries.length > 0
+  useLayoutEffect(() => {
+    if (!pendingFocusRef.current || !hasEntries) return
+    const frame = window.requestAnimationFrame(() => {
+      const current = entriesRef.current
+      const active = [...current].reverse().find((entry) => entry.status === 'running') ?? current.at(-1)
+      if (!active) return
+      if (filterRef.current === 'shell' && !isShellTool(active)) {
+        setFilter('all')
+        return
+      }
+
+      pendingFocusRef.current = false
+      const atEnd = active.id === visibleRef.current.at(-1)?.id
+      const node = entryRefs.current.get(active.id)
+      setHighlightedId(active.id)
+      highlightTimerRef.current = window.setTimeout(() => setHighlightedId(null), 1100)
+      if (!atEnd && node) {
+        programmaticScrollUntilRef.current = performance.now() + 350
+        setSticky(false)
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      } else {
+        resumeManualScroll()
+        setSticky(true)
+        const el = scrollerRef.current
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [pulseSeq, hasEntries, filter])
+
   useEffect(() => {
-    if (!sticky) return
+    if (!sticky || pendingFocusRef.current) return
     const el = scrollerRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [outputSignature, sticky])
-
-  // Explicitly triggered when the user clicks "View" in AgentLiveDock or the Agent tab
-  useEffect(() => {
-    if (pulseSeq <= 0) return
-    const activeEntry = [...entries].reverse().find((e) => e.status === 'running') ?? entries[entries.length - 1] ?? null
-    if (activeEntry && filter === 'shell' && !isShellTool(activeEntry)) {
-      setFilter('all')
-    }
-    setSticky(true)
-    window.requestAnimationFrame(() => {
-      const el = scrollerRef.current
-      if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-    })
-    if (!activeEntry) return
-    setHighlightedId(activeEntry.id)
-    const timer = window.setTimeout(() => setHighlightedId((cur) => (cur === activeEntry.id ? null : cur)), 1100)
-    return () => window.clearTimeout(timer)
-  }, [pulseSeq])
 
   const copyText = (key: string, value: string) => {
     void navigator.clipboard?.writeText(value).catch(() => {})
@@ -494,9 +528,16 @@ function AgentExecutionPane({
       {/* Live stream viewport */}
       <div
         ref={scrollerRef}
+        onWheel={resumeManualScroll}
+        onPointerDown={resumeManualScroll}
+        onKeyDown={resumeManualScroll}
         onScroll={(ev) => {
           const el = ev.currentTarget
-          setSticky(el.scrollHeight - el.scrollTop - el.clientHeight < 36)
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 36
+          // Ignore only the old bottom reported at the start of a smooth jump.
+          if (atBottom && performance.now() < programmaticScrollUntilRef.current) return
+          resumeManualScroll()
+          setSticky(atBottom)
         }}
         className="font-mono-code min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5 text-[11.5px] leading-[1.55]"
       >
@@ -550,6 +591,10 @@ function AgentExecutionPane({
             return (
               <div
                 key={entry.id}
+                ref={(node) => {
+                  if (node) entryRefs.current.set(entry.id, node)
+                  else entryRefs.current.delete(entry.id)
+                }}
                 className={`group rounded-[8px] border transition-all duration-300 ${
  isHighlighted
  ? 'border-[#f96b32]/75 bg-[#f96b32]/8 ring-1 ring-[#f96b32]/40'

@@ -334,14 +334,13 @@ export function App({ updated = null }: { updated?: { fromVersion: string; tasks
   }, [terminalSplit])
 
   const openSidePanel = useCallback((tab: SidePanelTab, opts?: { focusAgent?: boolean }) => {
-    // The pinned terminal is already on screen: focus it there instead of hiding the tool above it.
-    const alreadyPinned = tab === 'terminal' && opts?.focusAgent && terminalSplit && sidePanelOpen
+    if (splitMonitor.open) splitMonitor.setLayout(1)
+    const focusAgent = tab === 'terminal' && opts?.focusAgent
+    const alreadyPinned = focusAgent && terminalSplit && sidePanelOpen && !splitMonitor.open
     if (!alreadyPinned) setSidePanelTab(tab)
     setSidePanelOpen(true)
-    if (tab === 'terminal' && opts?.focusAgent) {
-      setTerminalFocus((prev) => ({ sessionId: activeSessionIdRef.current, seq: (prev?.seq ?? 0) + 1 }))
-    }
-  }, [setSidePanelOpen, sidePanelOpen, terminalSplit])
+    if (focusAgent) setTerminalFocus((prev) => ({ sessionId: activeSessionIdRef.current, seq: (prev?.seq ?? 0) + 1 }))
+  }, [setSidePanelOpen, sidePanelOpen, terminalSplit, splitMonitor.open, splitMonitor.setLayout])
   const lastCodeTabRef = useRef<'files' | 'changes'>('files')
   const lastUpperTabRef = useRef<SidePanelTab>('files')
   useEffect(() => {

@@ -12,9 +12,8 @@ import {
 import { stopComputer, useComputerStatus } from '../lib/computer'
 import { useDesktopI18n } from '../lib/i18n'
 import { useSharedSecondTick } from '../lib/live-clock'
-import { describeStep, unwrapShellCommand } from '../lib/step-format'
 import { notifyToolActivity } from '../lib/tool-activity'
-import { detectRuntimeFromText, runtimeTone, type ToolRuntimeId } from '../lib/tool-runtime'
+import { classifyLiveToolActivity, runtimeTone, type ToolRuntimeId } from '../lib/tool-runtime'
 import type { AcpSessionDetail, CollabMeta } from '../types'
 import { AgentMark } from './AgentMark'
 import { BrandOrbitLoader } from './BrandOrbitLoader'
@@ -31,21 +30,6 @@ type Activity =
   | { kind: 'edit'; label: string; runtime: ToolRuntimeId; since: number }
   | { kind: 'tool'; label: string; runtime: ToolRuntimeId; since: number }
   | { kind: 'terminal'; label: string; runtime: ToolRuntimeId; since: number }
-
-const IOS_SIMULATOR_RE = /DeviceInteraction|\bsimctl\b/
-const ANDROID_SIMULATOR_RE = /\badb\b.*\b(install|shell|exec-out|emu|reverse)\b|\bemulator(?:\.exe)?\b.*-avd\b/i
-const BROWSER_RE = /\b(browser|navigate|playwright|chrome|page\.|snapshot|screenshot)\b/i
-const EDIT_TOOL_RE = /^(?:write|create|edit|multiedit|notebookedit|apply_patch|str_replace_editor|preparing file)\b/i
-const PLACEHOLDER_LABEL_RE = /^(?:terminal|preparing file(?:\.\.\.|…)?|tool|执行工具)$/i
-const COLLAB_TOOL_RE = /(?:workbench_agents|启动子智能体会话|向子智能体发送消息|获取子智能体结果|查看在线设备|跨设备发送附件|等待子智能体完成|\b(?:start_session|send_message|get_session|watch_sessions|list_targets|send_attachment)\b)/i
-
-function pickToolLabel(title: string, command: string): string {
-  const cleanTitle = unwrapShellCommand((title || '').trim()).replace(/\s+/g, ' ').trim()
-  const cleanCmd = unwrapShellCommand((command || '').trim()).replace(/\s+/g, ' ').trim()
-  if (cleanTitle && !PLACEHOLDER_LABEL_RE.test(cleanTitle)) return cleanTitle
-  if (cleanCmd && !PLACEHOLDER_LABEL_RE.test(cleanCmd)) return cleanCmd
-  return cleanTitle || cleanCmd
-}
 
 const SETTLE_MS = 1500
 
@@ -93,6 +77,7 @@ export function AgentLiveDock({
   running,
   local,
   hostCtx,
+  focusedTargetKey,
   suppressedCollabKeys,
   onJumpCollab,
   onOpenPanel,
@@ -101,6 +86,7 @@ export function AgentLiveDock({
   running: boolean
   local: boolean
   hostCtx?: CollabHostContext
+  focusedTargetKey?: string | null
   suppressedCollabKeys?: ReadonlySet<string>
   onJumpCollab?: (target: CollabJumpTarget, collab: CollabMeta) => void
   onOpenPanel?: (tab: SidePanelTab, opts?: { focusAgent?: boolean }) => void
@@ -147,26 +133,8 @@ export function AgentLiveDock({
       const e = session.entries[i]
       if (e.kind === 'user') break
       if (e.kind !== 'tool' || e.status !== 'running') continue
-      const step = describeStep(e)
-      const label = step.target || pickToolLabel(e.title, e.command)
-      const text = `${e.title} ${e.command}`
-      if (e.collab) continue
-      const isFileOrSearch = step.kind === 'search' || step.kind === 'read' || step.kind === 'edit'
-      if (!isFileOrSearch && COLLAB_TOOL_RE.test(text)) continue
-      if (IOS_SIMULATOR_RE.test(text)) return { kind: 'simulator', platform: 'ios' }
-      if (ANDROID_SIMULATOR_RE.test(text)) return { kind: 'simulator', platform: 'android' }
-      if (step.kind === 'web' || (!isFileOrSearch && BROWSER_RE.test(text))) return { kind: 'browser', label }
-      const since = Date.parse(e.at) || Date.now()
-      if (step.kind === 'edit' || e.category === 'edit' || EDIT_TOOL_RE.test(label) || EDIT_TOOL_RE.test(e.command || '')) {
-        const runtime = detectRuntimeFromText(e.title, e.command, 'edit', e.category)
-        return { kind: 'edit', label, runtime, since }
-      }
-      if (step.kind === 'tool' || e.category === 'mcp' || e.category === 'task') {
-        const runtime = detectRuntimeFromText(e.title, e.command, 'tool', e.category)
-        return { kind: 'tool', label: label.replace(/^mcp__/, '').replace(/__/g, ' · '), runtime, since }
-      }
-      const runtime = detectRuntimeFromText(e.title, e.command, step.kind, e.category)
-      return { kind: 'terminal', label, runtime, since }
+      const activity = classifyLiveToolActivity(e)
+      if (activity) return activity
     }
     return null
   }, [computer?.active, hostCtx, local, running, session.collabs, session.entries, session.id, suppressedCollabKeys])
@@ -198,14 +166,19 @@ export function AgentLiveDock({
         : resolved?.title && resolved.title !== targetLabel
           ? resolved.title
           : formatCollabActionText(collab, isEn)
+    const focused =
+      resolved?.jump?.kind === 'session' &&
+      focusedTargetKey === `${resolved.jump.hostId}:${resolved.jump.sessionId}`
     const jumpLabel =
       resolved?.jump?.kind === 'schedules'
         ? t('查看定时', 'Schedules')
         : resolved?.jump?.kind === 'transfers'
           ? t('查看传输', 'Transfers')
-          : isDevice
-            ? t('前往查看', 'Watch live')
-            : t('实时查看', 'Watch live')
+          : focused
+            ? t('全屏查看', 'Open full')
+            : isDevice
+              ? t('前往查看', 'Watch live')
+              : t('实时查看', 'Watch live')
 
     return (
       <div
@@ -252,7 +225,14 @@ export function AgentLiveDock({
         </span>
 
         {resolved?.jump && onJumpCollab && (
-          <DockButton onClick={() => onJumpCollab(resolved.jump!, collab)}>
+          <DockButton
+            onClick={() => onJumpCollab(resolved.jump!, collab)}
+            title={
+              focused
+                ? t('已在右侧分栏显示，点击全屏查看该会话', 'Already open in split pane — click to open full session')
+                : undefined
+            }
+          >
             <span>{jumpLabel}</span>
             <ArrowUpRight size={11.5} />
           </DockButton>

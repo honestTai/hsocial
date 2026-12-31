@@ -20,8 +20,11 @@ import {
   isRichCollabAction,
   mergeCollabTimeline,
   resolveClientHostKey,
+  resolveCollabCardState,
+  resolveCollabJumpIntent,
   resolveCollabTarget,
   resolveRemoteOriginJump,
+  selectThreadLiveCollabs,
   setPendingWorkflowSelection,
   switchDelegationSession,
 } from '../src/lib/collab-view.ts'
@@ -220,7 +223,7 @@ test('mergeCollabTimeline collapses start_session + get_session for the same tar
     targetHost: null,
     targetSessionId: 'local_child_1',
     targetTitle: 'Bridge: exclude chat attachments from inbox pending reminders',
-    role: null,
+    role: undefined, // Legacy polls omit the role. Explicit null now clears it.
     status: 'done',
     startedAt: '2026-12-28T10:00:03.200Z',
     finishedAt: '2026-12-28T10:00:04.200Z',
@@ -243,6 +246,7 @@ test('mergeCollabTimeline collapses start_session + get_session for the same tar
   assert.equal(merged[0].events.length, 2)
   assert.equal(merged[0].collab.action, 'get_session')
   assert.equal(merged[0].collab.role, 'Bridge Transfer Protocol', 'inherits role from earlier start_session')
+  assert.equal(mergeCollabTimeline([start, { ...collect, role: null }], ctx)[0].collab.role, null)
   assert.equal(merged[0].totalDurationMs, 4200, 'spans full wall-clock duration across merged lifecycle')
   assert.equal(merged[1].collab.targetSessionId, 'local_child_2')
   assert.equal(merged[1].collab.status, 'running')
@@ -404,6 +408,268 @@ function loadCollabComponents() {
 
 const { CollabRelayGroup, AgentLiveDock } = loadCollabComponents()
 
+test('separate narrative groups show one live poll and the original durations of historical calls', () => {
+  const done = { ...dispatched, id: '283', action: 'send_message', role: undefined, targetStatus: 'idle',
+    durationMs: 47527, finishedAt: '2026-12-28T10:00:47.527Z' }
+  const sent = { ...done, id: '285', targetStatus: 'running', startedAt: '2026-12-28T10:01:09Z',
+    finishedAt: '2026-12-28T10:01:09.075Z', durationMs: 75 }
+  const poll = { ...sent, id: '288', action: 'get_session', startedAt: '2026-12-28T10:03:07Z',
+    finishedAt: '2026-12-28T10:03:07.078Z', durationMs: 78 }
+  const calls = [done, sent, poll]
+  const entries = calls.flatMap((collab) => [{ kind: 'tool', collab }, { kind: 'thought', text: '检查' }])
+  const { activeLiveCollabIds, liveStartedAtById, unboundLiveCollabs } = selectThreadLiveCollabs(entries, calls, ctx)
+  assert.deepEqual([...activeLiveCollabIds], [poll.id])
+  assert.equal(liveStartedAtById.get(poll.id), sent.startedAt)
+  assert.deepEqual(unboundLiveCollabs, [])
+  const render = (collabs) => renderToStaticMarkup(createElement(CollabRelayGroup, {
+    collabs, hostCtx: ctx, activeLiveCollabIds, liveStartedAtById, focusedTargetKey: `host_linux:${sessionId}`, onJump() {},
+  }))
+  const cards = calls.map((call) => render([call]))
+  assert.equal(cards.filter((html) => html.includes('ks-conduit-comet')).length, 1)
+  assert.match(cards[0], /47\.5s/)
+  assert.match(cards[1], /75ms/)
+  assert.doesNotMatch(cards[0] + cards[1], /运行中|ks-shimmer-bar|role="status"/)
+  assert.match(cards[2], /已查看状态（运行中）/)
+  assert.match(cards[2], /aria-current="true"/)
+  assert.match(cards[2], /<span>全屏查看<\/span>/)
+  const unfocused = renderToStaticMarkup(createElement(CollabRelayGroup, {
+    collabs: [poll], hostCtx: ctx, activeLiveCollabIds, liveStartedAtById, focusedTargetKey: null, onJump() {},
+  }))
+  assert.match(unfocused, /<span>前往查看<\/span>/)
+  const dockFocused = renderToStaticMarkup(createElement(AgentLiveDock, {
+    running: true, local: false, hostCtx: ctx, focusedTargetKey: `host_linux:${sessionId}`, onJumpCollab() {},
+    session: { id: 'parent_1', collabs: [{ ...sent, status: 'running', finishedAt: undefined }], entries: [] },
+  }))
+  assert.match(dockFocused, /<span>全屏查看<\/span>/)
+  assert.match(render([sent, { ...done, id: 'other', targetSessionId: 'other' }]), /全部完成/)
+  assert.equal(poll.startedAt, '2026-12-28T10:03:07Z')
+  const legacy = renderToStaticMarkup(createElement(CollabRelayGroup, {
+    collabs: [sent], hostCtx: idlePeer({ delegateRole: '后端审查', title: '旧标题' }), activeLiveCollabIds,
+  }))
+  assert.match(legacy, /后端审查/)
+  assert.doesNotMatch(legacy, /旧标题/)
+})
+
+test('only missing roles inherit earlier labels or summary roles, including after a second merge', () => {
+  const hostCtx = idlePeer({ delegateRole: '过期角色', title: '真实标题' })
+  const clear = { ...interrupted, status: 'done', targetStatus: 'idle', error: undefined, role: null }
+  const legacy = { ...clear, id: 'legacy', role: undefined, finishedAt: '2026-12-28T10:03:00Z' }
+  const merge = (...events) => mergeCollabTimeline(events, hostCtx)[0].collab
+  assert.equal(resolveCollabTarget(legacy, hostCtx).role, '过期角色')
+  assert.equal(merge(dispatched, legacy).role, dispatched.role)
+  assert.equal(merge(clear, dispatched, legacy).role, null, 'a late-arriving older record cannot undo a newer clear')
+  for (const c of [clear, merge(dispatched, clear), merge(dispatched, clear, legacy), merge(merge(dispatched, clear), legacy)]) {
+    assert.equal(c.role, null)
+    assert.equal(resolveCollabTarget(c, hostCtx).role, null)
+    const html = renderToStaticMarkup(createElement(CollabRelayGroup, { collabs: [c], hostCtx, activeLiveCollabIds: new Set() }))
+    assert.match(html, /真实标题/)
+    assert.doesNotMatch(html, /过期角色|后端审查/)
+  }
+  assert.equal(extractRemoteLinkedSessions({ id: 'parent_1', collabs: [dispatched, clear] }, hostCtx)[0].role, null)
+})
+
+test('workflow preserves an explicit role clear through stale remote and local child summaries', () => {
+  for (const local of [false, true]) {
+    const child = makeSummary({ id: sessionId, delegateRole: 'OLD', parentSessionId: 'parent_1' })
+    const context = local ? { ...ctx, localSessions: [child], peerSessionsByHost: {} } : idlePeer(child)
+    const start = { ...dispatched, scope: local ? 'agent' : 'device' }
+    const clear = { ...interrupted, scope: start.scope, status: 'done', targetStatus: 'idle', role: null, error: undefined }
+    const worker = (...collabs) => buildSessionWorkflowGraph({ id: 'parent_1', collabs }, local ? [child] : [], context, false, false).workers[0]
+    assert.equal(worker(start, clear).role, null)
+    assert.equal(worker({ ...start, role: undefined }).role, 'OLD')
+    if (local) {
+      context.localSessions = []
+      assert.equal(worker(start, clear).role, null)
+      assert.equal(worker({ ...start, role: undefined }).role, 'OLD')
+    }
+  }
+})
+
+test('a refused follow-up cannot restart or fail the linked task before or after peer sync', () => {
+  const refused = { ...interrupted, action: 'send_message', error: 'peer RPC permission denied' }
+  const poll = { ...interrupted, id: 'fresh', status: 'done', targetStatus: 'running', error: undefined,
+    startedAt: '2026-12-28T10:03:00Z', finishedAt: '2026-12-28T10:03:01Z' }
+  for (const context of [ctx, { ...ctx, peerSessionsByHost: {}, peerRunningIdsByHost: {} }]) {
+    const pending = { ...refused, status: 'running', finishedAt: undefined, error: undefined }
+    for (const collabs of [[dispatched, pending], [dispatched, refused], [dispatched, refused, poll]]) {
+      const parent = { id: 'parent_1', collabs }
+      const [worker] = buildSessionWorkflowGraph(parent, [], context, false, false).workers
+      assert.equal(worker.startedAt, dispatched.startedAt)
+      assert.equal(worker.status, 'running')
+      assert.equal(worker.turnCount, 1)
+      const [linked] = extractRemoteLinkedSessions(parent, context)
+      assert.equal(linked.running, true)
+      assert.equal(linked.failed, false)
+    }
+    assert.equal(mergeCollabTimeline([dispatched, refused, poll], context)[0].startedAt, dispatched.startedAt)
+  }
+})
+
+const threadEntries = (...events) => events.flatMap((collab) => [{ kind: 'tool', collab }, { kind: 'thought', text: '检查' }])
+
+test('live polls inherit thread role clears across narrative groups and turn boundaries', () => {
+  const hostCtx = idlePeer({ title: '真实标题', delegateRole: 'OLD' })
+  const nextTurn = Date.parse('2026-12-29')
+  for (const role of [null, '新角色', undefined]) {
+    const sent = { ...dispatched, action: 'send_message', role }
+    for (const status of ['running', 'done']) {
+      const poll = { ...interrupted, status, error: undefined, role: undefined, targetStatus: 'running',
+        finishedAt: status === 'running' ? undefined : interrupted.finishedAt }
+      for (const bound of [[sent, poll], [sent], [poll], []]) {
+        const thread = selectThreadLiveCollabs(threadEntries(...bound), [sent, poll], hostCtx, nextTurn)
+        const collabs = bound.includes(poll) ? [poll] : thread.unboundLiveCollabs
+        const html = renderToStaticMarkup(createElement(CollabRelayGroup, { collabs, hostCtx, ...thread,
+          focusedTargetKey: `host_linux:${sessionId}`, onJump() {} }))
+        assert.match(html, /全屏查看/)
+        if (role !== undefined) assert.doesNotMatch(html, /OLD/)
+        assert.ok(html.includes(role === undefined ? 'OLD' : role ?? '真实标题'))
+        assert.equal(thread.liveRoleById.get(poll.id), role)
+        assert.equal(thread.liveRoleById.has(sent.id), false)
+        assert.equal(poll.role, undefined)
+      }
+    }
+  }
+})
+
+test('settled polls and stop cards retain an explicit role clear despite a stale summary', () => {
+  const sent = { ...dispatched, action: 'send_message', role: null }
+  for (const [action, status] of [['get_session', 'done'], ['stop_session', 'done'], ['get_session', 'error']]) {
+    const hostCtx = idlePeer({ title: '真实标题', delegateRole: 'OLD', failed: status === 'error' })
+    const last = { ...interrupted, action, status, role: undefined, targetStatus: 'idle',
+      error: status === 'error' ? '执行失败' : undefined }
+    for (const bound of [[sent, last], [sent], [last]]) {
+      const thread = selectThreadLiveCollabs(threadEntries(...bound), [sent, last], hostCtx)
+      assert.equal(thread.activeLiveCollabIds.size, 0)
+      const collabs = bound.includes(last) ? [last] : thread.unboundLiveCollabs
+      const html = renderToStaticMarkup(createElement(CollabRelayGroup, { collabs, hostCtx, ...thread }))
+      assert.doesNotMatch(html, /OLD/)
+      assert.match(html, /真实标题/)
+      if (status === 'error') assert.match(html, /执行失败/)
+      assert.equal(thread.liveRoleById.get(last.id), null)
+      assert.equal(thread.liveRoleById.has(sent.id), false)
+    }
+  }
+})
+
+test('a reused child failure stays on its latest card and historical calls retain their own outcome', () => {
+  const hostCtx = idlePeer({ failed: true, updatedAt: '2026-12-28T10:04:00Z' })
+  const first = { ...dispatched, action: 'send_message', targetStatus: 'idle' }
+  const last = { ...first, id: 'second', startedAt: '2026-12-28T10:03:00Z', finishedAt: '2026-12-28T10:03:03Z' }
+  const events = [first, interrupted, last]
+  const thread = selectThreadLiveCollabs(threadEntries(...events), [], hostCtx)
+  const render = (collabs) => renderToStaticMarkup(createElement(CollabRelayGroup, { collabs, hostCtx, ...thread }))
+  assert.doesNotMatch(render([first]), /执行异常|lucide-circle-alert/)
+  assert.match(render([last]), /执行异常/)
+  assert.match(render([first, { ...first, id: 'other', targetSessionId: 'other' }]), /全部完成/)
+  const healthy = idlePeer({ updatedAt: '2026-12-28T10:04:00Z' })
+  const recovered = selectThreadLiveCollabs(threadEntries(...events), [], healthy)
+  const html = renderToStaticMarkup(createElement(CollabRelayGroup, { collabs: [interrupted], hostCtx: healthy, ...recovered }))
+  assert.match(html, /响应超时/)
+})
+
+test('rejected follow-ups stay actionable without taking an accepted live task or its poll clock', () => {
+  const rejected = { ...interrupted, action: 'send_message', error: '协作权限不足，无法派发任务' }
+  const select = (hostCtx, ...calls) => selectThreadLiveCollabs(threadEntries(dispatched, ...calls), [], hostCtx)
+  const thread = select(ctx, rejected)
+  assert.deepEqual(thread.activeLiveCollabIds, new Set([dispatched.id]))
+  const render = (collabs) => renderToStaticMarkup(createElement(CollabRelayGroup, { collabs, hostCtx: ctx, ...thread }))
+  assert.match(render([dispatched]), /后台运行中/)
+  assert.match(render([rejected]), /协作权限不足/)
+  assert.doesNotMatch(render([rejected]), /ks-conduit-comet/)
+  assert.match(render([dispatched, rejected]), /后台运行中/)
+  assert.match(render([dispatched, rejected]), /协作权限不足/)
+  const pending = idlePeer({ pendingCount: 1 })
+  const pendingThread = select(pending, rejected)
+  const rejection = renderToStaticMarkup(createElement(CollabRelayGroup, { collabs: [rejected], hostCtx: pending, ...pendingThread, onJump() {} }))
+  assert.match(rejection, /协作权限不足.*等待确认/)
+  assert.match(rejection, /前往处理/)
+  const poll = { ...interrupted, id: 'new-poll', status: 'done', error: undefined, targetStatus: 'running',
+    startedAt: '2026-12-28T10:03:00Z', finishedAt: '2026-12-28T10:03:01Z' }
+  assert.equal(select(ctx, rejected, poll).liveStartedAtById.get(poll.id), dispatched.startedAt)
+  const lostWait = { ...rejected, error: 'broken pipe' }
+  assert.deepEqual(select(ctx, lostWait).activeLiveCollabIds, new Set([lostWait.id]))
+  const accepted = { ...rejected, dispatchAccepted: true, targetStatus: 'idle', error: '执行失败' }
+  assert.equal(select(ctx, accepted).activeLiveCollabIds.size, 0)
+})
+
+test('an unbound poll stays visible across turns while running or waiting, until an idle result', () => {
+  const first = { ...dispatched, action: 'send_message' }
+  const poll = { ...interrupted, status: 'done', targetStatus: 'running', error: undefined }
+  const next = Date.parse('2026-12-29')
+  for (const context of [ctx, idlePeer({ pendingCount: 1, updatedAt: '2026-12-28T10:04:00Z' })]) {
+    const state = selectThreadLiveCollabs(threadEntries(first), [first, poll], context, next)
+    assert.ok(state.supersededCollabIds.has(first.id))
+    assert.deepEqual(state.activeLiveCollabIds, new Set([poll.id]))
+    assert.deepEqual(state.unboundLiveCollabs.map((c) => c.id), [poll.id])
+    assert.equal(state.liveStartedAtById.get(poll.id), first.startedAt)
+  }
+  const idle = idlePeer({ updatedAt: '2026-12-28T10:04:00Z' })
+  assert.deepEqual(selectThreadLiveCollabs(threadEntries(first), [first, poll], idle, next).unboundLiveCollabs, [])
+})
+
+test('a hidden unbound stop or idle result still supersedes older bound calls on the next turn', () => {
+  const hostCtx = { ...ctx, peerSessionsByHost: {}, peerRunningIdsByHost: {} }
+  const first = { ...dispatched, action: 'send_message' }
+  for (const action of ['stop_session', 'get_session']) {
+    const stop = { ...interrupted, action, status: 'done', error: undefined, targetStatus: 'idle' }
+    const entries = threadEntries(first)
+    assert.deepEqual(selectThreadLiveCollabs(entries, [first], hostCtx).activeLiveCollabIds, new Set([first.id]))
+    const next = selectThreadLiveCollabs(entries, [first, stop], hostCtx, Date.parse('2026-12-29'))
+    assert.deepEqual(next.unboundLiveCollabs, [])
+    assert.equal(next.activeLiveCollabIds.size, 0)
+    assert.ok(next.supersededCollabIds.has(first.id))
+  }
+})
+
+test('thread selection covers pending calls, host aliases, unbound polls and independent local sessions', () => {
+  const alias = { ...interrupted, status: 'done', error: undefined, targetStatus: 'running',
+    targetHost: { ...dispatched.targetHost, hostId: 'dev_linux_1' } }
+  const local = { ...dispatched, id: 'local', scope: 'agent', targetSessionId: 'local_child_1' }
+  const entries = [dispatched, local].map((collab) => ({ kind: 'tool', collab }))
+  const state = selectThreadLiveCollabs(entries, [dispatched, alias], ctx)
+  assert.deepEqual(state.activeLiveCollabIds, new Set([alias.id, local.id]))
+  assert.deepEqual(state.unboundLiveCollabs.map((c) => c.id), [alias.id])
+  const running = { ...alias, id: 'pending', status: 'running', finishedAt: undefined }
+  const alsoRunning = { ...running, id: 'pending2' }
+  const active = selectThreadLiveCollabs([...entries, { kind: 'tool', collab: running }], [alsoRunning], ctx)
+  assert.deepEqual(active.activeLiveCollabIds, new Set([running.id, alsoRunning.id, local.id]))
+  assert.equal(resolveCollabCardState(running, ctx, new Set()).running, true)
+  assert.equal(resolveCollabCardState(dispatched, ctx).running, true)
+  assert.equal(resolveCollabCardState(dispatched, ctx, state.activeLiveCollabIds).jump.liveRunning, true)
+  const stopped = { ...alias, action: 'stop_session', targetStatus: 'idle' }
+  assert.deepEqual(selectThreadLiveCollabs(entries, [stopped], ctx).activeLiveCollabIds, new Set([local.id]))
+  assert.equal(selectThreadLiveCollabs(entries, [alias], ctx, Date.parse('2026-12-29')).unboundLiveCollabs.length, 1)
+  assert.ok(selectThreadLiveCollabs(entries, [running], ctx, Date.parse('2026-12-29')).activeLiveCollabIds.has(running.id))
+})
+
+test('thread selection honors completion order, waiting, explicit rejection and offline targets', () => {
+  const waiting = idlePeer({ questionCount: 1 })
+  const latest = { ...interrupted, status: 'done', error: undefined, targetStatus: 'idle' }
+  const earlier = { ...latest, id: 'earlier', finishedAt: '2026-12-28T10:02:09Z' }
+  const entries = [dispatched, latest, earlier].map((collab) => ({ kind: 'tool', collab }))
+  const { activeLiveCollabIds } = selectThreadLiveCollabs(entries, undefined, waiting)
+  assert.deepEqual(activeLiveCollabIds, new Set([latest.id]))
+  assert.equal(resolveCollabCardState(latest, waiting, activeLiveCollabIds).waiting, true)
+  assert.equal(resolveCollabCardState(earlier, waiting, activeLiveCollabIds).waiting, false)
+  const rejected = { ...earlier, action: 'send_message', status: 'error', error: '权限不足' }
+  const state = resolveCollabCardState(rejected, waiting, activeLiveCollabIds)
+  assert.ok(state.waiting && state.errored && !state.running)
+  assert.equal(selectThreadLiveCollabs(entries, [], ctx).activeLiveCollabIds.size, 0)
+  assert.equal(selectThreadLiveCollabs(entries.slice(0, 1), [], { ...ctx, remotePeers: [] }).activeLiveCollabIds.size, 0)
+})
+
+test('collab jumps focus a different worker, open the already visible target, and ignore native calls', () => {
+  const target = resolveCollabTarget(dispatched, ctx).jump
+  const matchedWorkerKey = `${target.hostId}:${target.sessionId}`
+  const opts = { target, collab: dispatched, matchedWorkerKey }
+  assert.equal(resolveCollabJumpIntent({ ...opts, focusedTargetKey: null }), 'focus-workflow')
+  assert.equal(resolveCollabJumpIntent({ ...opts, focusedTargetKey: `local:${sessionId}` }), 'focus-workflow')
+  assert.equal(resolveCollabJumpIntent({ ...opts, focusedTargetKey: matchedWorkerKey }), 'open-target')
+  assert.equal(resolveCollabJumpIntent({ ...opts, matchedWorkerKey: undefined }), 'open-target')
+  assert.equal(resolveCollabJumpIntent({ ...opts, target: { kind: 'schedules' } }), 'open-target')
+  assert.equal(resolveCollabJumpIntent({ ...opts, collab: { ...dispatched, native: true } }), 'ignore')
+})
+
 test('relay group renders child failures, rejected follow-ups and interrupted waits distinctly', () => {
   const parallel = { ...dispatched, id: 'other', targetSessionId: 'other', targetStatus: 'idle' }
   const render = (event, hostCtx = ctx) => renderToStaticMarkup(createElement(CollabRelayGroup, {
@@ -480,6 +746,8 @@ test('settling a next-day poll cannot rewind a live timer to the previous dispat
   for (const poll of [active, settled, { ...interrupted, startedAt, finishedAt }]) {
     const parent = { ...makeSummary({ id: 'parent_1' }), collabs: [dispatched, poll] }
     const [item] = mergeCollabTimeline(parent.collabs, ctx)
+    const thread = selectThreadLiveCollabs(parent.collabs.map((collab) => ({ kind: 'tool', collab })), [], ctx)
+    assert.equal(thread.liveStartedAtById.get(poll.id), startedAt)
     assert.equal(item.startedAt, startedAt)
     assert.equal(item.collab.startedAt, startedAt)
     assert.equal(resolveCollabTarget(item.collab, ctx).liveRunning, true)

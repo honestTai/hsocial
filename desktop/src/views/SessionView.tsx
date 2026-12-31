@@ -46,6 +46,7 @@ import {
   CollabProbePill,
   CollabRelayGroup,
   DeviceHopBanner,
+  type CollabRelayProps,
   type DeviceHopNotice,
 } from '../components/CollabRelayCard'
 import { ArtifactCard, ChatImage } from '../components/SessionPreviews'
@@ -58,8 +59,9 @@ import {
   extractRemoteLinkedSessions,
   isDelegationRequestCurrent,
   isRichCollabAction,
-  mergeCollabTimeline,
+  resolveCollabJumpIntent,
   resolveRemoteOriginJump,
+  selectThreadLiveCollabs,
   setPendingWorkflowSelection,
   switchDelegationSession,
   type CollabHostContext,
@@ -751,7 +753,7 @@ const TurnStepsBlock = memo(function TurnStepsBlock({
   turnFinished,
   turnPhase,
   datasetsById,
-  collabHostCtx,
+  collabViewProps,
   onJumpCollabTarget,
   onOpenHostSession,
   onInspectDataset,
@@ -770,7 +772,7 @@ const TurnStepsBlock = memo(function TurnStepsBlock({
   turnFinished: boolean
   turnPhase: TurnPhase
   datasetsById: Map<string, CollectedDataset>
-  collabHostCtx: CollabHostContext
+  collabViewProps: CollabRelayProps
   onJumpCollabTarget?: (target: CollabJumpTarget, collab: import('../types').CollabMeta) => void
   onOpenHostSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
   onInspectDataset: (datasetId: string) => void
@@ -929,7 +931,7 @@ const TurnStepsBlock = memo(function TurnStepsBlock({
                   <CollabRelayGroup
                     key={step.id}
                     collabs={step.collabs}
-                    hostCtx={collabHostCtx}
+                    {...collabViewProps}
                     onJump={onJumpCollabTarget}
                     onOpenSession={onOpenHostSession}
                   />
@@ -964,7 +966,7 @@ const TurnStepsBlock = memo(function TurnStepsBlock({
           <div className="mt-1.5">
             <CollabRelayGroup
               collabs={surfacedRichCollabs}
-              hostCtx={collabHostCtx}
+              {...collabViewProps}
               compact
               onJump={onJumpCollabTarget}
               onOpenSession={onOpenHostSession}
@@ -1609,27 +1611,10 @@ export function SessionView({
     () => resolveRemoteOriginJump(session.remoteOrigin, effectiveCollabHostCtx),
     [session.remoteOrigin, effectiveCollabHostCtx],
   )
-  const unboundLiveCollabs = useMemo(() => {
-    if (!session.collabs?.length) return []
-    const boundIds = new Set<string>()
-    const boundTurnKeys = new Set<string>()
-    for (const e of activeEntries) {
-      if (e.kind === 'tool' && e.collab?.id) {
-        boundIds.add(e.collab.id)
-        if ((Date.parse(e.collab.startedAt) || 0) >= lastUserAt - 2000) {
-          boundTurnKeys.add(collabMergeKey(e.collab, effectiveCollabHostCtx))
-        }
-      }
-    }
-    const candidates = session.collabs.filter(
-      (c) =>
-        !boundIds.has(c.id) &&
-        isRichCollabAction(c) &&
-        (Date.parse(c.startedAt) || 0) >= lastUserAt - 2000 &&
-        (!boundTurnKeys.has(collabMergeKey(c, effectiveCollabHostCtx)) || c.status === 'running'),
-    )
-    return mergeCollabTimeline(candidates, effectiveCollabHostCtx).map((item) => item.collab)
-  }, [session.collabs, activeEntries, lastUserAt, effectiveCollabHostCtx])
+  const { unboundLiveCollabs, activeLiveCollabIds, supersededCollabIds, liveStartedAtById, liveRoleById } = useMemo(
+    () => selectThreadLiveCollabs(activeEntries, session.collabs, effectiveCollabHostCtx, lastUserAt),
+    [activeEntries, session.collabs, effectiveCollabHostCtx, lastUserAt],
+  )
 
   const suppressedLiveCollabKeys = useMemo(() => {
     if (showFollowBtn || unboundLiveCollabs.length === 0) return undefined
@@ -1768,27 +1753,6 @@ export function SessionView({
     [sessionCompositeKey, workflowGraph.workers],
   )
 
-  const handleCollabCardJump = useCallback(
-    (target: CollabJumpTarget, collab: import('../types').CollabMeta) => {
-      if (collab.native === true) return
-      if (target.kind === 'session') {
-        const key = `${target.hostId}:${target.sessionId}`
-        const matched = workflowGraph.workers.find(
-          (w) => w.key === key || (w.hostId === target.hostId && w.sessionId === target.sessionId),
-        )
-        if (matched) {
-          dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
-          handleUserSelectWorkflowNode(matched.key)
-          setRightSplitMode('workflow')
-          setWorkflowSplitOpen(true)
-          return
-        }
-      }
-      onJumpCollabTarget?.(target, collab)
-    },
-    [handleUserSelectWorkflowNode, onJumpCollabTarget, sessionCompositeKey, workflowGraph.workers],
-  )
-
   const handleStartWorkflowSplitDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const container = splitContainerRef.current
@@ -1831,6 +1795,28 @@ export function SessionView({
       : showPreviewSplit
         ? 'preview'
         : 'workflow'
+  const focusedTargetKey = showWorkflowSplit && activeRightMode === 'workflow' ? selectedWorkflowNodeKey : null
+  const collabViewProps = useMemo(() => ({
+    hostCtx: effectiveCollabHostCtx, activeLiveCollabIds, supersededCollabIds, liveStartedAtById, liveRoleById, focusedTargetKey,
+  }), [effectiveCollabHostCtx, activeLiveCollabIds, supersededCollabIds, liveStartedAtById, liveRoleById, focusedTargetKey])
+  const handleCollabCardJump = useCallback(
+    (target: CollabJumpTarget, collab: import('../types').CollabMeta) => {
+      const matched = target.kind === 'session' ? workflowGraph.workers.find(
+        (w) => w.key === `${target.hostId}:${target.sessionId}` || (w.hostId === target.hostId && w.sessionId === target.sessionId),
+      ) : undefined
+      const intent = resolveCollabJumpIntent({ target, collab, matchedWorkerKey: matched?.key, focusedTargetKey })
+      if (intent === 'ignore') return
+      if (intent === 'focus-workflow' && matched) {
+        dismissedWorkflowSessionsRef.current.delete(sessionCompositeKey)
+        handleUserSelectWorkflowNode(matched.key)
+        setRightSplitMode('workflow')
+        setWorkflowSplitOpen(true)
+        return
+      }
+      onJumpCollabTarget?.(target, collab)
+    },
+    [focusedTargetKey, handleUserSelectWorkflowNode, onJumpCollabTarget, sessionCompositeKey, workflowGraph.workers],
+  )
   const workflowRightPaneWidth = Math.max(
     380,
     Math.min(
@@ -2030,7 +2016,7 @@ export function SessionView({
                         turnPhase={isLast ? turnPhase : 'idle'}
                         live={isLast && running ? liveInfo : undefined}
                         datasetsById={datasetsById}
-                        collabHostCtx={effectiveCollabHostCtx}
+                        collabViewProps={collabViewProps}
                         onJumpCollabTarget={handleCollabCardJump}
                         onOpenHostSession={onOpenHostSession}
                         onInspectDataset={onInspectDatasetInBoard}
@@ -2278,7 +2264,7 @@ export function SessionView({
           {unboundLiveCollabs.length > 0 && (
             <CollabRelayGroup
               collabs={unboundLiveCollabs}
-              hostCtx={effectiveCollabHostCtx}
+              {...collabViewProps}
               onJump={handleCollabCardJump}
               onOpenSession={onOpenHostSession}
             />
@@ -2340,7 +2326,7 @@ export function SessionView({
             session={session}
             running={running}
             local={executionHostId === 'local'}
-            hostCtx={effectiveCollabHostCtx}
+            {...collabViewProps}
             suppressedCollabKeys={suppressedLiveCollabKeys}
             onJumpCollab={handleCollabCardJump}
             onOpenPanel={onOpenPanel}

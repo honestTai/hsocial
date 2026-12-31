@@ -4,7 +4,7 @@ import {
   formatModelShortName,
   isAcceptedDispatchEvent,
   isOwnedChildSession,
-  isRichCollabAction,
+  isSessionLifecycleEvent,
   mergeCollabTimeline,
   resolveClientHostKey,
   resolveCollabTarget,
@@ -13,7 +13,6 @@ import {
 import type {
   AcpSessionDetail,
   AcpSessionSummary,
-  CollabAction,
   RemotePeerSummary,
 } from '../../../types.ts'
 
@@ -73,13 +72,6 @@ export interface WorkflowGraphSnapshot {
   hasMultiDevice: boolean
   hasMultiAgent: boolean
 }
-
-const WORKFLOW_SESSION_ACTIONS: ReadonlySet<CollabAction> = new Set([
-  'start_session',
-  'send_message',
-  'get_session',
-  'stop_session',
-])
 
 function formatTransportLabel(
   hostId: string,
@@ -246,7 +238,7 @@ export function buildSessionWorkflowGraph(
     workerMap.set(node.key, {
       ...existing,
       ...node,
-      role: node.role || existing.role,
+      role: node.role !== undefined ? node.role : existing.role,
       title: node.title || existing.title,
       modelId: nextModelId,
       effort: nextEffort,
@@ -262,9 +254,7 @@ export function buildSessionWorkflowGraph(
 
   // 1) Extract merged session-scoped collabs genuinely dispatched by or owned by this session.
   // Standalone read-only get_session / stop_session calls against foreign or ancestor sessions are ignored.
-  const rawCollabs = (session.collabs ?? []).filter(
-    (c) => isRichCollabAction(c) && WORKFLOW_SESSION_ACTIONS.has(c.action),
-  )
+  const rawCollabs = (session.collabs ?? []).filter(isSessionLifecycleEvent)
   const merged = mergeCollabTimeline(rawCollabs, hostCtx)
 
   for (const item of merged) {
@@ -395,7 +385,7 @@ export function buildSessionWorkflowGraph(
       effort,
       modelLabel,
       title: resolved.title || summary?.title || c.role || formatAgentShortName(agentId),
-      role: c.role || summary?.delegateRole || null,
+      role: c.role === undefined && !summary ? undefined : resolved.role,
       status: summarizeNodeStatus({
         running: effectiveRunning,
         waiting: effectiveWaiting,
@@ -521,7 +511,8 @@ export function buildSessionWorkflowGraph(
         effort: child.effort ?? null,
         modelLabel: formatModelShortName(child.modelId, child.effort) || undefined,
         title: child.title,
-        role: child.delegateRole || null,
+        // A child may reach this list before the host summary. Only fill a missing role.
+        role: existing?.role === undefined ? child.delegateRole ?? null : undefined,
         status: summarizeNodeStatus({
           running: existingFresherIdle ? false : (isRun || existingFresherRunning),
           waiting: isWait,

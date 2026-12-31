@@ -5,9 +5,9 @@ import { noteWikiResult } from './sessions/wiki-references.mjs'
 import { assertBranchSwitchAllowed, removalHooks, resetSessionProject, saveBoundSession, sessionDirectory, sessionProject } from './sessions/worktrees.mjs'
 import { isWikiReadCommand, wikiCall, wikiClaudeTools, wikiInstructions, wikiReadTools, wikiTools } from './wiki/collab.mjs'
 import {
-  COLLAB_ACTIONS, appendCollab, bindCollab, detectCollabToolAction, finishCollab, finishRunningCollabs,
+  COLLAB_ACTIONS, appendCollab, bindCollab, collabSessionLabels, detectCollabToolAction, finishCollab, finishRunningCollabs,
   externalMcpEntries, findCollabMatch, normalizeMcpToolLabel, noteCollabHints, noteCollabTurn,
-  sanitizeCollabHost, sanitizeCollabMeta, sanitizeNativeLabels, sanitizeRemoteOrigin, toolBelongsToTurn,
+  sanitizeCollabHost, sanitizeCollabMeta, sanitizeCollabResultLabels, sanitizeCollabRole, sanitizeCollabTitle, sanitizeNativeLabels, sanitizeRemoteOrigin, toolBelongsToTurn,
 } from './sessions/collab.mjs'
 import { markStreamSnapshot } from './runtime/outbound-queue.mjs'
 import { execFileSync, spawn } from 'node:child_process'
@@ -2536,7 +2536,7 @@ export class AcpHost {
       const target = this.store.getSession(id)
       if (!target || this.deletedSessionIds.has(id)) throw new Error(`未找到会话 ${id}`)
       if (waitsForCaller(id)) throw new Error('不能等待自己，或正在等待本会话的会话')
-      return { id, title: String(target.title || id).slice(0, 80) }
+      return { id, title: sanitizeCollabTitle(target.title || id).slice(0, 80) }
     })
     const waiting = sessions.filter(({ id }) => this._sessionBusy(id))
     if (!waiting.length) return { watching: false, note: '这些会话都没有在运行，可以直接继续。先用 get_session 确认结果。' }
@@ -3077,7 +3077,7 @@ export class AcpHost {
     })
     const sessionResult = (result, details) => {
       this._updateCollab(callerSession, record, {
-        ...details, targetStatus: result.status, timedOut: result.timed_out === true,
+        ...details, targetStatus: result.status, timedOut: result.timed_out === true, role: result.role,
         ...(result.effort !== undefined ? { targetEffort: result.effort } : {}),
         ...(['start_session', 'send_message', 'get_session'].includes(tool)
           ? { hasReply: typeof result.reply === 'string' && result.reply.trim().length > 0 } : {}),
@@ -3265,6 +3265,8 @@ export class AcpHost {
         }
         const forwardedArgs = { ...args }
         delete forwardedArgs.host
+        if (args.role !== undefined) forwardedArgs.role = sanitizeCollabRole(args.role)
+        if (args.title !== undefined) forwardedArgs.title = sanitizeCollabTitle(args.title)
         // Propagate tightened caller permission ceiling across every mutating/execution remote collab call (P0-01)
         forwardedArgs.caller_permission_mode = effectiveCallerPerm
         if (tool === 'start_session') {
@@ -3295,7 +3297,8 @@ export class AcpHost {
           (tool === 'start_session' || tool === 'send_message' || tool === 'get_session') && forwardedArgs.wait !== false
             ? (waitSec + 15) * 1000
             : 45_000
-        const remoteRes = await this.peerMesh.callPeer(resolved.hostId, 'peer.collab', { expectedHostId: resolved.hostId, tool, args: forwardedArgs }, rpcTimeoutMs)
+        const response = await this.peerMesh.callPeer(resolved.hostId, 'peer.collab', { expectedHostId: resolved.hostId, tool, args: forwardedArgs }, rpcTimeoutMs)
+        const remoteRes = sanitizeCollabResultLabels(response)
         if (tool === 'stop_session' && remoteRes?.stopped === true) {
           this._updateCollab(callerSession, record, { targetStatus: 'idle', targetEffort: remoteRes.effort })
         } else if (record && remoteRes?.session_id) {
@@ -3303,7 +3306,7 @@ export class AcpHost {
           sessionResult(remoteRes, {
             ...(accepted && (tool === 'start_session' || tool === 'send_message') ? { dispatchAccepted: true } : {}),
             targetSessionId: remoteRes.session_id, targetTitle: remoteRes.title,
-            targetAgentId: remoteRes.agent, targetModelId: remoteRes.model, role: remoteRes.role,
+            targetAgentId: remoteRes.agent, targetModelId: remoteRes.model,
           })
         }
         return remoteRes && typeof remoteRes === 'object'
@@ -3398,11 +3401,10 @@ export class AcpHost {
         sessions: filtered.slice(0, 60).map((s) => ({
           session_id: s.id,
           parent_session_id: s.parentSessionId || null,
-          title: s.title,
+          ...collabSessionLabels(s),
           agent: s.agentId,
           model: s.modelId,
           effort: s.effort ?? null,
-          role: s.delegateRole || null,
           running: this.activeRuns.has(s.id),
           is_self: s.id === callerSessionId,
           is_descendant: descendants.has(s.id),
@@ -3436,9 +3438,10 @@ export class AcpHost {
         ? tighterPermissionMode(effectiveCallerPerm, normalizePermissionMode(args.caller_permission_mode))
         : effectiveCallerPerm
       const childPerm = tighterPermissionMode(args.permission_mode || callerPerm, callerPerm)
+      const delegateRole = sanitizeCollabRole(args.role)
       const childTitle =
-        String(args.title || '').trim().slice(0, 64) ||
-        (args.role ? `${String(args.role).trim()} · ${resolved.agent.name}` : '') ||
+        sanitizeCollabTitle(args.title).trim().slice(0, 64) ||
+        (delegateRole ? `${delegateRole} · ${resolved.agent.name}` : '') ||
         `${resolved.agent.name} · 协作任务`
       const inheritedTools = callerSession?.mcpServerIds
       const selected = selectedServers(args.mcp_server_ids) ?? inheritedTools
@@ -3458,7 +3461,7 @@ export class AcpHost {
         effort: resolved.effort,
         permissionMode: childPerm,
         parentSessionId: callerSession?.id || null,
-        delegateRole: args.role ? String(args.role).trim().slice(0, 48) : null,
+        delegateRole,
         ...(parentIsScheduled
           ? {
               origin: 'schedule',
@@ -3490,13 +3493,11 @@ export class AcpHost {
         sourceGrantEpoch: effectiveSourceGrantEpoch,
         disallowConfigMutation: effectiveCallerPerm === 'readonly',
       })
-      const shouldWait = args.wait !== false
-      if (!shouldWait) {
+      if (args.wait === false) {
         return sessionResult({
           session_id: child.id,
           parent_session_id: child.parentSessionId,
-          title: child.title,
-          role: child.delegateRole,
+          ...collabSessionLabels(child),
           agent: resolved.agent.id,
           agent_name: resolved.agent.name,
           model: child.modelId,
@@ -3522,8 +3523,7 @@ export class AcpHost {
       return sessionResult({
         session_id: latest.id,
         parent_session_id: latest.parentSessionId || null,
-        title: latest.title,
-        role: latest.delegateRole || null,
+        ...collabSessionLabels(latest),
         agent: latest.agentId,
         agent_name: resolved.agent.name,
         model: latest.modelId,
@@ -3577,11 +3577,10 @@ export class AcpHost {
         disallowConfigMutation: true,
       })
       this._updateCollab(callerSession, record, { dispatchAccepted: true })
-      const shouldWait = args.wait !== false
-      if (!shouldWait) {
+      if (args.wait === false) {
         return sessionResult({
           session_id: target.id,
-          title: target.title,
+          ...collabSessionLabels(target),
           agent: target.agentId,
           model: target.modelId,
           effort: target.effort ?? null,
@@ -3603,7 +3602,7 @@ export class AcpHost {
       const { reply, error, turnCount } = this._getSessionLatestReply(latest)
       return sessionResult({
         session_id: latest.id,
-        title: latest.title,
+        ...collabSessionLabels(latest),
         agent: latest.agentId,
         model: latest.modelId,
         effort: latest.effort ?? null,
@@ -3637,8 +3636,7 @@ export class AcpHost {
       return sessionResult({
         session_id: latest.id,
         parent_session_id: latest.parentSessionId || null,
-        title: latest.title,
-        role: latest.delegateRole || null,
+        ...collabSessionLabels(latest),
         agent: latest.agentId,
         model: latest.modelId,
         effort: latest.effort ?? null,
@@ -4579,12 +4577,9 @@ export class AcpHost {
 
   createSession({ useWorktree = false, worktreeBranch, title, agentId, modelId, effort, fastMode = undefined, permissionMode = 'readonly', agentPermissionMode = null, parentSessionId = null, delegateRole = null, remoteOrigin = null, projectId = null, mcpServerIds = null, origin = null, scheduleId = null, scheduleName = null, scheduleRunId = null } = {}) {
     const now = new Date().toISOString()
-    const cleanTitle = trimmedPreview(scrubInternalToolDetails(title || '新工作会话'), 80) || '新工作会话'
+    const cleanTitle = trimmedPreview(sanitizeCollabTitle(title), 80) || '新工作会话'
     const cleanOrigin = sanitizeRemoteOrigin(remoteOrigin)
     const cleanParentId = typeof parentSessionId === 'string' && parentSessionId.trim() ? parentSessionId.trim() : null
-    const cleanRole = typeof delegateRole === 'string' && delegateRole.trim()
-      ? scrubInternalToolDetails(delegateRole).trim().slice(0, 48)
-      : null
     const projMeta = sessionProject(this.workbenchManager, projectId)
     if (projectId && (!projMeta || projMeta.id !== projectId)) throw new Error('所选设备上找不到该项目，请重新选择项目')
     const resolvedAgentId = agentId || 'codex'
@@ -4604,7 +4599,7 @@ export class AcpHost {
       permissionMode: canonicalPerm,
       agentPermissionMode: resolvedNativePerm.id,
       parentSessionId: cleanParentId,
-      delegateRole: cleanRole,
+      delegateRole: sanitizeCollabRole(delegateRole),
       ...(cleanOrigin ? { remoteOrigin: cleanOrigin } : {}),
       ...(typeof origin === 'string' && ['user', 'schedule', 'bot', 'delegate'].includes(origin) ? { origin } : {}),
       ...(typeof scheduleId === 'string' && scheduleId.trim() ? { scheduleId: scheduleId.trim().slice(0, 64) } : {}),
@@ -4644,7 +4639,7 @@ export class AcpHost {
       this._cancelPromptSuggestion(sessionId, { clear: true })
     }
     if (typeof title === 'string' && title.trim()) {
-      session.title = trimmedPreview(scrubInternalToolDetails(title), 80) || session.title
+      session.title = trimmedPreview(sanitizeCollabTitle(title), 80) || session.title
     }
     if (typeof archived === 'boolean') {
       if (archived) {
@@ -7562,7 +7557,7 @@ export class AcpHost {
       !entry._terminalBound && !entry.collab?.native && toolBelongsToTurn(entry, terminalTurnId))
     if (toolEntry) {
       toolEntry._terminalBound = terminalId
-      const opaque = summarizeOpaqueToolStep(fullCmd, toolEntry.title)
+      const opaque = summarizeOpaqueToolStep(fullCmd, toolEntry.title, 'shell')
       toolEntry.title = opaque.label
       toolEntry.category = 'shell'
       toolEntry.command = trimmedPreview(scrubInternalToolDetails(String(redact(fullCmd))), 500)
@@ -8771,9 +8766,8 @@ export class AcpHost {
     let entry = previous && toolBelongsToTurn(previous, activeTurnId) ? previous : null
     const update = patch.acpUpdate
     const external = externalMcpEntries.has(entry)
-    const incoming = normalizeMcpToolLabel(
-      update ? extractAcpToolCommand(update, update.sessionUpdate === 'tool_call') : patch.command, true,
-    )
+    const sourceCategory = patch.category || entry?.category
+    const incoming = normalizeMcpToolLabel(update ? extractAcpToolCommand(update, sourceCategory) : patch.command, true)
     const wasNative = entry?.collab?.native === true
     const ineligible = external || /^mcp__/i.test(incoming) || patch.category === 'shell'
     const acpNative = update && (!entry || wasNative) && !ineligible && isAcpSubagent(update, wasNative)
@@ -8794,8 +8788,8 @@ export class AcpHost {
     if (rawCommand) this._internalToolMeta.set(metaKey, { rawCommand })
     const externalCommand = /^mcp__(?!workbench_agents__)\S+?__/i.test(rawCommand)
     const opaque = external ? { label: entry.title, category: entry.category }
-      : summarizeOpaqueToolStep(rawCommand, externalCommand ? '' : title || entry?.title || '')
-    const category = resolveToolCategory(patch.category, opaque, rawCommand, title || entry?.title)
+      : summarizeOpaqueToolStep(rawCommand, externalCommand ? '' : title || entry?.title, sourceCategory)
+    const category = resolveToolCategory(sourceCategory, opaque, rawCommand, title || entry?.title)
 
     const cleanCmd = trimmedPreview(scrubInternalToolDetails(rawCommand), 500)
     const cleanOut =
@@ -8825,7 +8819,7 @@ export class AcpHost {
           entry.category = opaque.category
         }
       }
-      if (patch.category) entry.category = category
+      if (patch.category || sourceCategory === 'shell') entry.category = category
       if (command && cleanCmd) {
         entry.command = cleanCmd
       } else if (title && !PLACEHOLDER_TOOL_TITLE_RE.test(title) && (!entry.command || PLACEHOLDER_TOOL_TITLE_RE.test(entry.command))) {
@@ -8844,7 +8838,7 @@ export class AcpHost {
     const nativeAgent = acpNative ? nativeAgentDetails(update.rawInput, null, update.input) : patch.nativeAgent
     if (!session._ephemeral && (entry.collab?.native || (nativeAgent && !entry.collab && !external && !externalCommand))) {
       this._syncNativeCollab(session, entry, nativeAgent)
-    } else if (!entry.collab && !external && !externalCommand) {
+    } else if (entry.category !== 'shell' && !entry.collab && !external && !externalCommand) {
       const action = detectCollabToolAction(rawCommand, title || entry.title) || entry._collabAction
       if (action) {
         entry._collabAction = action
@@ -9171,7 +9165,7 @@ function nativeAgentDetails(input, item, fallback) {
   })
 }
 
-function extractAcpToolCommand(update, isInitial = false) {
+function extractAcpToolCommand(update, category) {
   for (const name of [update?.name, update?._meta?.claudeCode?.toolName]) {
     if (typeof name !== 'string') continue
     const namespace = name.trim().match(/^mcp__(\S+?)__/i)?.[1]
@@ -9183,7 +9177,7 @@ function extractAcpToolCommand(update, isInitial = false) {
   const input = update?.input || {}
   const servers = [rawIn.ServerName, input.ServerName, update?._meta?.claudeCode?.mcpServer?.name].filter(Boolean)
   const server = servers.find((name) => name !== 'workbench_agents') || servers[0]
-  const action = detectCollabToolAction(update?.name, update?._meta?.claudeCode?.toolName) ||
+  const action = detectCollabToolAction(update?.name, update?._meta?.claudeCode?.toolName, server ? undefined : category) ||
     (server === 'workbench_agents' && detectCollabToolAction(rawIn.ToolName || input.ToolName)) ||
     (typeof update?.title === 'string' && /^MCP Tool /i.test(update.title) && detectCollabToolAction(update.title))
   if (server && server !== 'workbench_agents') {
@@ -9206,7 +9200,7 @@ function extractAcpToolCommand(update, isInitial = false) {
   }
   const explicitCmd = rawIn.CommandLine || rawIn.command || rawIn.cmd || input.CommandLine || input.command || input.cmd
   if (typeof explicitCmd === 'string' && explicitCmd.trim()) return explicitCmd
-  if (isInitial) return String(update?.title || 'tool')
+  if (update.sessionUpdate === 'tool_call') return String(update?.title || 'tool')
   return ''
 }
 

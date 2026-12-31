@@ -1,5 +1,5 @@
 import { sessionMetadata } from './metadata.mjs'
-import { detectCollabToolAction, normalizeMcpToolLabel, sanitizeCollabMeta, sessionCollabFields } from './collab.mjs'
+import { detectCollabToolAction, hasMcpIdentity, normalizeMcpToolLabel, sanitizeCollabMeta, sanitizeCollabRole, sanitizeCollabTitle, sessionCollabFields } from './collab.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { redact } from '../../../dist/core/log.js'
 import { clientArtifacts } from '../artifacts.mjs'
@@ -98,17 +98,14 @@ export function sanitizeStoredErrorText(text) {
  */
 export const PLACEHOLDER_TOOL_TITLE_RE = /^(?:terminal|preparing file(?:\.\.\.|…)?|tool|执行工具)$/i
 
-const MCP_TOOL_RE = /^(?:mcp__|MCP\s+Tool\b|MCP\s*[·:]|workbench_agents__|call_mcp_tool\b)/i
-
-// Some ACP clients use execute for every MCP invocation, including read-only polls.
 export function resolveToolCategory(category, step, command, title) {
-  if (category === 'shell' && (MCP_TOOL_RE.test(command) || MCP_TOOL_RE.test(title) || detectCollabToolAction(command, title))) {
+  if (category === 'shell' && hasMcpIdentity(command, title)) {
     return step.category
   }
   return category || step.category
 }
 
-export function summarizeOpaqueToolStep(rawCommand = '', rawTitle = '') {
+export function summarizeOpaqueToolStep(rawCommand = '', rawTitle = '', category) {
   const commandText = String(redact(rawCommand || ''))
   const titleText = String(redact(rawTitle || ''))
   const cmd = commandText.trim()
@@ -130,7 +127,7 @@ export function summarizeOpaqueToolStep(rawCommand = '', rawTitle = '') {
   if (/^(?:grep|glob|find|rg|search|list_dir|ls|dir|find_by_name|grep_search)\b/i.test(primary)) {
     return { label, category: 'search' }
   }
-  const action = detectCollabToolAction(cmd, title)
+  const action = detectCollabToolAction(cmd, title, category)
   if (action === 'list_targets') return { label: '查看在线设备', category: 'verify' }
   if (action === 'list_workspace') return { label: '查看工作区', category: 'verify' }
   if (action === 'send_attachment') return { label: '跨设备发送附件', category: 'task' }
@@ -151,7 +148,7 @@ export function summarizeOpaqueToolStep(rawCommand = '', rawTitle = '') {
     const m = primary.match(/^mcp__([a-z0-9_-]+)__([a-z0-9_-]+)/i)
     return { label: `MCP · ${m[1]} / ${m[2]}`, category: 'mcp' }
   }
-  if (MCP_TOOL_RE.test(cmd) || MCP_TOOL_RE.test(title)) return { label, category: 'mcp' }
+  if (hasMcpIdentity(cmd, title)) return { label, category: 'mcp' }
   if (/^(?:bash|sh|zsh|powershell|pwsh|cmd|git|npm|npx|pnpm|yarn|node|cargo|rustc|python|pytest|go|make)\b/i.test(primary)) {
     return { label, category: 'shell' }
   }
@@ -284,7 +281,7 @@ function projectEntry(entry) {
     const cleanCommand = trimmedPreview(scrubInternalToolDetails(normalizeMcpToolLabel(entry.command)), 500)
     const cleanTitle = normalizeMcpToolLabel(entry.title || '')
     const cleanOutput = toolOutputTail(scrubInternalToolDetails(entry.output))
-    const step = summarizeOpaqueToolStep(cleanCommand, cleanTitle)
+    const step = summarizeOpaqueToolStep(cleanCommand, cleanTitle, entry.category)
     return {
       id: entry.id,
       kind: 'tool',
@@ -427,7 +424,7 @@ export function sanitizeSessionForClient(session) {
     id: String(session.id || ''),
     ...sessionCollabFields(session),
     ...(suggestedReplies.length ? { suggestedReplies } : {}),
-    title: scrubInternalToolDetails(session.title || ''),
+    title: sanitizeCollabTitle(session.title),
     agentId: String(session.agentId || ''),
     modelId: String(session.modelId || ''),
     effort: session.effort ?? null,
@@ -447,7 +444,7 @@ export function sanitizeSessionForClient(session) {
       ? { lastRemoteAgentId: session.lastRemoteAgentId.trim().slice(0, 48) }
       : {}),
     parentSessionId: session.parentSessionId || null,
-    delegateRole: session.delegateRole || null,
+    delegateRole: sanitizeCollabRole(session.delegateRole),
     ...(typeof session.origin === 'string' && session.origin ? { origin: session.origin } : {}),
     ...(typeof session.scheduleId === 'string' && session.scheduleId ? { scheduleId: session.scheduleId } : {}),
     ...(typeof session.scheduleName === 'string' && session.scheduleName ? { scheduleName: scrubInternalToolDetails(session.scheduleName) } : {}),
@@ -465,7 +462,7 @@ export function sanitizeSessionForClient(session) {
     ...(sanitizePlan(session.plan) ? { plan: sanitizePlan(session.plan) } : {}),
     ...(session.artifacts?.length ? { artifacts: clientArtifacts(session) } : {}),
     ...(backgroundTasks(session).length ? { background: backgroundTasks(session) } : {}),
-    ...(session.watch ? { watch: { at: session.watch.at, prompt: scrubInternalToolDetails(session.watch.prompt), sessions: session.watch.sessions.map(({ id, title }) => ({ id, title: scrubInternalToolDetails(title) })) } } : {}),
+    ...(session.watch ? { watch: { at: session.watch.at, prompt: scrubInternalToolDetails(session.watch.prompt), sessions: session.watch.sessions.map(({ id, title }) => ({ id, title: sanitizeCollabTitle(title) })) } } : {}),
     entries,
     queuedPrompts: Array.isArray(session.queuedPrompts)
       ? session.queuedPrompts.map((q) => ({

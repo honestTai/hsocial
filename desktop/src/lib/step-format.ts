@@ -5,15 +5,58 @@ import type { AcpEntry, CollabMeta } from '../types'
 export type ToolStep = Extract<AcpEntry, { kind: 'tool' }>
 export type StepKind = 'read' | 'edit' | 'search' | 'shell' | 'web' | 'tool'
 
-/** Strip shell launchers so the step shows the command that actually ran. */
-export function unwrapShellCommand(cmd: string): string {
-  const m = cmd.match(/^(?:\/(?:usr\/)?bin\/)?(?:ba|z|fi)?sh\s+-l?c\s+(['"])([\s\S]*)\1\s*$/)
-  if (m) return m[2].replace(m[1] === '"' ? /\\"/g : /'\\''/g, m[1]).trim()
+const baseName = (path: string) => path.replace(/["'`]/g, '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
+const POSIX_LAUNCH = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z|fi)?sh\s+-l?c\s+(['"])/
+const PS_LAUNCH = /^("[^"]+"|'[^']+'|\S+)\s+(?:-(?:NoProfile|NonInteractive|NoLogo|NoExit|ExecutionPolicy\s+\w+)\s+)*-(?:Command|c)\s+(['"])/i
+const PS_SYNTAX = /(?:^|[;\n])\s*(?:\$[\w:]+\s*=|\[Console\]::|(?:(?:Set|Get|Write|Remove|New|Join|Resolve|Split)-[a-z]+|sl)\b|(?:cd|pushd)\s+['"]?[a-z]:\\)/i
 
-  const ps = cmd.match(/^("[^"]+"|'[^']+'|\S+)\s+(?:-(?:NoProfile|NonInteractive|NoLogo|NoExit|ExecutionPolicy\s+\w+)\s+)*-(?:Command|c)\s+(['"])([\s\S]*)\2\s*$/i)
-  if (!ps || !/^(?:pwsh|powershell)(?:\.exe)?$/i.test(baseName(ps[1]))) return cmd
-  // Decode just one quoting layer. In particular, never interpret Windows path segments as \n or \t.
-  return (ps[2] === '"' ? ps[3].replace(/\\(["\\])/g, '$1') : ps[3].replace(/''/g, "'")).trim()
+type ShellDialect = 'posix' | 'powershell' | 'auto'
+
+/** Read one quoted launcher argument, decoding only its outer quoting layer. */
+function wrapperBody(body: string, quote: string, dialect: Exclude<ShellDialect, 'auto'>) {
+  const powershell = dialect === 'powershell'
+  const singleEscape = powershell ? "''" : "'\\''"
+  let script = ''
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]
+    const next = body[i + 1]
+    if (quote === "'" && body.startsWith(singleEscape, i)) {
+      script += quote
+      i += singleEscape.length - 1
+    } else if (quote === '"' && (ch === '\\' || (powershell && ch === '`')) && (next === quote || next === ch)) {
+      script += next
+      i++
+    } else if (ch === quote) {
+      return { script, tail: body.slice(i + 1) }
+    } else {
+      script += ch
+    }
+  }
+  return { script, tail: null }
+}
+
+function shellSource(raw: string) {
+  const cmd = raw.trim()
+  const original = { script: cmd, dialect: 'auto' as const, chained: false }
+  const posix = POSIX_LAUNCH.exec(cmd)
+  const launcher = posix ?? PS_LAUNCH.exec(cmd)
+  if (!launcher || (!posix && !/^(?:pwsh|powershell)(?:\.exe)?$/i.test(baseName(launcher[1])))) return original
+
+  const dialect: ShellDialect = posix ? 'posix' : 'powershell'
+  const { script, tail } = wrapperBody(cmd.slice(launcher[0].length), launcher.at(-1)!, dialect)
+  if (tail !== null) {
+    // Keep extra arguments intact. For a chain, only the step label uses the first script.
+    if (tail && !/^[ \t]*(?:&&|\|\||;|\r?\n)/.test(tail)) return original
+    return { script: script.trim(), dialect, chained: !!tail }
+  }
+  // The bridge slices before the UI trims. A lone unfinished word is ambiguous without a preview marker.
+  if (raw.length < 500 && !script.endsWith('…') && !/\s/.test(script)) return original
+  return { script: script.replace(/…$/, '').trim(), dialect, chained: false }
+}
+
+export function unwrapShellCommand(cmd: string): string {
+  const source = shellSource(cmd)
+  return source.chained ? cmd.trim() : source.script
 }
 
 const STEP_LIST_RE = /^(?:run\s+|mcp tool\s+)?(?:[\w-]+(?:__|: |\/))*(?:todowrite|todo_write|write_todos|update_steps|update_plan|task(?:create|update|list|get))$/i
@@ -23,37 +66,118 @@ export const isStepListCall = (e: ToolStep) => STEP_LIST_RE.test((e.title || e.c
 const READ_RE = /^(?:file|read|read_file|view_file)\s+(\S.*)$/i
 const EDIT_RE = /^(?:write|write_file|create|edit|edit_file|multiedit|notebookedit|apply_patch|str_replace_editor)\s+(\S.*)$/i
 const SEARCH_RE = /^(?:grep|glob|rg|find|git grep|grep_search|find_by_name|list_dir|ls)\b/i
-const WEB_RE = /\b(?:browser|web_?search|web_?fetch|navigate|playwright)\b|browser_/i
 const MCP_RE = /^(?:mcp__|MCP\s+Tool\b|MCP\s*[·:]|workbench_agents__)/i
 
-/** Drop directory changes before classifying the actual command. */
-const withoutCd = (cmd: string) => cmd.replace(/^(?:cd|Set-Location|sl)\s+(?:-(?:LiteralPath|Path)\s+)?(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*/i, '')
-const baseName = (path: string) => path.replace(/["'`]/g, '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
+/** Keep tool identity separate from its parameters, paths and free-form descriptions. */
+export function toolIdentity(text: string): string {
+  return text.trim().replace(/^(?:run\s+)?(?:mcp(?:__|\s+Tool\b|\s*[·:])\s*)?/i, '')
+    .replace(/\s+[·/]\s+/g, '__').split(/\s/, 1)[0]
+}
+
+export const isBrowserTool = (name: string) =>
+  /(?:^|__)(?:browser|web_?search|web_?fetch|navigate|playwright|chrome|hsocial_chrome|screenshot|snapshot)(?:_|$)/i.test(name)
+
+const SHELL_PREAMBLE = [
+  /^set\s+-[euxofv]+(?:\s+-[euxofv]+)*(?:\s+pipefail)?$/,
+  /^(?:shopt\s+-[su]|umask|chcp|Set-StrictMode|cd|Set-Location|sl|pushd)(?:\s|$)/i,
+  /^(?:\$(?:ErrorActionPreference|ProgressPreference|VerbosePreference|PSNativeCommandUseErrorActionPreference|OutputEncoding)|\[Console\]::OutputEncoding)\s*=/i,
+  /^(?:export\s+)?[A-Za-z_]\w*=(?:[^\s"'`|&()]+|"[^"`]*"|'[^']*')?$/,
+  /^\$\w+\s*=\s*(?:\$[\w.:]+|[+-]?\d+(?:\.\d+)?|"[^"`]*"|'[^']*')$/,
+]
+const PATH_SETUP = /^\$\w+\s*=\s*(?:Resolve-Path|Join-Path|Split-Path)\s+[^|&()]+(?:\|\s*ForEach-Object\s*\{\s*Join-Path\s+[^|&(){}]+\})?$/i
+
+/** Preserve quoted newlines and pipelines. Only unquoted chain operators start a new command. */
+function* shellSegments(script: string, dialect: ShellDialect) {
+  const powershell = dialect === 'powershell' || (dialect === 'auto' && PS_SYNTAX.test(script))
+  const escape = powershell ? '`' : '\\'
+  let part = ''
+  const closers: string[] = []
+  let pipeline = false
+  for (let i = 0; i < script.length; i++) {
+    const ch = script[i]
+    const next = script[i + 1]
+    const scope = closers.at(-1)
+    if (ch === scope) {
+      closers.pop()
+      part += ch
+    } else if (scope === "'") {
+      part += ch
+    } else if (next && (ch === escape || (dialect === 'auto' && ch === '`' && next === '\n' && !closers.includes('`')))) {
+      // Raw PowerShell may have no other dialect hints. A closing POSIX backtick
+      // was already handled above and must not consume the following newline.
+      if (next !== '\n') part += ch + next
+      i++
+    } else if (ch === '$' && next === '(') {
+      closers.push(')')
+      part += '$('
+      i++
+    } else if (!powershell && ch === '`') {
+      closers.push('`')
+      part += ch
+    } else if (scope === '"') {
+      part += ch
+    } else if (ch === '"' || ch === "'" || ch === '(') {
+      closers.push(ch === '(' ? ')' : ch)
+      part += ch
+    } else if ((ch === '#' && (!part || /\s$/.test(part))) ||
+      (!part && /^(?:::|@?rem(?:\s|$))/i.test(script.slice(i, i + 5)))) {
+      const end = script.indexOf('\n', i)
+      if (scope) part += script.slice(i, end < 0 ? undefined : end)
+      if (end < 0) break
+      i = end - 1
+    } else if (scope) {
+      part += ch
+    } else if (ch === '\n' || ch === ';' || ((ch === '&' || ch === '|') && next === ch)) {
+      if (part) yield { text: part.trimEnd(), pipeline }
+      part = ''
+      pipeline = false
+      if (ch === '&' || ch === '|') i++
+    } else if (part || !/\s/.test(ch)) {
+      if (ch === '|' || ch === '&') pipeline = true
+      part += ch
+    }
+  }
+  if (part) yield { text: part.trimEnd(), pipeline }
+}
+
+/** Keep the original first line if the script consists entirely of setup. */
+export function extractPrimaryShellLine(command: string): string {
+  const { script, dialect } = shellSource(command)
+  for (const { text, pipeline } of shellSegments(script.replace(/\r\n?/g, '\n'), dialect)) {
+    if (PATH_SETUP.test(text) || /^chcp\s+\d+\s*\|\s*Out-Null$/i.test(text)) continue
+    if (pipeline || text.includes('$(') || !SHELL_PREAMBLE.some((rule) => rule.test(text))) return text
+  }
+  return script.split(/\r?\n/, 1)[0].trim()
+}
 
 /** Some live views only have the raw ACP shell category, without a described step. */
 export function classifyCommand(title: string, command: string) {
-  const run = withoutCd(command || title).split('\n').map((l) => l.trim()).find(Boolean) || ''
+  const run = extractPrimaryShellLine(command || title)
   if (SEARCH_RE.test(run)) return { kind: 'search', target: run } as const
   const mcp = MCP_RE.test(run) ? run : MCP_RE.test(title) ? title.split('\n')[0].trim() : ''
   if (mcp) {
     const target = mcp.replace(/^mcp(?:__|\s+Tool\b|\s*[·:])\s*/i, '').replace(/__|\s+\/\s+/g, ' · ')
-    return { kind: WEB_RE.test(mcp) ? 'web' : 'tool', target: target || mcp } as const
+    return { kind: isBrowserTool(toolIdentity(mcp)) ? 'web' : 'tool', target: target || mcp } as const
   }
   return { kind: 'shell', target: run } as const
 }
 
 export function describeStep(e: ToolStep): { kind: StepKind; target: string } {
-  const title = unwrapShellCommand((e.title || '').trim())
-  const command = unwrapShellCommand((e.command || '').trim())
+  const title = unwrapShellCommand(e.title || '')
+  const command = unwrapShellCommand(e.command || '')
   const line = (title || command).split('\n')[0].trim()
   const read = READ_RE.exec(line)
   if (read) return { kind: 'read', target: baseName(read[1]) }
   const edit = EDIT_RE.exec(line) || EDIT_RE.exec(command.split('\n')[0])
   if (edit) return { kind: 'edit', target: edit[1].split(/,\s+/).map(baseName).join(', ') }
-  const classified = classifyCommand(title, command)
+  const classified = classifyCommand(e.title || '', e.command || '')
+  if (e.category === 'edit' || e.category === 'read' || e.category === 'search') {
+    return { kind: e.category, target: classified.target || line }
+  }
   if (classified.kind !== 'shell') return classified
-  if (/^(?:MCP\b|[\w-]+: \w)/.test(line) || /^[\w-]+$/.test(line)) {
-    return { kind: WEB_RE.test(line) ? 'web' : 'tool', target: line.replace(/__/g, ' · ') }
+  const shellTitle = command && /^(?:shell|terminal|bash|pwsh|powershell|exec_command)$/i.test(line)
+  if (e.category !== 'shell' && !shellTitle && (/^(?:MCP\b|[\w-]+: \w)/.test(line) || /^[\w-]+$/.test(line))) {
+    return { kind: isBrowserTool(toolIdentity(line)) ? 'web' : 'tool', target: line.replace(/__/g, ' · ') }
   }
   return { kind: e.category === 'mcp' || e.category === 'task' ? 'tool' : 'shell', target: classified.target || line }
 }

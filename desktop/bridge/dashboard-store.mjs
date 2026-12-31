@@ -2,7 +2,7 @@ import { storedWrittenPaths } from './session-file-refs.mjs'
 import { storedWikiRefs } from './sessions/wiki-references.mjs'
 import { projectPermission } from './sessions/projection.mjs'
 import { sessionMetadata } from './sessions/metadata.mjs'
-import { extractActiveCollab, sanitizeCollabMeta, sanitizeRemoteOrigin, sessionCollabFields } from './sessions/collab.mjs'
+import { extractActiveCollab, sanitizeCollabMeta, sanitizeCollabRole, sanitizeCollabTitle, sanitizeRemoteOrigin, sessionCollabFields } from './sessions/collab.mjs'
 import { scrubInternalToolDetails } from './sessions/text.mjs'
 import { sanitizeSuggestedReplies } from './sessions/suggestions.mjs'
 export { scrubInternalToolDetails }
@@ -305,7 +305,7 @@ function sanitizeWatch(w) {
   const { permissionMode, permissionCeiling, sourceDeviceId, sourceGrantEpoch, viaDeviceId } = w
   return {
     at: w.at, prompt: scrubInternalToolDetails(w.prompt),
-    sessions: w.sessions.slice(0, 8).map(({ id, title }) => ({ id: String(id), title: scrubInternalToolDetails(title || '') })),
+    sessions: w.sessions.slice(0, 8).map(({ id, title }) => ({ id: String(id), title: sanitizeCollabTitle(title) })),
     permissionMode, ...(permissionCeiling ? { permissionCeiling } : {}),
     ...(sourceDeviceId ? { sourceDeviceId, viaDeviceId, ...(Number.isInteger(sourceGrantEpoch) ? { sourceGrantEpoch } : {}) } : {}),
   }
@@ -443,7 +443,7 @@ export function sanitizeSessionForStorage(s) {
     ...sessionCollabFields(s),
     ...sessionMetadata(s),
     ...(suggestedReplies.length ? { suggestedReplies } : {}),
-    title: scrubInternalToolDetails(s.title || ''),
+    title: sanitizeCollabTitle(s.title),
     agentId: String(s.agentId || ''),
     modelId: String(s.modelId || ''),
     effort: s.effort ?? null,
@@ -459,7 +459,7 @@ export function sanitizeSessionForStorage(s) {
       ? { agentPermissionMode: s.agentPermissionMode.trim().slice(0, 48) }
       : {}),
     parentSessionId: typeof s.parentSessionId === 'string' && s.parentSessionId.trim() ? s.parentSessionId.trim() : null,
-    delegateRole: typeof s.delegateRole === 'string' && s.delegateRole.trim() ? scrubInternalToolDetails(s.delegateRole).trim().slice(0, 48) : null,
+    delegateRole: sanitizeCollabRole(s.delegateRole),
     ...(typeof s.origin === 'string' && ['user', 'schedule', 'bot', 'delegate'].includes(s.origin) ? { origin: s.origin } : {}),
     ...(typeof s.scheduleId === 'string' && s.scheduleId.trim() ? { scheduleId: s.scheduleId.trim().slice(0, 64) } : {}),
     ...(typeof s.scheduleName === 'string' && s.scheduleName.trim() ? { scheduleName: scrubInternalToolDetails(s.scheduleName).trim().slice(0, 80) } : {}),
@@ -588,14 +588,14 @@ export function summarizeSessionForIndex(s, running = s.running) {
     ...(remoteOrigin ? { remoteOrigin } : {}),
     ...(activeCollab ? { activeCollab } : {}),
     id: s.id,
-    title: scrubInternalToolDetails(s.title || ''),
+    title: sanitizeCollabTitle(s.title),
     agentId: s.agentId,
     modelId: s.modelId,
     effort: s.effort || null,
     permissionMode: s.permissionMode || 'readonly',
     ...(s.agentPermissionMode ? { agentPermissionMode: s.agentPermissionMode } : {}),
     parentSessionId: s.parentSessionId || null,
-    delegateRole: s.delegateRole || null,
+    delegateRole: sanitizeCollabRole(s.delegateRole),
     ...(typeof s.origin === 'string' && ['user', 'schedule', 'bot', 'delegate'].includes(s.origin) ? { origin: s.origin } : {}),
     ...(typeof s.scheduleId === 'string' && s.scheduleId.trim() ? { scheduleId: s.scheduleId.trim().slice(0, 64) } : {}),
     ...(typeof s.scheduleName === 'string' && s.scheduleName.trim() ? { scheduleName: scrubInternalToolDetails(s.scheduleName).trim().slice(0, 80) } : {}),

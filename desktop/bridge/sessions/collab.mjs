@@ -8,16 +8,49 @@ export const COLLAB_ACTIONS = new Set([
 export const COLLAB_DIRECTIONS = new Set(['outbound', 'inbound', 'sync'])
 export const COLLAB_STATUSES = new Set(['running', 'done', 'error'])
 
-// Metadata is copied into indexes and sent to other devices. Only accept scalar
-// labels, redact before truncating, and discard the rest of a credential or path
-// (including filenames with spaces). Model ids may contain a provider prefix.
-function clean(value, max) {
+// Legacy titles may contain a role, but words like "token" and "password" also occur in prose.
+// Mask the full title before truncation.
+export function sanitizeCollabTitle(value) {
   if (typeof value !== 'string' || !value) return ''
-  const text = scrubInternalToolDetails(value.slice(0, 2048))
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, ' ')
-    .replace(/(?:-----BEGIN [^-]*PRIVATE KEY|(?:cookie|authorization|password|passkey|secret|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|prompt)["']?\s*[:=：]|\b(?:bearer|basic|api[ _-]?key|token|password|cookie)\s+|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{6,}).*$/i, '***')
-    .replace(/(?:[a-z]:[\\/]|\\\\|(?:^|[^a-z0-9_.-])(?:~|\.{1,2})?[\\/]|file:\/\/).*$/i, ' [路径]')
-  return trimmedPreview(text.replace(/\s+/g, ' '), max)
+  // Normalize separators before redaction so flattening a legacy title cannot expose a credential.
+  const title = value.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, ' ')
+  return scrubInternalToolDetails(title)
+    .replace(/(?:-----BEGIN [^-]*PRIVATE KEY|(?:cookie|authorization|password|passkey|secret|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|prompt)["']?\s*[:=：]).*$/i, '***')
+    .replace(/\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|glpat-|AIza)[\w-]{6,}/gi, '***')
+}
+
+// Card titles retain prose but still share the metadata path and length restrictions.
+const titleFields = new Set(['title', 'targetTitle', 'sessionTitle'])
+function clean(value, max, field) {
+  if (typeof value !== 'string' || !value) return ''
+  const text = sanitizeCollabTitle(value).slice(0, 2048)
+  const label = titleFields.has(field) ? text : text.replace(/\b(?:bearer|api[ _-]?key|token|password|cookie)\s+.*$/i, '***')
+  const safe = label.replace(/(?:[a-z]:[\\/]|\\\\|(?:^|[^a-z0-9_.-])(?:~|\.{1,2})?[\\/]|file:\/\/).*$/i, ' [路径]')
+  return trimmedPreview(safe.replace(/\s+/g, ' '), max)
+}
+
+export function sanitizeCollabRole(role) {
+  return clean(role, 48) || null
+}
+
+export function collabSessionLabels(session) {
+  return { title: sanitizeCollabTitle(session.title), role: sanitizeCollabRole(session.delegateRole) }
+}
+
+// Older peers can return raw labels. A missing field carries no update, while null clears it.
+export function sanitizeCollabResultLabels(result) {
+  if (!result || typeof result !== 'object') return result
+  const labels = (item) => {
+    if (item?.role === undefined && item?.title === undefined && item?.delegateRole === undefined) return item
+    return {
+      ...item,
+      ...(item.title !== undefined ? { title: sanitizeCollabTitle(item.title) } : {}),
+      ...(item.role !== undefined ? { role: sanitizeCollabRole(item.role) } : {}),
+      ...(item.delegateRole !== undefined ? { delegateRole: sanitizeCollabRole(item.delegateRole) } : {}),
+    }
+  }
+  const safe = labels(result)
+  return Array.isArray(safe.sessions) ? { ...safe, sessions: safe.sessions.map(labels) } : safe
 }
 
 const nativeEfforts = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'default'])
@@ -41,7 +74,7 @@ export function sanitizeNativeLabels({ targetEffort, targetModelId, role }) {
 function fields(raw, limits) {
   const out = {}
   for (const [key, limit] of Object.entries(limits)) {
-    const value = clean(raw?.[key], limit)
+    const value = clean(raw?.[key], limit, key)
     if (value) out[key] = value
   }
   return out
@@ -78,7 +111,8 @@ export function sanitizeCollabMeta(raw) {
   const finishedAt = iso(raw.finishedAt)
   const labels = raw.native === true
     ? { native: true, targetSessionId: null, ...sanitizeNativeLabels(raw) }
-    : fields(raw, { targetSessionId: 128, targetModelId: 120, targetEffort: 24, targetTitle: 96, role: 48, summary: 120 })
+    : fields(raw, { targetSessionId: 128, targetModelId: 120, targetEffort: 24, targetTitle: 96, summary: 120 })
+  if (raw.native !== true && raw.role !== undefined) labels.role = sanitizeCollabRole(raw.role)
   if (labels.targetModelId && raw.targetEffort === null) labels.targetEffort = null
   const targets = Array.isArray(raw.targets) ? raw.targets.slice(0, 8).map((item) =>
     fields(item, { sessionId: 128, title: 80, agentId: 48, hostId: 64, hostName: 64 }),
@@ -135,7 +169,8 @@ export function extractActiveCollab(session) {
       id, scope, action, direction, startedAt,
       ...(targetHost ? { targetHostId: targetHost.hostId, targetHostName: targetHost.hostName } : {}),
       ...(targetHost?.platform ? { targetPlatform: targetHost.platform } : {}),
-      ...fields(record, { targetAgentId: 48, targetSessionId: 128, targetTitle: 96, role: 48 }),
+      ...fields(record, { targetAgentId: 48, targetSessionId: 128, targetTitle: 96 }),
+      ...(record.role !== undefined ? { role: record.role } : {}),
     }
   }
   return null
@@ -147,7 +182,7 @@ export function formatActiveCollabLine(active) {
   const who = active.scope === 'agent' ? '子智能体' : name ? `「${name}」` : '其他设备'
   if (active.action === 'send_attachment') return `正在向${who}发送文件`
   if (active.action === 'list_targets') return '正在查看在线设备'
-  const label = clean(active.role, 48) || clean(active.targetTitle, 96)
+  const label = clean(active.role, 48) || clean(active.targetTitle, 96, 'targetTitle')
   return `正在与${who}协作${label ? ` · ${label}` : ''}`
 }
 
@@ -175,9 +210,17 @@ export function normalizeMcpToolLabel(text, canonicalAction = false) {
   return text
 }
 
+// ACP may label MCP calls as shell executions. Bare executable names are ambiguous.
+const MCP_TOOL_RE = /^\s*(?:mcp__|MCP\s+Tool\b|MCP\s*[·:]|workbench_agents(?:__|[.:·])|call_mcp_tool\b)/i
+
+export function hasMcpIdentity(command, title) {
+  return MCP_TOOL_RE.test(command) || MCP_TOOL_RE.test(title)
+}
+
 // Match tool names only. A shell command or another MCP tool's arguments may
 // mention any of these actions without actually invoking them.
-export function detectCollabToolAction(rawCommand, rawTitle) {
+export function detectCollabToolAction(rawCommand, rawTitle, category) {
+  if (category === 'shell' && !hasMcpIdentity(rawCommand, rawTitle)) return null
   for (const text of [rawCommand, rawTitle]) {
     if (typeof text !== 'string') continue
     const name = normalizeMcpToolLabel(text, true).trim()
@@ -245,7 +288,7 @@ export function findCollabMatch(session, { record, entry }) {
     if (turnId !== collabTurns.get(candidate)) continue
     if (record) {
       if (candidate.kind !== 'tool' || candidate._collabId || candidate.collab || candidate.status !== 'running') continue
-      if (externalMcpEntries.has(candidate)) continue
+      if (candidate.category === 'shell' || externalMcpEntries.has(candidate)) continue
       if ((candidate._collabAction || detectCollabToolAction(candidate.command, candidate.title)) !== record.action) continue
     } else {
       if (candidate.toolEntryId || candidate.action !== entry._collabAction) continue

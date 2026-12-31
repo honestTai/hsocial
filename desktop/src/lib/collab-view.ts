@@ -1,4 +1,5 @@
 import type {
+  AcpEntry,
   AcpSessionDetail,
   AcpSessionSummary,
   CollabAction,
@@ -79,10 +80,24 @@ export type CollabJumpTarget =
   | { kind: 'transfers'; hostId: string; hostName: string }
   | { kind: 'settings'; hostId: string; hostName: string; agentId?: string }
 
+/** A selected worker is only focused while its workflow pane is visible. */
+export function resolveCollabJumpIntent({ target, collab, matchedWorkerKey, focusedTargetKey }: {
+  target: CollabJumpTarget
+  collab: CollabMeta
+  matchedWorkerKey?: string | null
+  focusedTargetKey?: string | null
+}): 'ignore' | 'focus-workflow' | 'open-target' {
+  if (collab.native) return 'ignore'
+  if (target.kind === 'session' && matchedWorkerKey && matchedWorkerKey !== focusedTargetKey) return 'focus-workflow'
+  return 'open-target'
+}
+
 export interface ResolvedCollabView {
   /** Resolved sessionId (either from collab.targetSessionId or live-matched via remoteOrigin.collabId) */
   sessionId: string | null
   title: string | null
+  /** Older send_message records may only have a role in the target summary. */
+  role?: string | null
   agentId: string | null
   liveRunning: boolean
   waiting: boolean
@@ -168,6 +183,14 @@ export function isOwnedChildSession(
 // Current public errors and older peer/pipe messages found in saved histories.
 const POLL_TRANSPORT_ERROR = /网络连接异常|响应超时|管道|连接已断开|已断开连接|当前离线|\b(?:epipe|broken pipe|err_stream_destroyed|(?:stream|connection) closed|peer[ _-](?:disconnected|offline|rpc)|econnreset|etimedout|timeout|timed out)\b/i
 const CALL_REJECTED = /权限|拒绝|只读授权|参数(?:错误|无效)|\b(?:restricted|permission[ _-]denied|unauthorized|forbidden|invalid[ _-](?:params?|parameters?|arguments?))\b/i
+
+function isTransportInterrupted(collab: CollabMeta): boolean {
+  // A returned session can itself have timed out. Its explicit status rules out a lost RPC.
+  const error = collab.error || ''
+  return collab.status === 'error' && !collab.targetStatus &&
+    (collab.action === 'get_session' || DISPATCH_COLLAB_ACTIONS.has(collab.action)) &&
+    POLL_TRANSPORT_ERROR.test(error) && !CALL_REJECTED.test(error)
+}
 
 export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext): ResolvedCollabView {
   // Native CLI-internal sub-agent telemetry never maps to a managed hsocial session and
@@ -299,18 +322,15 @@ export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext):
     }
   }
 
-  // A returned session can itself have timed out. Its explicit status rules out a lost RPC.
-  const error = collab.error || ''
-  const transportInterrupted = collab.status === 'error' && !collab.targetStatus &&
-    (collab.action === 'get_session' || DISPATCH_COLLAB_ACTIONS.has(collab.action)) &&
-    POLL_TRANSPORT_ERROR.test(error) && !CALL_REJECTED.test(error)
+  const transportInterrupted = isTransportInterrupted(collab)
   const recoveredPoll = collab.action === 'get_session' && collab.status === 'error' && hostOnline && (
     (matchedSession?.failed === false && summaryStampMs > collabStampMs) ||
     (!collab.targetStatus && (liveRunning || waiting || (matchedSession && transportInterrupted)))
   )
   const failed = Boolean(matchedSession?.failed ||
     (collab.status === 'error' && !recoveredPoll && !(transportInterrupted && liveRunning)))
-  return { sessionId, title, agentId, liveRunning, waiting, failed, transportInterrupted, jump }
+  const role = collab.role === undefined ? matchedSession?.delegateRole ?? null : collab.role
+  return { sessionId, title, role, agentId, liveRunning, waiting, failed, transportInterrupted, jump }
 }
 
 export interface RemoteLinkedSession {
@@ -344,7 +364,7 @@ export function extractRemoteLinkedSessions(
   const ancestorKeys = collectAncestorSessionKeys(session, ctx)
 
   const deviceCollabs = (session.collabs ?? []).filter(
-    (c) => c.scope === 'device' && SESSION_ACTIONS.has(c.action),
+    (c) => c.scope === 'device' && isSessionLifecycleEvent(c),
   )
   const merged = mergeCollabTimeline(deviceCollabs, ctx)
 
@@ -377,7 +397,7 @@ export function extractRemoteLinkedSessions(
       sessionId: resolved.sessionId,
       title: resolved.title || summary?.title || c.role || resolved.sessionId,
       agentId: resolved.agentId || summary?.agentId || 'codex',
-      role: c.role || summary?.delegateRole || null,
+      role: resolved.role,
       running: resolved.liveRunning,
       waiting: resolved.waiting,
       failed: resolved.failed,
@@ -461,13 +481,13 @@ export function collabMergeKey(collab: CollabMeta, ctx: CollabHostContext): stri
   if (collab.native === true) {
     return `${collab.scope}:local:native:${collab.id}`
   }
-  const resolved = resolveCollabTarget(collab, ctx)
+  const sessionId = collab.targetSessionId || (collab.action === 'start_session' && resolveCollabTarget(collab, ctx).sessionId)
   const targetHostId =
     collab.scope === 'device'
       ? resolveClientHostKey(collab.targetHost?.hostId, ctx) || collab.targetHost?.hostId || 'remote'
       : 'local'
-  if (resolved.sessionId) {
-    return `${collab.scope}:${targetHostId}:session:${resolved.sessionId}`
+  if (sessionId) {
+    return `${collab.scope}:${targetHostId}:session:${sessionId}`
   }
   if (
     collab.action === 'watch_sessions' ||
@@ -481,6 +501,17 @@ export function collabMergeKey(collab: CollabMeta, ctx: CollabHostContext): stri
   return `${collab.scope}:${targetHostId}:pending:${collab.id}`
 }
 
+// A pending or refused follow-up belongs to its own card. A lost RPC, on the other hand,
+// can still represent a running task on the peer. Native telemetry has no acceptance handshake.
+function isUnacceptedDispatch(c: CollabMeta): boolean {
+  return !c.native && DISPATCH_COLLAB_ACTIONS.has(c.action) && !isAcceptedDispatchEvent(c) &&
+    !isTransportInterrupted(c)
+}
+
+export function isSessionLifecycleEvent(c: CollabMeta): boolean {
+  return SESSION_ACTIONS.has(c.action) && !isUnacceptedDispatch(c)
+}
+
 /**
  * Collapses multi-step lifecycle events targeting the same sub-agent or remote session
  * (e.g., start_session -> send_message -> get_session) into a single clean timeline row.
@@ -490,13 +521,15 @@ export function collabMergeKey(collab: CollabMeta, ctx: CollabHostContext): stri
 export function mergeCollabTimeline(
   collabs: readonly CollabMeta[],
   ctx: CollabHostContext,
+  thread?: { supersededCollabIds: ReadonlySet<string> },
 ): MergedCollabItem[] {
   if (!collabs.length) return []
   const order: string[] = []
   const buckets = new Map<string, CollabMeta[]>()
 
   for (const item of collabs) {
-    const key = collabMergeKey(item, ctx)
+    // The expanded and folded thread must both keep the rejection beside the active task.
+    const key = thread && isUnacceptedDispatch(item) ? `unaccepted:${item.id}` : collabMergeKey(item, ctx)
     let list = buckets.get(key)
     if (!list) {
       list = []
@@ -515,11 +548,18 @@ export function mergeCollabTimeline(
     // overwrite a response that actually completed later.
     let latestSettled: CollabMeta | undefined
     let latestSettledMs = -Infinity
+    let latestRole: CollabMeta['role']
+    let latestRoleMs = -Infinity
     for (let i = 0; i < events.length; i++) {
       const ev = events[i]
-      if (ev.status === 'running') continue
       const stamp = Date.parse(ev.finishedAt || ev.startedAt || '')
       const effectiveMs = Number.isFinite(stamp) ? stamp : -Infinity
+      // A legacy response can inherit the most recent explicit update, including a clear.
+      if (ev.role !== undefined && effectiveMs >= latestRoleMs) {
+        latestRole = ev.role
+        latestRoleMs = effectiveMs
+      }
+      if (ev.status === 'running') continue
       if (!latestSettled || effectiveMs >= latestSettledMs) {
         latestSettled = ev
         latestSettledMs = effectiveMs
@@ -535,7 +575,7 @@ export function mergeCollabTimeline(
     let sumDurationMs = 0
     let hasDuration = false
 
-    let role = primary.role
+    const role = primary.role === undefined ? latestRole : primary.role
     let targetTitle = primary.targetTitle
     let targetAgentId = primary.targetAgentId
     // Treat (targetModelId, targetEffort) as an atomic pair from the latest event carrying a model
@@ -562,19 +602,21 @@ export function mergeCollabTimeline(
 
     // Scope duration and cycle start to the latest dispatch cycle so multi-turn or next-day
     // follow-up polls never inflate wall-clock elapsed time across idle hours/days.
+    // A standalone group may still display a rejection as its primary result. Keep its own
+    // duration, and never use it as the start or continuation of a subsequent live poll.
+    const timedEvents = isUnacceptedDispatch(primary) ? [primary] : events.filter((ev) => !isUnacceptedDispatch(ev))
     let lastDispatchIdx = -1
-    for (let i = events.length - 1; i >= 0; i--) {
-      if (DISPATCH_COLLAB_ACTIONS.has(events[i].action)) {
+    for (let i = timedEvents.length - 1; i >= 0; i--) {
+      if (DISPATCH_COLLAB_ACTIONS.has(timedEvents[i].action)) {
         lastDispatchIdx = i
         break
       }
     }
     const hasDispatch = lastDispatchIdx >= 0
-    const cycleEvents = hasDispatch ? events.slice(lastDispatchIdx) : events
+    const cycleEvents = hasDispatch ? timedEvents.slice(lastDispatchIdx) : timedEvents
 
     for (let i = events.length - 1; i >= 0; i--) {
       const ev = events[i]
-      if (!role && ev.role) role = ev.role
       if (!targetTitle && ev.targetTitle) targetTitle = ev.targetTitle
       if (!targetAgentId && ev.targetAgentId) targetAgentId = ev.targetAgentId
       if (!targetModelId && ev.targetModelId) {
@@ -712,7 +754,7 @@ export function mergeCollabTimeline(
       // Acceptance belongs to this call. Earlier accepted dispatches remain in events.
       ...primary,
       startedAt: earliestStart,
-      ...(role ? { role } : {}),
+      ...(role !== undefined ? { role } : {}),
       ...(targetTitle ? { targetTitle } : {}),
       ...(targetAgentId ? { targetAgentId } : {}),
       ...(targetModelId ? { targetModelId } : {}),
@@ -730,7 +772,8 @@ export function mergeCollabTimeline(
     }
     if (isNative) {
       delete merged.targets
-    } else if (primary.status === 'error' && pollTarget && !pollTarget.liveRunning && !pollTarget.failed) {
+    } else if (primary.status === 'error' && pollTarget && !pollTarget.liveRunning && !pollTarget.failed &&
+      !thread?.supersededCollabIds.has(primary.id)) {
       // Keep live interruptions visible to the card. Reconcile only the idle display copy.
       merged.status = 'done'
       delete merged.error
@@ -745,6 +788,73 @@ export function mergeCollabTimeline(
       totalDurationMs,
     }
   })
+}
+
+/** Select once across narrative blocks. A poll may inherit a live clock, never another card's settled duration. */
+export function selectThreadLiveCollabs(
+  entries: readonly AcpEntry[],
+  collabs: readonly CollabMeta[] | undefined,
+  ctx: CollabHostContext,
+  lastUserAt = 0,
+) {
+  const bound = new Map<string, CollabMeta>()
+  for (const entry of entries) {
+    if (entry.kind === 'tool' && entry.collab) bound.set(entry.collab.id, entry.collab)
+  }
+  // An earlier stop or idle result still closes the lifecycle after its card leaves this turn.
+  const unbound = (collabs ?? []).filter((c) => !bound.has(c.id))
+  const calls = [...bound.values(), ...unbound]
+  if (unbound.length) calls.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+
+  const activeLiveCollabIds = new Set<string>()
+  const liveStartedAtById = new Map<string, string>()
+  const liveRoleById = new Map<string, string | null>()
+  const supersededCollabIds = new Set<string>()
+  for (const c of calls) {
+    if (c.status === 'running') activeLiveCollabIds.add(c.id)
+  }
+  // Use the same completion ordering, stop/idle boundaries and continuation gaps as the workflow.
+  const lifecycle = calls.filter(isSessionLifecycleEvent)
+  for (const { collab, events, startedAt } of mergeCollabTimeline(lifecycle, ctx)) {
+    for (const event of events) {
+      if (event.status !== 'running' && event.id !== collab.id) supersededCollabIds.add(event.id)
+    }
+    // The latest card keeps explicit role updates even after its live clock stops.
+    if (collab.role !== undefined) liveRoleById.set(collab.id, collab.role)
+    const target = resolveCollabTarget(collab, ctx)
+    if (collab.action === 'stop_session' || !(target.liveRunning || target.waiting)) continue
+    activeLiveCollabIds.add(collab.id)
+    if (collab.action === 'get_session') liveStartedAtById.set(collab.id, startedAt)
+  }
+  const visible = unbound.filter((c) => isRichCollabAction(c) &&
+    (activeLiveCollabIds.has(c.id) || (Date.parse(c.startedAt) || 0) >= lastUserAt - 2000))
+  const unboundLiveCollabs = mergeCollabTimeline(visible, ctx, { supersededCollabIds })
+    .map((item) => item.collab)
+    .filter((c) => !supersededCollabIds.has(c.id))
+  return { unboundLiveCollabs, activeLiveCollabIds, supersededCollabIds, liveStartedAtById, liveRoleById }
+}
+
+/** Keep navigation pointed at the real target while freezing the status of superseded calls. */
+export function resolveCollabCardState(
+  collab: CollabMeta, ctx: CollabHostContext,
+  activeLiveCollabIds?: ReadonlySet<string>, supersededCollabIds?: ReadonlySet<string>,
+) {
+  const resolved = resolveCollabTarget(collab, ctx)
+  if (collab.status !== 'running' && supersededCollabIds?.has(collab.id)) {
+    const failed = collab.status === 'error'
+    return { ...resolved, failed, errored: failed, historical: true, liveRunning: false, waiting: false,
+      running: false, transportInterruptedLive: false }
+  }
+  const historical = collab.status !== 'running' && activeLiveCollabIds !== undefined && !activeLiveCollabIds.has(collab.id)
+  const liveRunning = !historical && resolved.liveRunning
+  const waiting = resolved.waiting && (!historical || (collab.status === 'error' && resolved.failed))
+  const sessionLive = liveRunning && (DISPATCH_COLLAB_ACTIONS.has(collab.action) || collab.action === 'get_session')
+  const transportInterruptedLive = sessionLive && resolved.transportInterrupted
+  const callRejected = collab.status === 'error' && resolved.failed && !transportInterruptedLive
+  const running = !callRejected && !waiting && (collab.status === 'running' || sessionLive)
+  const targetFailed = resolved.failed && !(historical && (resolved.liveRunning || resolved.waiting))
+  const errored = callRejected || (!waiting && !running && targetFailed)
+  return { ...resolved, liveRunning, waiting, running, errored, transportInterruptedLive, historical }
 }
 
 /**
@@ -969,8 +1079,11 @@ export function formatCollabActionText(collab: CollabMeta, isEn: boolean): strin
   }
 }
 
-export function formatCollabDuration(ms: number | null | undefined, isEn: boolean): string {
-  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 500) return ''
+export function formatCollabDuration(ms: number | null | undefined, isEn: boolean, precise = false): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return ''
+  if (precise && ms < 1000) return `${ms}ms`
+  if (precise && ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
+  if (ms < 500) return ''
   if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`
   const sec = Math.round(ms / 1000)
   if (sec < 60) return isEn ? `${sec}s` : `${sec}s`

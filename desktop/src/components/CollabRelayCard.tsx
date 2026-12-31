@@ -18,7 +18,7 @@ import {
   formatCollabDuration,
   formatModelShortName,
   mergeCollabTimeline,
-  resolveCollabTarget,
+  resolveCollabCardState,
   type CollabHostContext,
   type CollabJumpTarget,
 } from '../lib/collab-view'
@@ -29,9 +29,19 @@ import { AgentMark } from './AgentMark'
 import { BrandOrbitLoader } from './BrandOrbitLoader'
 import { OsGlyph } from './OsGlyph'
 
-export interface CollabRelayCardProps {
-  collab: CollabMeta
+export interface CollabRelayProps {
   hostCtx: CollabHostContext
+  activeLiveCollabIds?: ReadonlySet<string>
+  supersededCollabIds?: ReadonlySet<string>
+  liveStartedAtById?: ReadonlyMap<string, string>
+  liveRoleById?: ReadonlyMap<string, string | null>
+  focusedTargetKey?: string | null
+  onJump?: (target: CollabJumpTarget, collab: CollabMeta) => void
+  onOpenSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
+}
+
+export interface CollabRelayCardProps extends CollabRelayProps {
+  collab: CollabMeta
   /** Compact single-row mode when collapsed or stacked inside a group */
   compact?: boolean
   /** Render flat without outer card border when inside CollabRelayGroup */
@@ -40,8 +50,6 @@ export interface CollabRelayCardProps {
   treeChild?: boolean
   /** Whether this child is the last branch in the tree group */
   isLastChild?: boolean
-  onJump?: (target: CollabJumpTarget, collab: CollabMeta) => void
-  onOpenSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
 }
 
 /**
@@ -124,35 +132,6 @@ export const CollabSignalConduit = memo(function CollabSignalConduit({
   )
 })
 
-const SESSION_LIVE_ACTIONS: ReadonlySet<CollabMeta['action']> = new Set([
-  'start_session',
-  'send_message',
-  'get_session',
-])
-
-function resolveCollabCardStatus(
-  collab: CollabMeta,
-  resolved: ReturnType<typeof resolveCollabTarget>,
-): { waiting: boolean; running: boolean; errored: boolean; transportInterruptedLive: boolean } {
-  const waiting = resolved.waiting
-  const transportInterruptedLive =
-    collab.status === 'error' &&
-    resolved.transportInterrupted &&
-    resolved.liveRunning &&
-    SESSION_LIVE_ACTIONS.has(collab.action)
-  const sessionBackgroundLive =
-    (collab.status !== 'error' || !resolved.failed) &&
-    SESSION_LIVE_ACTIONS.has(collab.action) &&
-    resolved.liveRunning
-  const callRejected = collab.status === 'error' && resolved.failed && !transportInterruptedLive
-  const running =
-    !callRejected &&
-    (collab.status === 'running' || sessionBackgroundLive || transportInterruptedLive) &&
-    !waiting
-  const errored = callRejected || (!waiting && !running && resolved.failed)
-  return { waiting, running, errored, transportInterruptedLive }
-}
-
 function buildCollabDetailSegment(
   collab: CollabMeta,
   targetPrimary: string,
@@ -233,8 +212,13 @@ function buildCollabDetailSegment(
  * Zero colored card gradients, zero nested border boxes, shared 1s clock (zero interval storms).
  */
 export const CollabRelayCard = memo(function CollabRelayCard({
-  collab,
+  collab: event,
   hostCtx,
+  activeLiveCollabIds,
+  supersededCollabIds,
+  liveStartedAtById,
+  liveRoleById,
+  focusedTargetKey,
   compact = false,
   embedded = false,
   treeChild = false,
@@ -243,15 +227,18 @@ export const CollabRelayCard = memo(function CollabRelayCard({
   onOpenSession,
 }: CollabRelayCardProps) {
   const { isEn, t } = useDesktopI18n()
+  const liveRole = liveRoleById?.get(event.id)
+  const collab = liveRole === undefined || liveRole === event.role ? event : { ...event, role: liveRole }
   const isDevice = collab.scope === 'device'
-  const resolved = resolveCollabTarget(collab, hostCtx)
-  const { waiting, running, errored, transportInterruptedLive } = resolveCollabCardStatus(collab, resolved)
+  const resolved = resolveCollabCardState(collab, hostCtx, activeLiveCollabIds, supersededCollabIds)
+  const { waiting, running, errored, transportInterruptedLive, historical } = resolved
+  const focused = resolved.jump?.kind === 'session' && focusedTargetKey === `${resolved.jump.hostId}:${resolved.jump.sessionId}`
   const conduitStatus: CollabMeta['status'] = running ? 'running' : errored ? 'error' : 'done'
   const now = useSharedSecondTick(running)
-  const startedMs = running ? Date.parse(collab.startedAt) : NaN
+  const startedMs = running ? Date.parse(liveStartedAtById?.get(collab.id) ?? collab.startedAt) : NaN
   const liveSec = running && Number.isFinite(startedMs) ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0
-  const doneDur = formatCollabDuration(collab.durationMs, isEn)
-  const actionText = formatCollabActionText(collab, isEn)
+  const doneDur = formatCollabDuration(collab.durationMs, isEn, historical)
+  const actionText = formatCollabActionText(historical ? { ...collab, targetStatus: 'idle' } : collab, isEn)
 
   const sourceLabel = isDevice
     ? collab.sourceHost.hostName || t('本机', 'This device')
@@ -267,7 +254,7 @@ export const CollabRelayCard = memo(function CollabRelayCard({
   const detailSegment = buildCollabDetailSegment(
     collab,
     targetPrimary,
-    resolved.title,
+    activeLiveCollabIds && collab.role === undefined && resolved.role ? resolved.role : resolved.title,
     actionText,
     waiting,
     resolved.liveRunning,
@@ -282,6 +269,7 @@ export const CollabRelayCard = memo(function CollabRelayCard({
     if (resolved.jump.kind === 'transfers') return t('查看传输', 'Transfers')
     if (resolved.jump.kind === 'settings') return t('查看配置', 'Settings')
     if (waiting) return t('前往处理', 'Review')
+    if (focused) return t('全屏查看', 'Open full')
     if (running) {
       return isDevice ? t('前往查看', 'Watch live') : t('实时查看', 'Watch live')
     }
@@ -426,6 +414,12 @@ export const CollabRelayCard = memo(function CollabRelayCard({
           {!collab.native && resolved.jump && onJump && jumpLabel ? (
             <button
               type="button"
+              aria-current={focused || undefined}
+              title={
+                focused
+                  ? t('已在右侧分栏显示，点击全屏查看该会话', 'Already open in split pane — click to open full session')
+                  : undefined
+              }
               onClick={() => onJump(resolved.jump!, collab)}
               className={
                 running || waiting
@@ -518,40 +512,38 @@ export const CollabRelayCard = memo(function CollabRelayCard({
 export const CollabRelayGroup = memo(function CollabRelayGroup({
   collabs,
   hostCtx,
+  activeLiveCollabIds,
+  supersededCollabIds,
+  liveStartedAtById,
+  liveRoleById,
+  focusedTargetKey,
   compact = false,
   onJump,
   onOpenSession,
-}: {
-  collabs: readonly CollabMeta[]
-  hostCtx: CollabHostContext
-  compact?: boolean
-  onJump?: (target: CollabJumpTarget, collab: CollabMeta) => void
-  onOpenSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
-}) {
+}: CollabRelayProps & { collabs: readonly CollabMeta[]; compact?: boolean }) {
+  const cardProps = { hostCtx, activeLiveCollabIds, supersededCollabIds, liveStartedAtById, liveRoleById, focusedTargetKey, compact, onJump, onOpenSession }
   const { t } = useDesktopI18n()
-  const merged = useMemo(() => mergeCollabTimeline(collabs, hostCtx), [collabs, hostCtx])
+  const merged = useMemo(() => mergeCollabTimeline(collabs, hostCtx, supersededCollabIds && { supersededCollabIds }),
+    [collabs, hostCtx, supersededCollabIds])
   const { waitingCount, runningCount, errorCount } = useMemo(() => {
     let waiting = 0
     let running = 0
     let errored = 0
     for (const m of merged) {
-      const state = resolveCollabCardStatus(m.collab, resolveCollabTarget(m.collab, hostCtx))
+      const state = resolveCollabCardState(m.collab, hostCtx, activeLiveCollabIds, supersededCollabIds)
       if (state.errored) errored++
       else if (state.waiting) waiting++
       else if (state.running) running++
     }
     return { waitingCount: waiting, runningCount: running, errorCount: errored }
-  }, [merged, hostCtx])
+  }, [merged, hostCtx, activeLiveCollabIds, supersededCollabIds])
 
   if (merged.length === 0) return null
   if (merged.length === 1) {
     return (
       <CollabRelayCard
         collab={merged[0].collab}
-        hostCtx={hostCtx}
-        compact={compact}
-        onJump={onJump}
-        onOpenSession={onOpenSession}
+        {...cardProps}
       />
     )
   }
@@ -617,13 +609,10 @@ export const CollabRelayGroup = memo(function CollabRelayGroup({
           <div key={item.key} style={{ borderColor: 'var(--border-subtle)' }}>
             <CollabRelayCard
               collab={item.collab}
-              hostCtx={hostCtx}
-              compact={compact}
+              {...cardProps}
               embedded
               treeChild
               isLastChild={idx === merged.length - 1}
-              onJump={onJump}
-              onOpenSession={onOpenSession}
             />
           </div>
         ))}

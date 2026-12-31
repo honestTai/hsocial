@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createLogger, redact } from '../../dist/core/log.js'
+import { classifyLiveToolActivity } from '../src/lib/tool-runtime.ts'
 import { AcpHost, buildHsocialSystemPreamble, resolveCollabAgentAndModel } from '../bridge/acp-host.mjs'
 import { CORE_BOT_TEMPLATES } from '../bridge/bot-manager.mjs'
 import { desktopSessionsRpc } from '../bridge/rpc/desktop-sessions.mjs'
@@ -15,7 +17,7 @@ import { DashboardStore, sanitizeSessionForStorage, summarizeSessionForIndex } f
 import { MobileLink } from '../bridge/mobile-link.mjs'
 import { PeerMesh, desktopSubscriptionOwner } from '../bridge/peer-mesh.mjs'
 import {
-  COLLAB_ACTIONS, appendCollab, detectCollabToolAction, finishRunningCollabs, sanitizeCollabList, sanitizeCollabMeta, sanitizeRemoteOrigin,
+  COLLAB_ACTIONS, appendCollab, detectCollabToolAction, finishRunningCollabs, sanitizeCollabList, sanitizeCollabMeta, sanitizeCollabTitle, sanitizeRemoteOrigin,
 } from '../bridge/sessions/collab.mjs'
 import { digestSession, projectSessionDigest } from '../bridge/sessions/digest.mjs'
 import { formatPublicAgentError, projectPublicEntry, sanitizeSessionForClient, sanitizeStoredErrorText, summarizeOpaqueToolStep } from '../bridge/sessions/projection.mjs'
@@ -676,6 +678,363 @@ test('managed local and remote responses carry the target effort through dispatc
     await call(tool, { host: 'two', session_id: 'remote', prompt: 'task', text: 'next', effort: 'low' })
     assert.equal(step.collab.targetEffort, 'max')
   }
+})
+
+test('shell commands need an MCP identity to become collaboration steps in the live dock', (t) => {
+  const { host, parent } = setup(t)
+  for (const command of ['schedule', 'send_message --help', './schedule --dry-run']) {
+    const entry = host._upsertToolEntry(parent, { command, category: 'shell', status: 'running' })
+    const projected = projectPublicEntry(entry)
+    assert.equal(entry.category, 'shell', command)
+    assert.equal(entry._collabAction, undefined, command)
+    assert.equal(projected.category, 'shell', command)
+    const live = classifyLiveToolActivity(projected)
+    assert.deepEqual([live?.kind, live?.runtime, live?.label], ['terminal', 'shell', command], command)
+  }
+  for (const [command, action] of [['workbench_agents__schedule', 'schedule'],
+    ['mcp__workbench_agents__send_message', 'send_message'], ['MCP Tool schedule', 'schedule']]) {
+    const entry = host._upsertToolEntry(parent, { command, category: 'shell', status: 'running' })
+    const projected = projectPublicEntry(entry)
+    assert.equal(entry._collabAction, action, command)
+    assert.equal(projected.category, 'task', command)
+    assert.equal(classifyLiveToolActivity(projected), null, command)
+  }
+})
+
+test('bare ACP execute names cannot claim a collaboration before or after its record arrives', (t) => {
+  const { host, parent } = setup(t)
+  const execute = (toolCallId) => {
+    host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call', toolCallId, kind: 'execute',
+      name: 'send_message', rawInput: { command: 'send_message --help' } })
+    return parent.entries.at(-1)
+  }
+  const first = execute('before')
+  const record = host._beginCollab(parent, 'send_message', { session_id: 'child' })
+  const second = execute('after')
+  for (const entry of [first, second]) {
+    assert.equal(entry.category, 'shell')
+    assert.equal(entry.collab, undefined)
+    assert.equal(classifyLiveToolActivity(projectPublicEntry(entry))?.kind, 'terminal')
+  }
+  assert.equal(record.toolEntryId, undefined)
+  host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call', toolCallId: 'real', kind: 'execute', title: 'Terminal' })
+  host._handleAcpSessionUpdate(parent, { sessionUpdate: 'tool_call_update', toolCallId: 'real', title: 'MCP Tool send_message' })
+  assert.equal(record.toolEntryId, 'tool_real')
+  assert.equal(classifyLiveToolActivity(projectPublicEntry(parent.entries.at(-1))), null)
+})
+
+test('POSIX command -p survives tool capture and projection without exposing subsequent flags', (t) => {
+  const { host, parent } = setup(t)
+  const marker = 'fixture' + 'Value'
+  for (const [command, expected] of [
+    ['command -p git status', 'command -p git status'],
+    ["bash -lc 'command -p git status'", "bash -lc 'command -p git status'"],
+    ['sh -c "command -p git status"', 'sh -c "command -p git status"'],
+    ["bash -lc 'command -p git'", "bash -lc 'command -p git'"],
+    ['sh -c "command -p git"', 'sh -c "command -p git"'],
+    ['command -p git|cat', 'command -p git|cat'],
+    [`docker login -u command -p ${marker}`, 'docker login -u command -p ***'],
+    ['docker login -u command -p git', 'docker login -u command -p ***'],
+    [`command -p ${marker}`, 'command -p ***'],
+    [`command -p mysql -p ${marker}`, 'command -p *** -p ***'],
+    [`command -p git -p ${marker}`, 'command -p git -p ***'],
+  ]) {
+    const entry = host._upsertToolEntry(parent, { command, status: 'done', category: 'shell' })
+    assert.ok(entry.command === expected, 'captured command should preserve the executable and mask passwords')
+    assert.ok(projectPublicEntry(entry).command === expected, 'projected command must stay safe and classifiable')
+  }
+})
+
+async function checkSessionTitleChain(t, cases) {
+  const { host, store, call, entry } = setup(t)
+  for (const [title, check] of cases) {
+    check(sanitizeCollabTitle(title))
+    const child = host.createSession({ title })
+    check(child.title)
+    child.title = title // Pre-upgrade detail and peer results may still hold the original title.
+    store.markSessionDirty(child.id)
+    for (const project of [sanitizeSessionForStorage, summarizeSessionForIndex, sanitizeSessionForClient]) {
+      check(project(child).title)
+    }
+    const legacy = { session_id: child.id, title, status: 'idle' }
+    mesh(host, async (_id, _method, { tool }) => tool === 'list_sessions' ? { sessions: [legacy] } : legacy)
+    for (const args of [{}, { host: 'two' }]) {
+      for (const tool of ['send_message', 'get_session']) {
+        const step = entry(tool)
+        check((await call(tool, { ...args, session_id: child.id, text: '继续', wait: false })).title)
+        check(step.collab.targetTitle)
+      }
+      const { sessions } = await call('list_sessions', args)
+      check(sessions.find((s) => s.session_id === child.id).title)
+    }
+  }
+}
+
+test('ordinary session titles survive creation, legacy storage, local and remote calls verbatim', async (t) => {
+  const titles = ['Basic UI', 'Basic setup', 'Basic setup: overview', 'Basic settings', 'Basic authentication flow', 'Basic navigation',
+    'Fix token refresh in dashboard', 'Add cookie banner', 'Fix password reset flow']
+  await checkSessionTitleChain(t, titles.map((title) => [title, (actual) => assert.equal(actual, title)]))
+})
+
+test('Basic credentials of all padding lengths and literal pairs are masked at every session title boundary', async (t) => {
+  const candidates = [3, 4, 5, 6, 12].map(size => Buffer.from('a:' + 'b'.repeat(size - 2)).toString('base64'))
+  candidates.push('user:' + 'pass')
+  const check = (actual) => assert.ok(actual === 'Basic ***', 'Basic credential must be fully masked')
+  await checkSessionTitleChain(t, candidates.map(candidate => [`Basic ${candidate}`, check]))
+})
+
+test('Basic masks UTF-8 pairs and preserves adjacent prose punctuation at every title boundary', async (t) => {
+  const encode = name => Buffer.from(`${name}:b`).toString('base64')
+  const cases = [
+    [encode('é'), ''], [encode('中文'), ''], [encode('a'), '.'], [encode('a'), ')'],
+    [encode('é'), ']'], [encode('中文'), '。'], [encode('中文'), '）。继续'],
+  ]
+  await checkSessionTitleChain(t, cases.map(([candidate, suffix]) => [
+    `Basic ${candidate}${suffix}`,
+    actual => assert.ok(actual === `Basic ***${suffix}`, 'mask the entire credential and retain punctuation'),
+  ]))
+  for (const suffix of ['}', '!', '?', '）', '"', "'", '”', '’']) {
+    assert.ok(sanitizeCollabTitle(`Basic ${encode('a')}${suffix}`) === `Basic ***${suffix}`, 'preserve closing punctuation')
+  }
+})
+
+test('Base64 Basic credentials retain Markdown and punctuation in commands, session titles and cards', async (t) => {
+  const candidates = ['a', 'é', '中文'].map(name => Buffer.from(`${name}:b`).toString('base64'))
+  assert.ok(sanitizeCollabTitle(`Basic\n${candidates[0]}`) === 'Basic ***', 'flattened titles must stay masked')
+  const cases = candidates.flatMap(candidate => ['`', '**', ':', '：', '…', '.', ')'].map(suffix => {
+    const prefix = ['`', '**'].includes(suffix) ? suffix : ''
+    const title = `${prefix}Basic ${candidate}${suffix}`
+    const check = actual => {
+      assert.ok(actual === `${prefix}Basic ***${suffix}`, 'mask the credential without consuming its delimiters')
+    }
+    check(projectPublicEntry({ kind: 'tool', category: 'shell', command: title }).command)
+    check(sanitizeCollabMeta({ ...sample, role: title }).role)
+    return [title, check]
+  }))
+  await checkSessionTitleChain(t, cases)
+})
+
+test('plaintext Basic masks punctuation inside passwords and preserves only paired wrappers', async (t) => {
+  const plain = 'Basic user:'
+  const cases = []
+  for (const char of "*[](){},;\"'`.:：…!&") {
+    for (const password of [char + 'fixture', `pa${char}ss`, 'fixture' + char]) {
+      cases.push([plain + password, 'Basic ***'])
+    }
+  }
+  cases.push([plain + 'a*b' + '(c,d;e', 'Basic ***'], [plain + 'fixture!)', 'Basic ***'])
+  for (const [open, close] of [['`', '`'], ['**', '**'], ['"', '"'], ["'", "'"], ['(', ')'], ['[', ']'], ['{', '}']]) {
+    cases.push([`${open}${plain}p*ss${close}`, `${open}Basic ***${close}`])
+  }
+  const checks = cases.map(([title, expected]) => {
+    const check = actual => assert.ok(actual === expected, 'plaintext password must be fully masked')
+    check(projectPublicEntry({ kind: 'tool', category: 'shell', command: title }).command)
+    check(sanitizeCollabMeta({ ...sample, role: title }).role)
+    return [title, check]
+  })
+  await checkSessionTitleChain(t, checks)
+})
+
+test('Basic titles cannot expose adjacent JSON credentials in logs or projected commands', (t) => {
+  const authorization = 'Bearer ' + 'fixtureMarker'
+  const logger = createLogger()
+  const stderr = t.mock.method(process.stderr, 'write', () => true)
+  const check = (input, expected) => {
+    assert.ok(redact(input) === expected, 'core redaction must isolate fields')
+    const entry = projectPublicEntry({ kind: 'tool', category: 'shell', command: input })
+    assert.ok(entry.command === expected, 'projected command must isolate fields')
+    logger.info(input)
+    assert.ok(stderr.mock.calls.at(-1).arguments[0] === `[hsocial] ${expected}\n`, 'log must isolate fields')
+  }
+  for (const title of ['Basic UI', 'Basic user:' + 'pass', 'Basic user:' + '*[a(b,c;d']) {
+    const safeTitle = title === 'Basic UI' ? title : 'Basic ***'
+    check(JSON.stringify({ title, authorization }), JSON.stringify({ title: safeTitle, authorization: '***' }))
+    check(`{"title":"${title}","authorization":"${authorization}`, `{"title":"${safeTitle}","authorization":"***`)
+  }
+  for (const password of ['*' + 'fixture', '[' + 'fixture', 'a*b' + '(c,d;e']) check('Basic user:' + password, 'Basic ***')
+})
+
+test('Basic candidates must be canonical Base64 with a printable decoded pair', () => {
+  const encode = (text) => Buffer.from(text).toString('base64')
+  const padded = encode('a:bb')
+  const nonCanonical = padded.slice(0, -3) + 'h==' // Same decoded bytes with nonzero padding bits.
+  const invalidUtf8 = Buffer.from([0x61, 0x3a, 0xff]).toString('base64')
+  for (const candidate of [encode('abcdef'), encode('a:\nb'), encode('a:\u0085b'), encode('a:'), encode('é:'),
+    invalidUtf8, nonCanonical, padded.slice(0, -1)]) {
+    const title = `Basic ${candidate}`
+    assert.ok(sanitizeCollabTitle(title) === title, 'non-credential should remain unchanged')
+  }
+})
+
+test('credential-shaped session titles are masked through creation, storage, local and remote calls', async (t) => {
+  const marker = 'Fixture'.repeat(3)
+  const encoded = Buffer.from(`fixture:${marker}`).toString('base64')
+  const titles = [`Basic ${encoded}`, `Basic fixtureuser:${marker}`, `Authorization: Basic ${encoded}`,
+    `ghp_${marker}`, `glpat-${marker}`, `AIza${marker}${'x'.repeat(14)}`, `sk-${marker}`, `Bearer ${marker}`,
+    `token: ${marker}`, `password=${marker}`, `api key：${marker}`]
+  const check = (actual) => assert.ok(actual?.includes('***') && !actual.includes(marker) && !actual.includes(encoded),
+    'a session title must mask credentials without dropping the field')
+  await checkSessionTitleChain(t, titles.map((title) => [title, check]))
+})
+
+test('legacy Basic credentials are hidden from local and forwarded session labels, cards, indexes and clients', async (t) => {
+  const { host, store, call, entry } = setup(t)
+  const marker = Buffer.from('fixture:' + 'example'.repeat(2)).toString('base64')
+  const role = `审查 Basic ${marker}`
+  const title = `${role} · Codex`
+  const child = host.createSession({ title: '审查' })
+  Object.assign(child, { title, delegateRole: role })
+  store.markSessionDirty(child.id)
+  const check = (value, label) => {
+    assert.ok(!JSON.stringify(value).includes(marker.slice(0, 12)), `${label} exposed a Basic credential`)
+    assert.ok((value.role ?? value.delegateRole)?.includes('***'), `${label} must mask the role`)
+    assert.ok((value.title ?? value.targetTitle)?.includes('***'), `${label} must mask the title`)
+  }
+  for (const project of [sanitizeSessionForStorage, summarizeSessionForIndex, sanitizeSessionForClient]) {
+    check(project(child), project.name)
+  }
+  const legacy = { session_id: child.id, title, role, status: 'idle' }
+  mesh(host, async (_id, _method, { tool }) => tool === 'list_sessions' ? { sessions: [legacy] } : legacy)
+  for (const args of [{}, { host: 'two' }]) {
+    for (const tool of ['send_message', 'get_session']) {
+      for (const wait of [false, true]) {
+        const step = entry(tool)
+        check(await call(tool, { ...args, session_id: child.id, text: '继续', wait }), tool)
+        check(step.collab, `${tool} card`)
+      }
+    }
+    const { sessions } = await call('list_sessions', args)
+    check(sessions.find((s) => s.session_id === child.id), 'list_sessions')
+  }
+})
+
+test('legacy role-derived titles and roles are safe in session storage, indexes and client projections', () => {
+  const marker = 'Test_Only-'.repeat(2)
+  for (const prefix of ['glpat-', 'AIza', 'ghp_', 'github_pat_', 'sk-', 'sk-ant-', 'Bearer ']) {
+    const credential = prefix + marker + (prefix === 'AIza' ? 'x'.repeat(15) : '')
+    const delegateRole = `审查 ${credential}`
+    const title = `${delegateRole} · Codex`
+    const session = { id: 'acp_legacy', title, delegateRole, entries: [], createdAt: sample.startedAt, updatedAt: sample.startedAt }
+    if (['glpat-', 'AIza', 'Bearer '].includes(prefix)) {
+      assert.ok(!redact(title).includes(marker), 'core redaction must cover unlabelled credentials')
+    }
+    const card = sanitizeCollabMeta({ ...sample, role: delegateRole, targetTitle: title })
+    for (const label of [card.targetTitle, card.role]) {
+      assert.ok(label.includes('***') && !label.includes(marker), 'provider credential must be masked')
+    }
+    for (const project of [sanitizeSessionForStorage, summarizeSessionForIndex, sanitizeSessionForClient]) {
+      const result = project(session)
+      assert.ok(!JSON.stringify(result).includes(marker), `${project.name} leaked a session label`)
+      assert.ok(result.title.includes('***') && result.delegateRole.includes('***'))
+    }
+  }
+  const title = 'review task-implementation / UI'
+  assert.equal(sanitizeSessionForClient({ title }).title, title)
+})
+
+test('local and legacy peer session tools redact titles before truncation, forwarding and MCP output', async (t) => {
+  const { host, call, entry } = setup(t)
+  const marker = 'Test_Only-'.repeat(2)
+  const role = `审查 glpat-${marker}`
+  const title = `${role} · Codex`
+  const child = host.createSession({ title: '审查' })
+  Object.assign(child, { title, delegateRole: role })
+  host.store.markSessionDirty(child.id) // Refresh the cached summary from the simulated legacy detail.
+  const legacy = { session_id: child.id, status: 'idle', title, role }
+  const explicit = 'A'.repeat(48) + ' AIza' + marker + 'x'.repeat(15)
+  mesh(host, async (_id, _method, { tool, args }) => {
+    assert.ok(!JSON.stringify(args).includes('Test_Only'), 'outgoing session labels must be masked')
+    return tool === 'list_sessions' ? { sessions: [legacy] } : legacy
+  })
+  for (const remote of [false, true]) {
+    const args = remote ? { host: 'two' } : {}
+    for (const tool of ['start_session', 'send_message', 'get_session']) {
+      for (const wait of [false, true]) {
+        const step = entry(tool)
+        const result = await call(tool, { ...args, wait, ...(tool === 'start_session'
+          ? { role, title: explicit, prompt: '检查' } : { session_id: child.id, text: '继续' }) })
+        assert.ok(!JSON.stringify([result, step.collab]).includes('Test_Only'), `${tool} leaked a session label`)
+        assert.ok(result.title.includes('***') && result.role.includes('***'))
+      }
+    }
+    const { sessions } = await call('list_sessions', args)
+    assert.ok(!JSON.stringify(sessions).includes('Test_Only'), 'list_sessions leaked a session label')
+    assert.ok(sessions.some((s) => s.session_id === child.id && s.title.includes('***') && s.role.includes('***')))
+  }
+})
+
+test('roles are redacted before local and legacy peer results reach MCP, tool cards and storage', async (t) => {
+  const { host, parent, call, entry } = setup(t)
+  const marker = 'fixture' + 'Credential'.repeat(2)
+  const unsafe = `审查\u0001组 sk-${marker}`
+  const expected = sanitizeCollabMeta({ ...sample, role: unsafe }).role
+  assert.ok(expected.includes('***') && !expected.includes(marker) && !expected.includes('\u0001'))
+  const child = host.createSession({ title: '目标' })
+  child.delegateRole = unsafe // Simulate a pre-upgrade session loaded from disk.
+  mesh(host, async (_id, _method, { tool }) => tool === 'list_sessions'
+    ? { sessions: [{ session_id: child.id, role: unsafe }] }
+    : { session_id: child.id, status: 'idle', role: unsafe })
+  for (const remote of [false, true]) {
+    const args = remote ? { host: 'two' } : {}
+    for (const tool of ['start_session', 'send_message', 'get_session']) {
+      for (const wait of [false, true]) {
+        const step = entry(tool)
+        const result = await call(tool, { ...args, wait, ...(tool === 'start_session'
+          ? { role: unsafe, prompt: '检查' } : { session_id: child.id, text: '继续' }) })
+        const stored = sanitizeSessionForClient(sanitizeSessionForStorage(parent))
+        for (const value of [result, step.collab, parent.collabs.at(-1), stored.collabs.at(-1), stored.entries.at(-1).collab]) {
+          assert.ok(!JSON.stringify(value).includes(marker), `${tool} must not expose role credentials`)
+          assert.ok(value.role === expected, `${tool} must use the same role sanitizer`)
+        }
+      }
+    }
+    assert.ok(!JSON.stringify(await call('list_sessions', args)).includes(marker))
+  }
+})
+
+test('send_message returns the current role and binds it to local and forwarded cards in both wait modes', async (t) => {
+  const { host, parent, call, entry } = setup(t)
+  const child = host.createSession({ title: '目标', delegateRole: '后端审查' })
+  host._waitForSessionIdle = async () => {
+    child.delegateRole = '回归验证'
+    return { timedOut: false }
+  }
+  mesh(host, async (_id, _method, { tool, args }) =>
+    host._handleCollabCall({ tool, args, peerDeviceId: 'one', permissionCeiling: 'full' }))
+  for (const remote of [false, true]) {
+    for (const wait of [false, true]) {
+      child.delegateRole = '后端审查'
+      const step = entry('send_message')
+      const result = await call('send_message', { host: remote ? 'two' : undefined, session_id: child.id, text: '继续', wait })
+      const expected = wait ? '回归验证' : '后端审查'
+      assert.equal(result.role, expected)
+      assert.equal(step.collab.role, expected)
+      assert.equal(parent.collabs.at(-1).role, expected)
+      assert.equal(step.collab.scope, remote ? 'device' : 'agent')
+      assert.equal(sanitizeCollabMeta(step.collab).role, expected)
+    }
+  }
+  host._waitForSessionIdle = async () => {
+    child.delegateRole = null
+    return { timedOut: false }
+  }
+  for (const remote of [false, true]) {
+    child.delegateRole = '回归验证'
+    const cleared = entry('send_message')
+    const result = await call('send_message', { host: remote ? 'two' : undefined, session_id: child.id, text: '继续' })
+    assert.equal(result.role, null)
+    assert.equal(cleared.collab.role, null)
+    assert.equal(parent.collabs.at(-1).role, null)
+    assert.equal(sanitizeCollabList(parent.collabs).at(-1).role, null)
+    const stored = sanitizeSessionForClient(sanitizeSessionForStorage(parent))
+    assert.equal(stored.entries.at(-1).collab.role, null)
+    assert.equal(stored.collabs.at(-1).role, null)
+  }
+  assert.equal((await call('send_message', { session_id: child.id, text: '继续', wait: false })).role, null)
+  mesh(host, async () => ({ session_id: 'old-peer', status: 'idle' }))
+  const legacy = entry('get_session')
+  assert.equal((await call('get_session', { host: 'two', session_id: 'old-peer' })).role, undefined)
+  assert.ok(!Object.hasOwn(legacy.collab, 'role'))
 })
 
 test('remote session results forward explicit effort resets alongside the model', async (t) => {

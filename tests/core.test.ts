@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { errors as undiciErrors } from 'undici'
 import { z } from 'zod'
 import { satisfies } from '../src/cli/commands/doctor.js'
@@ -13,7 +13,7 @@ import { EXIT_CODES } from '../src/core/errors.js'
 import { isoNow, writeFileAtomic } from '../src/core/fsutil.js'
 import { hmacSha256Hex, md5Hex, sha256Hex } from '../src/core/hash.js'
 import { toNetworkError } from '../src/core/http.js'
-import { redact } from '../src/core/log.js'
+import { createLogger, redact } from '../src/core/log.js'
 import * as n from '../src/core/normalize.js'
 import { describeOption, filter, flagName, parseDuration, PUBLISH } from '../src/core/options.js'
 import { jsonLoads } from '../src/core/py.js'
@@ -40,6 +40,112 @@ describe('errors', () => {
 })
 
 describe('log.redact', () => {
+  it('Basic 凭证在独立文本和日志中打码，保留 Markdown、标点和正常文案', () => {
+    const candidates = ['a', 'é', '中文'].map(name => Buffer.from(`${name}:b`).toString('base64'))
+    const cases = ['Basic UI', 'Basic setup', 'Basic setup: overview', 'Basic settings', 'Basic authentication flow',
+      'Basic navigation'].map(text => [text, text])
+    for (const candidate of candidates) {
+      for (const suffix of ['', '`', '**', ':', '：', '…', '.', ')', ']', '。', '"', "'"]) {
+        const prefix = ['`', '**'].includes(suffix) ? suffix : ''
+        cases.push([`${prefix}Basic ${candidate}${suffix}`, `${prefix}Basic ***${suffix}`])
+      }
+    }
+    // A literal password has no punctuation boundary. Only a matching outer wrapper survives.
+    const plain = 'Basic user:'
+    for (const char of "*[](){},;\"'`.:：…!&") {
+      for (const password of [char + 'fixture', `pa${char}ss`, 'fixture' + char]) {
+        cases.push([plain + password, 'Basic ***'])
+      }
+    }
+    const mixed = ['a*b', '(c,d;e'].join('')
+    cases.push([plain + mixed, 'Basic ***'], ['Authorization: ' + plain + mixed, 'Authorization: Basic ***'],
+      ['(' + plain + mixed + ']', '(Basic ***'], [plain + 'fixture!)', 'Basic ***'])
+    for (const [open, close] of [['`', '`'], ['**', '**'], ['"', '"'], ["'", "'"], ['(', ')'], ['[', ']'], ['{', '}']]) {
+      cases.push([`${open}${plain}p*ss${close}`, `${open}Basic ***${close}`])
+    }
+    expectRedactedLogs(cases)
+  })
+
+  it('Basic 不跨越 JSON 字段，截断日志也会遮住相邻的授权信息', () => {
+    const authorization = 'Bearer ' + 'fixtureMarker'
+    const cases: string[][] = []
+    for (const title of ['Basic UI', 'Basic user:' + 'pass', 'Basic user:' + '*[a(b,c;d', 'Basic user:' + 'a"b']) {
+      const safeTitle = title === 'Basic UI' ? title : 'Basic ***'
+      const raw = { title, authorization, next: 'visible' }
+      const safe = { title: safeTitle, authorization: '***', next: 'visible' }
+      cases.push([JSON.stringify(raw), JSON.stringify(safe)], [JSON.stringify([raw]), JSON.stringify([safe])])
+    }
+    for (const quote of ['"', "'"]) {
+      const wrapped = `${quote}Basic user:a,;b${quote},${quote}next${quote}:${quote}visible${quote}`
+      cases.push([wrapped, `${quote}Basic ***${quote},${quote}next${quote}:${quote}visible${quote}`])
+    }
+    cases.push([`{"title":"Basic UI","authorization":"${authorization}`, '{"title":"Basic UI","authorization":"***'])
+    cases.push(['{"title":"Basic user:' + 'fixture","title":"Basic UI"}', '{"title":"Basic UI"}'],
+      [`{"authorization":"${authorization}","authorization":null}`, '{"authorization":null}'],
+      [`trace {"title":"Basic user:a,b","next":"visible","authorization":"${authorization}"}`,
+        'trace {"title":"Basic ***","next":"visible","authorization":"***"}'])
+    cases.push([JSON.stringify({ [authorization]: true, ['Basic user:' + 'fixture']: true, title: 'Basic UI' }),
+      JSON.stringify({ title: 'Basic UI' })])
+    const formatted = ' { "title" : "Basic UI", "next": [ 1, 2 ] } '
+    cases.push([formatted, formatted])
+    expectRedactedLogs(cases)
+  })
+
+  function expectRedactedLogs(cases: string[][]) {
+    const logger = createLogger({ verbose: true })
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      for (const [input, expected] of cases) {
+        expect(redact(input) === expected).toBe(true)
+        logger.info(input)
+        logger.warn(input)
+        logger.debug(input, { detail: input })
+        const output = stderr.mock.calls.map(([line]) => line).join('')
+        expect(output === `[hsocial] ${expected}\n[hsocial] 警告：${expected}\n` +
+          `[hsocial:debug] ${expected} ${JSON.stringify({ detail: expected })}\n`).toBe(true)
+        stderr.mockClear()
+      }
+    } finally {
+      stderr.mockRestore()
+    }
+  }
+
+  it('仅在命令开头或 shell 包装内保留 command -p 后的已知可执行文件', () => {
+    for (const line of [
+      'command -p git status', 'command\t-p git status', "bash -lc 'command -p git status'",
+      'sh -c "command -p git status"', 'pwsh -Command "command -p git status"',
+      "bash -lc 'command -p git'", 'sh -c "command -p git"', 'command -p git|cat',
+      "bash -lc 'command -p git'|cat", '(command -p git)', 'command -p git&&pwd', 'command -p git;pwd',
+      'pwd; command -p npm test', 'pwd\n  command -p python3.12 -V', 'cat file | command -p grep text',
+      'pwd && command -p ls -l', '(command -p echo ok)', '{ command -p echo ok; }', '`command -p echo ok`',
+    ]) expect(redact(line)).toBe(line)
+  })
+
+  it('command 作为用户名或普通参数时不放行 -p，未知命令名和后续密码同样打码', () => {
+    const marker = 'mySecret' + 'Pass'
+    const fixture = 'sec' + 'ret'
+    const password = 'super' + fixture
+    for (const [input, expected] of [
+      [`docker login -u command -p ${marker}`, 'docker login -u command -p ***'],
+      ['docker login -u command -p git', 'docker login -u command -p ***'],
+      [`docker login -u command -p ${fixture}`, 'docker login -u command -p ***'],
+      [`bash -lc 'docker login -u command -p ${fixture}'`, "bash -lc 'docker login -u command -p ***'"],
+      [`command -p my${fixture}|cat`, 'command -p ***|cat'],
+      [`command -p git -p ${fixture}`, 'command -p git -p ***'],
+      [`command -p git'${fixture}'`, 'command -p ***'],
+      ['echo command -p git', 'echo command -p ***'],
+      [`command -p ${marker}`, 'command -p ***'],
+      [`command -p git${marker}`, 'command -p ***'],
+      [`command -p mysql -p ${password}`, 'command -p *** -p ***'],
+      [`command -p git -p ${password}`, 'command -p git -p ***'],
+      [`mysql -p ${marker}`, 'mysql -p ***'],
+      [`curl -b sid=${marker}`, 'curl -b ***'],
+      [`command -b ${marker}`, 'command -b ***'],
+      [`other-command -p ${marker}`, 'other-command -p ***'],
+      [`command -p=${marker}`, 'command -p=***'],
+    ]) expect(redact(input) === expected, expected).toBe(true)
+  })
+
   it('按键名打码，递归处理', () => {
     expect(
       redact({ headers: { Cookie: 'a=1', 'x-token': 't', accept: '*/*' }, scopes: { main: { cookies: [{ value: 'v' }] } }, n: 1 }),
