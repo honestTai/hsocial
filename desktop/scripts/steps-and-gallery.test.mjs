@@ -12,7 +12,8 @@ import { DashboardStore } from '../bridge/dashboard-store.mjs'
 import { invalidatePreviewFileCache, PREVIEW_CHUNK_BYTES, readItemChunk, readPreviewFilePayload, resolvePreviewTarget } from '../bridge/file-preview.mjs'
 import { WorkbenchManager } from '../bridge/workbench-manager.mjs'
 import { uniqueFileTargets } from '../src/lib/file-preview-utils.ts'
-import { describeStep, groupSteps, summarizeTools } from '../src/lib/step-format.ts'
+import { describeStep, groupSteps, summarizeTools, unwrapShellCommand } from '../src/lib/step-format.ts'
+import { describeToolRuntime, detectRuntimeFromText } from '../src/lib/tool-runtime.ts'
 
 async function setup(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'hsocial-gallery-')))
@@ -84,6 +85,43 @@ test('Steps read as what was done, and the step list itself is not a step', () =
   assert.equal(summarizeTools(groups[1].tools, false), '读取 1 个文件，运行 1 条命令，修改 1 个文件')
   assert.deepEqual(describeStep(entries[4]), { kind: 'shell', target: 'git status' })
   assert.deepEqual(describeStep(entries[1]), { kind: 'read', target: 'App.tsx' })
+})
+
+test('PowerShell wrappers expose searches without treating file arguments as runtimes', () => {
+  const search = "rg -n 'foo' desktop/bridge/workbench-manager.mjs"
+  for (const command of [
+    String.raw`"C:\Program Files\PowerShell\7\pwsh.exe" -Command "${search}"`,
+    String.raw`pwsh -NoProfile -Command "Set-Location -LiteralPath \"C:\\my repo\" ; ${search}"`,
+    `powershell.exe -Command '${search.replaceAll("'", "''")}'`,
+    String.raw`powershell -NoProfile -NonInteractive -Command "sl 'C:\my repo'; ${search}"`,
+    `pwsh -c "Set-Location ./desktop;${search}"`,
+    `bash -lc "cd /tmp && ${search}"`,
+  ]) {
+    const step = { title: '执行命令', command, category: 'shell' }
+    assert.deepEqual(describeStep(step), { kind: 'search', target: search })
+    assert.equal(describeToolRuntime(step, false).runtime, 'search')
+    assert.equal(detectRuntimeFromText(step.title, command, 'shell'), 'search')
+  }
+  assert.equal(unwrapShellCommand(String.raw`pwsh -Command "rg \"abc\" C:\\foo\\bar"`), String.raw`rg "abc" C:\foo\bar`)
+  assert.equal(unwrapShellCommand('pwsh -File script.ps1'), 'pwsh -File script.ps1')
+  assert.equal(unwrapShellCommand('echo pwsh -Command "rg foo"'), 'echo pwsh -Command "rg foo"')
+})
+
+test('localized MCP steps use tool verbs even with a shell category', () => {
+  for (const category of ['analyze', 'verify', 'shell']) {
+    for (const command of ['MCP Tool get_session', 'workbench_agents__get_session', 'mcp__workbench_agents__get_session',
+      'MCP · workbench_agents / get_session', 'MCP: get_session', 'cd repo && MCP Tool get_session']) {
+      const step = { title: '获取子智能体结果', command, category }
+      const meta = describeToolRuntime(step, false)
+      assert.equal(meta.kind, 'tool')
+      assert.equal(meta.runtime, 'mcp')
+      assert.equal(detectRuntimeFromText(step.title, command, 'shell', category), 'mcp')
+      assert.match(meta.target, /^(?:workbench_agents · )?get_session$/)
+      assert.equal(meta.verb, '调用工具')
+      assert.equal(describeToolRuntime(step, true).verb, 'Call tool')
+    }
+  }
+  assert.equal(describeStep({ title: '运行命令', command: 'echo MCP Tool get_session' }).kind, 'shell')
 })
 
 test('A reply lists a file once however it is written', () => {

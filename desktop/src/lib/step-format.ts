@@ -5,11 +5,15 @@ import type { AcpEntry, CollabMeta } from '../types'
 export type ToolStep = Extract<AcpEntry, { kind: 'tool' }>
 export type StepKind = 'read' | 'edit' | 'search' | 'shell' | 'web' | 'tool'
 
-/** Strip `/bin/zsh -lc '…'` / `bash -c "…"` wrappers so the step shows what actually ran. */
+/** Strip shell launchers so the step shows the command that actually ran. */
 export function unwrapShellCommand(cmd: string): string {
   const m = cmd.match(/^(?:\/(?:usr\/)?bin\/)?(?:ba|z|fi)?sh\s+-l?c\s+(['"])([\s\S]*)\1\s*$/)
-  if (!m) return cmd
-  return m[2].replace(m[1] === '"' ? /\\"/g : /'\\''/g, m[1]).trim()
+  if (m) return m[2].replace(m[1] === '"' ? /\\"/g : /'\\''/g, m[1]).trim()
+
+  const ps = cmd.match(/^("[^"]+"|'[^']+'|\S+)\s+(?:-(?:NoProfile|NonInteractive|NoLogo|NoExit|ExecutionPolicy\s+\w+)\s+)*-(?:Command|c)\s+(['"])([\s\S]*)\2\s*$/i)
+  if (!ps || !/^(?:pwsh|powershell)(?:\.exe)?$/i.test(baseName(ps[1]))) return cmd
+  // Decode just one quoting layer. In particular, never interpret Windows path segments as \n or \t.
+  return (ps[2] === '"' ? ps[3].replace(/\\(["\\])/g, '$1') : ps[3].replace(/''/g, "'")).trim()
 }
 
 const STEP_LIST_RE = /^(?:run\s+|mcp tool\s+)?(?:[\w-]+(?:__|: |\/))*(?:todowrite|todo_write|write_todos|update_steps|update_plan|task(?:create|update|list|get))$/i
@@ -20,10 +24,23 @@ const READ_RE = /^(?:file|read|read_file|view_file)\s+(\S.*)$/i
 const EDIT_RE = /^(?:write|write_file|create|edit|edit_file|multiedit|notebookedit|apply_patch|str_replace_editor)\s+(\S.*)$/i
 const SEARCH_RE = /^(?:grep|glob|rg|find|git grep|grep_search|find_by_name|list_dir|ls)\b/i
 const WEB_RE = /\b(?:browser|web_?search|web_?fetch|navigate|playwright)\b|browser_/i
+const MCP_RE = /^(?:mcp__|MCP\s+Tool\b|MCP\s*[·:]|workbench_agents__)/i
 
-/** Leading `cd somewhere &&` says nothing about the step. */
-const withoutCd = (cmd: string) => cmd.replace(/^cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;|\n)\s*/, '')
+/** Drop directory changes before classifying the actual command. */
+const withoutCd = (cmd: string) => cmd.replace(/^(?:cd|Set-Location|sl)\s+(?:-(?:LiteralPath|Path)\s+)?(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*/i, '')
 const baseName = (path: string) => path.replace(/["'`]/g, '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
+
+/** Some live views only have the raw ACP shell category, without a described step. */
+export function classifyCommand(title: string, command: string) {
+  const run = withoutCd(command || title).split('\n').map((l) => l.trim()).find(Boolean) || ''
+  if (SEARCH_RE.test(run)) return { kind: 'search', target: run } as const
+  const mcp = MCP_RE.test(run) ? run : MCP_RE.test(title) ? title.split('\n')[0].trim() : ''
+  if (mcp) {
+    const target = mcp.replace(/^mcp(?:__|\s+Tool\b|\s*[·:])\s*/i, '').replace(/__|\s+\/\s+/g, ' · ')
+    return { kind: WEB_RE.test(mcp) ? 'web' : 'tool', target: target || mcp } as const
+  }
+  return { kind: 'shell', target: run } as const
+}
 
 export function describeStep(e: ToolStep): { kind: StepKind; target: string } {
   const title = unwrapShellCommand((e.title || '').trim())
@@ -33,12 +50,12 @@ export function describeStep(e: ToolStep): { kind: StepKind; target: string } {
   if (read) return { kind: 'read', target: baseName(read[1]) }
   const edit = EDIT_RE.exec(line) || EDIT_RE.exec(command.split('\n')[0])
   if (edit) return { kind: 'edit', target: edit[1].split(/,\s+/).map(baseName).join(', ') }
-  const run = withoutCd(command || title).split('\n').map((l) => l.trim()).find(Boolean) || line
-  if (SEARCH_RE.test(run)) return { kind: 'search', target: run }
-  if (/^(?:mcp__|MCP\b|[\w-]+: \w)/.test(line) || /^[\w-]+$/.test(line)) {
-    return { kind: WEB_RE.test(line) ? 'web' : 'tool', target: line.replace(/^mcp__/, '').replace(/__/g, ' · ') }
+  const classified = classifyCommand(title, command)
+  if (classified.kind !== 'shell') return classified
+  if (/^(?:MCP\b|[\w-]+: \w)/.test(line) || /^[\w-]+$/.test(line)) {
+    return { kind: WEB_RE.test(line) ? 'web' : 'tool', target: line.replace(/__/g, ' · ') }
   }
-  return { kind: e.category === 'mcp' || e.category === 'task' ? 'tool' : 'shell', target: run || line }
+  return { kind: e.category === 'mcp' || e.category === 'task' ? 'tool' : 'shell', target: classified.target || line }
 }
 
 export type StepGroup<T> =

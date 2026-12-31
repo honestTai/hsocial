@@ -77,8 +77,8 @@ export const CollabSignalConduit = memo(function CollabSignalConduit({
     return (
       <span
         className={`ks-conduit-rail relative inline-flex shrink-0 items-center overflow-hidden ${
-          compact ? 'ks-conduit-compact w-[34px]' : 'w-[48px]'
-        }`}
+ compact ? 'ks-conduit-compact w-[34px]' : 'w-[48px]'
+ }`}
         aria-hidden="true"
       >
         <span className="ks-conduit-line" />
@@ -124,6 +124,35 @@ export const CollabSignalConduit = memo(function CollabSignalConduit({
   )
 })
 
+const SESSION_LIVE_ACTIONS: ReadonlySet<CollabMeta['action']> = new Set([
+  'start_session',
+  'send_message',
+  'get_session',
+])
+
+function resolveCollabCardStatus(
+  collab: CollabMeta,
+  resolved: ReturnType<typeof resolveCollabTarget>,
+): { waiting: boolean; running: boolean; errored: boolean; transportInterruptedLive: boolean } {
+  const waiting = resolved.waiting
+  const transportInterruptedLive =
+    collab.status === 'error' &&
+    resolved.transportInterrupted &&
+    resolved.liveRunning &&
+    SESSION_LIVE_ACTIONS.has(collab.action)
+  const sessionBackgroundLive =
+    (collab.status !== 'error' || !resolved.failed) &&
+    SESSION_LIVE_ACTIONS.has(collab.action) &&
+    resolved.liveRunning
+  const callRejected = collab.status === 'error' && resolved.failed && !transportInterruptedLive
+  const running =
+    !callRejected &&
+    (collab.status === 'running' || sessionBackgroundLive || transportInterruptedLive) &&
+    !waiting
+  const errored = callRejected || (!waiting && !running && resolved.failed)
+  return { waiting, running, errored, transportInterruptedLive }
+}
+
 function buildCollabDetailSegment(
   collab: CollabMeta,
   targetPrimary: string,
@@ -131,15 +160,15 @@ function buildCollabDetailSegment(
   actionText: string,
   waiting: boolean,
   liveRunning: boolean,
+  errored: boolean,
+  transportInterruptedLive: boolean,
   isEn: boolean,
 ): string | null {
-  if (collab.status === 'error' && collab.error) return collab.error
-  if (collab.action === 'send_attachment' && collab.summary) {
+  if (collab.action === 'send_attachment' && collab.summary && !errored) {
     return isEn ? `File · ${collab.summary}` : `文件 · ${collab.summary}`
   }
-  if (collab.action === 'schedule' && collab.summary) return collab.summary
+  if (collab.action === 'schedule' && collab.summary && !errored) return collab.summary
 
-  const parts: string[] = []
   const topic =
     collab.scope === 'device'
       ? collab.role || resolvedTitle || collab.summary || null
@@ -148,6 +177,21 @@ function buildCollabDetailSegment(
         collab.summary ||
         null
 
+  if (transportInterruptedLive) {
+    const liveNote =
+      collab.action === 'get_session'
+        ? (isEn ? 'Still running (poll interrupted)' : '仍在运行（状态查询中断）')
+        : (isEn ? 'Still running (wait interrupted)' : '仍在运行（等待连接中断）')
+    return topic ? `${topic} · ${liveNote}` : liveNote
+  }
+
+  if (errored) {
+    const errText = collab.error || (isEn ? 'Failed' : '执行异常')
+    const waitSuffix = waiting ? (isEn ? 'Waiting for approval' : '等待确认') : null
+    return [topic, errText, waitSuffix].filter(Boolean).join(' · ')
+  }
+
+  const parts: string[] = []
   if (topic) parts.push(topic)
 
   if (waiting) {
@@ -201,13 +245,8 @@ export const CollabRelayCard = memo(function CollabRelayCard({
   const { isEn, t } = useDesktopI18n()
   const isDevice = collab.scope === 'device'
   const resolved = resolveCollabTarget(collab, hostCtx)
-  const waiting = resolved.waiting
-  const backgroundLive =
-    (collab.action === 'start_session' || collab.action === 'send_message') &&
-    collab.status === 'done' &&
-    resolved.liveRunning
-  const running = (collab.status === 'running' || backgroundLive) && !waiting
-  const errored = collab.status === 'error'
+  const { waiting, running, errored, transportInterruptedLive } = resolveCollabCardStatus(collab, resolved)
+  const conduitStatus: CollabMeta['status'] = running ? 'running' : errored ? 'error' : 'done'
   const now = useSharedSecondTick(running)
   const startedMs = running ? Date.parse(collab.startedAt) : NaN
   const liveSec = running && Number.isFinite(startedMs) ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0
@@ -232,6 +271,8 @@ export const CollabRelayCard = memo(function CollabRelayCard({
     actionText,
     waiting,
     resolved.liveRunning,
+    errored,
+    transportInterruptedLive,
     isEn,
   )
 
@@ -260,14 +301,14 @@ export const CollabRelayCard = memo(function CollabRelayCard({
     <div
       data-select-none
       className={`relative overflow-hidden ${
-        treeChild
-          ? 'py-2.5 pr-4 pl-3.5'
-          : embedded
-            ? 'px-4 py-2.5'
-            : compact
-              ? 'px-3.5 py-2.5'
-              : 'px-4 py-3'
-      }`}
+ treeChild
+ ? 'py-2.5 pr-4 pl-3.5'
+ : embedded
+ ? 'px-4 py-2.5'
+ : compact
+ ? 'px-3.5 py-2.5'
+ : 'px-4 py-3'
+ }`}
       role={running ? 'status' : undefined}
     >
       <div className="flex min-w-0 items-center justify-between gap-3.5">
@@ -276,8 +317,8 @@ export const CollabRelayCard = memo(function CollabRelayCard({
           {treeChild ? (
             <span
               className={`ks-tree-elbow relative inline-flex h-[24px] w-[22px] shrink-0 items-center justify-end ${
-                isLastChild ? 'ks-tree-elbow-last' : ''
-              }`}
+ isLastChild ? 'ks-tree-elbow-last' : ''
+ }`}
               aria-hidden="true"
             />
           ) : (
@@ -304,8 +345,8 @@ export const CollabRelayCard = memo(function CollabRelayCard({
           <CollabSignalConduit
             scope={collab.scope}
             direction={collab.direction}
-            status={collab.status}
-            waiting={waiting}
+            status={conduitStatus}
+            waiting={waiting && !errored}
             compact={compact || treeChild}
           />
 
@@ -489,6 +530,19 @@ export const CollabRelayGroup = memo(function CollabRelayGroup({
 }) {
   const { t } = useDesktopI18n()
   const merged = useMemo(() => mergeCollabTimeline(collabs, hostCtx), [collabs, hostCtx])
+  const { waitingCount, runningCount, errorCount } = useMemo(() => {
+    let waiting = 0
+    let running = 0
+    let errored = 0
+    for (const m of merged) {
+      const state = resolveCollabCardStatus(m.collab, resolveCollabTarget(m.collab, hostCtx))
+      if (state.errored) errored++
+      else if (state.waiting) waiting++
+      else if (state.running) running++
+    }
+    return { waitingCount: waiting, runningCount: running, errorCount: errored }
+  }, [merged, hostCtx])
+
   if (merged.length === 0) return null
   if (merged.length === 1) {
     return (
@@ -508,7 +562,6 @@ export const CollabRelayGroup = memo(function CollabRelayGroup({
   const sharedParentLabel = isDeviceGroup
     ? first.sourceHost.hostName || t('本机', 'This device')
     : formatAgentShortName(first.sourceAgentId)
-  const runningCount = merged.filter((m) => m.collab.status === 'running').length
 
   return (
     <div className="ks-stream-card my-2" style={{ borderColor: 'var(--border-default)' }}>
@@ -538,10 +591,18 @@ export const CollabRelayGroup = memo(function CollabRelayGroup({
               : t(`并行委派 · ${merged.length} 个子智能体`, `Delegated · ${merged.length} sub-agents`)}
           </span>
         </div>
-        {runningCount > 0 ? (
+        {waitingCount > 0 ? (
+          <span className="shrink-0 text-[11px] font-medium" style={{ color: 'var(--warning)' }}>
+            {t(`${waitingCount} 待确认`, `${waitingCount} waiting`)}
+          </span>
+        ) : runningCount > 0 ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
             <BrandOrbitLoader size={14} tone={isDeviceGroup ? 'remote' : 'fox'} />
             <span>{t(`${runningCount} 运行中`, `${runningCount} active`)}</span>
+          </span>
+        ) : errorCount > 0 ? (
+          <span className="shrink-0 text-[11px] font-medium" style={{ color: 'var(--danger)' }}>
+            {t(`${errorCount} 异常`, `${errorCount} failed`)}
           </span>
         ) : (
           <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>

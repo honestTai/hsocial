@@ -4,16 +4,17 @@ export type Point2D = { x: number; y: number }
 export type Offset2D = { dx: number; dy: number }
 export type Rect2D = Point2D & { width: number; height: number }
 
-export const CARD_W = 282
-export const CARD_H = 142
-export const WAITING_CARD_H = 206
+export const CARD_W = 328
+export const CARD_H = 158
+export const WAITING_CARD_H = 188
 export const HEADER_H = 44
 export const PAD_X = 14
 export const PAD_Y = 14
 export const CARD_GAP = 14
-export const COLUMN_GAP = 44
-export const DEVICE_GAP_X = 56
-export const DEVICE_GAP_Y = 22
+export const FLAT_COL_GAP = 14
+export const COLUMN_GAP = 48
+export const DEVICE_GAP_X = 96
+export const DEVICE_GAP_Y = 24
 export const WORLD_MARGIN = 24
 
 export interface NodeBaseLayout {
@@ -72,27 +73,49 @@ export interface RoutedEdgePath {
 
 function measureDevice(device: LiveTopologyDeviceGroup): DeviceBaseLayout {
   const local = new Map(device.nodes.map(n => [n.key, n]))
-  const tops = [HEADER_H + PAD_Y, HEADER_H + PAD_Y, HEADER_H + PAD_Y]
+  const flatCols = device.hasLocalHierarchy
+    ? 3
+    : device.nodes.length >= 7
+      ? 3
+      : device.nodes.length >= 4
+        ? 2
+        : 1
+  const colGap = device.hasLocalHierarchy ? COLUMN_GAP : FLAT_COL_GAP
+  const tops = Array<number>(flatCols).fill(HEADER_H + PAD_Y)
   let lastColumn = 0
+
   const nodes = device.nodes.map(node => {
     let column = 0
-    let parent = node.parentKey
-    // Deeper generations share the third column. The bound also handles cyclic summaries.
-    while (device.hasLocalHierarchy && parent && local.has(parent) && column < 2) {
-      column++
-      parent = local.get(parent)!.parentKey
+    if (device.hasLocalHierarchy) {
+      let parent = node.parentKey
+      // Deeper generations share the third column. The bound also handles cyclic summaries.
+      while (parent && local.has(parent) && column < 2) {
+        column++
+        parent = local.get(parent)!.parentKey
+      }
+    } else if (flatCols > 1) {
+      // Balance flat multi-session devices into landscape columns so auto-fit stays crisp & readable.
+      for (let c = 1; c < flatCols; c++) {
+        if (tops[c] < tops[column]) column = c
+      }
     }
     lastColumn = Math.max(lastColumn, column)
     const height = node.status === 'waiting' ? WAITING_CARD_H : CARD_H
-    const relX = PAD_X + column * (CARD_W + COLUMN_GAP)
+    const relX = PAD_X + column * (CARD_W + colGap)
     const relY = tops[column]
     tops[column] += height + CARD_GAP
     return { key: node.key, hostId: device.hostId, node, relX, relY, width: CARD_W, height }
   })
+
+  const maxBottom = nodes.length > 0 ? Math.max(...tops) - CARD_GAP : HEADER_H + PAD_Y
   return {
-    hostId: device.hostId, device, nodes, baseX: 0, baseY: 0,
-    baseWidth: 2 * PAD_X + CARD_W + lastColumn * (CARD_W + COLUMN_GAP),
-    baseHeight: Math.max(...tops) - CARD_GAP + PAD_Y,
+    hostId: device.hostId,
+    device,
+    nodes,
+    baseX: 0,
+    baseY: 0,
+    baseWidth: 2 * PAD_X + CARD_W + lastColumn * (CARD_W + colGap),
+    baseHeight: maxBottom + PAD_Y,
   }
 }
 
@@ -169,7 +192,42 @@ export function resolveTopologyGeometry(
   }
 }
 
+/**
+ * Evaluate a horizontal symmetric cubic Bezier `M x0 y0 C midX y0, midX y1, x1 y1`
+ * at the curve point whose X matches `targetX` so cross-device labels stay centered
+ * inside the open inter-device channel rather than overlapping sibling cards.
+ */
+function sampleHorizontalCurveAtX(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  targetX: number,
+): Point2D {
+  const span = x1 - x0
+  if (Math.abs(span) < 1) return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }
+  const ratio = (targetX - x0) / span
+  if (ratio <= 0.04 || ratio >= 0.96) return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }
+  // For symmetric control points at midX = (x0 + x1) / 2, normalized x(t) = 1.5t - 1.5t^2 + t^3 (monotonic on [0,1]).
+  let lo = 0.04
+  let hi = 0.96
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2
+    const val = 1.5 * mid - 1.5 * mid * mid + mid * mid * mid
+    if (val < ratio) lo = mid
+    else hi = mid
+  }
+  const t = (lo + hi) / 2
+  const xt = 1.5 * t - 1.5 * t * t + t * t * t
+  const yt = 3 * t * t - 2 * t * t * t
+  return {
+    x: x0 + span * xt,
+    y: y0 + (y1 - y0) * yt,
+  }
+}
+
 export function computeTopologyEdges(edges: readonly LiveTopologyEdge[], geometry: ResolvedTopologyGeometry): RoutedEdgePath[] {
+  const deviceByHost = new Map(geometry.devices.map(d => [d.hostId, d]))
   const paths: RoutedEdgePath[] = []
   for (const edge of edges) {
     const a = geometry.nodeByKey.get(edge.fromKey)
@@ -185,11 +243,29 @@ export function computeTopologyEdges(edges: readonly LiveTopologyEdge[], geometr
     const sy = horizontal ? 0 : (dy >= 0 ? 1 : -1)
     const fromPort = { x: ax + sx * a.width / 2, y: ay + sy * a.height / 2 }
     const toPort = { x: bx - sx * b.width / 2, y: by - sy * b.height / 2 }
-    const labelX = (fromPort.x + toPort.x) / 2
-    const labelY = (fromPort.y + toPort.y) / 2
-    const controls = horizontal ? `${labelX} ${fromPort.y} ${labelX} ${toPort.y}`
-      : `${fromPort.x} ${labelY} ${toPort.x} ${labelY}`
+    const midX = (fromPort.x + toPort.x) / 2
+    const midY = (fromPort.y + toPort.y) / 2
+    const controls = horizontal ? `${midX} ${fromPort.y} ${midX} ${toPort.y}`
+      : `${fromPort.x} ${midY} ${toPort.x} ${midY}`
     const d = `M ${fromPort.x} ${fromPort.y} C ${controls} ${toPort.x} ${toPort.y}`
+
+    let labelX = midX
+    let labelY = midY
+    if (horizontal && edge.kind === 'cross_device') {
+      const devA = deviceByHost.get(a.hostId)
+      const devB = deviceByHost.get(b.hostId)
+      if (devA && devB) {
+        const leftDev = devA.x <= devB.x ? devA : devB
+        const rightDev = leftDev === devA ? devB : devA
+        if (leftDev.x + leftDev.width < rightDev.x) {
+          const gutterX = (leftDev.x + leftDev.width + rightDev.x) / 2
+          const pt = sampleHorizontalCurveAtX(fromPort.x, fromPort.y, toPort.x, toPort.y, gutterX)
+          labelX = pt.x
+          labelY = pt.y
+        }
+      }
+    }
+
     paths.push({ id: edge.id, edge, d, labelX, labelY, fromPort, toPort })
   }
   return paths

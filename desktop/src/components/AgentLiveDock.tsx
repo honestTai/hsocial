@@ -2,6 +2,7 @@ import { ArrowUpRight, Eye, Hand, Smartphone, Square, Undo2 } from 'lucide-react
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../lib/api'
 import {
+  collabMergeKey,
   formatAgentShortName,
   formatCollabActionText,
   resolveCollabTarget,
@@ -11,6 +12,7 @@ import {
 import { stopComputer, useComputerStatus } from '../lib/computer'
 import { useDesktopI18n } from '../lib/i18n'
 import { useSharedSecondTick } from '../lib/live-clock'
+import { describeStep, unwrapShellCommand } from '../lib/step-format'
 import { notifyToolActivity } from '../lib/tool-activity'
 import { detectRuntimeFromText, runtimeTone, type ToolRuntimeId } from '../lib/tool-runtime'
 import type { AcpSessionDetail, CollabMeta } from '../types'
@@ -36,14 +38,9 @@ const EDIT_TOOL_RE = /^(?:write|create|edit|multiedit|notebookedit|apply_patch|s
 const PLACEHOLDER_LABEL_RE = /^(?:terminal|preparing file(?:\.\.\.|…)?|tool|执行工具)$/i
 const COLLAB_TOOL_RE = /(?:workbench_agents|启动子智能体会话|向子智能体发送消息|获取子智能体结果|查看在线设备|跨设备发送附件|等待子智能体完成|\b(?:start_session|send_message|get_session|watch_sessions|list_targets|send_attachment)\b)/i
 
-function unwrapShell(cmd: string): string {
-  const m = cmd.match(/^(?:\/(?:usr\/)?bin\/)?(?:ba|z|fi)?sh\s+-l?c\s+(['"])([\s\S]*)\1\s*$/)
-  return (m ? m[2] : cmd).replace(/\s+/g, ' ').trim()
-}
-
 function pickToolLabel(title: string, command: string): string {
-  const cleanTitle = unwrapShell(title || '')
-  const cleanCmd = unwrapShell(command || '')
+  const cleanTitle = unwrapShellCommand((title || '').trim()).replace(/\s+/g, ' ').trim()
+  const cleanCmd = unwrapShellCommand((command || '').trim()).replace(/\s+/g, ' ').trim()
   if (cleanTitle && !PLACEHOLDER_LABEL_RE.test(cleanTitle)) return cleanTitle
   if (cleanCmd && !PLACEHOLDER_LABEL_RE.test(cleanCmd)) return cleanCmd
   return cleanTitle || cleanCmd
@@ -81,6 +78,7 @@ function liveVerbForRuntime(runtime: ToolRuntimeId, kind: 'terminal' | 'edit' | 
     case 'git': return isEn ? 'Running Git' : '正在执行 Git'
     case 'docker': return isEn ? 'Running Docker' : '正在检查容器'
     case 'mcp': return isEn ? 'Calling tool' : '正在调用工具'
+    case 'search': return isEn ? 'Searching' : '正在搜索'
     default: return kind === 'tool' ? (isEn ? 'Calling tool' : '正在调用工具') : (isEn ? 'Running script' : '正在运行脚本')
   }
 }
@@ -94,6 +92,7 @@ export function AgentLiveDock({
   running,
   local,
   hostCtx,
+  suppressedCollabKeys,
   onJumpCollab,
   onOpenPanel,
 }: {
@@ -101,6 +100,7 @@ export function AgentLiveDock({
   running: boolean
   local: boolean
   hostCtx?: CollabHostContext
+  suppressedCollabKeys?: ReadonlySet<string>
   onJumpCollab?: (target: CollabJumpTarget, collab: CollabMeta) => void
   onOpenPanel?: (tab: SidePanelTab, opts?: { focusAgent?: boolean }) => void
 }) {
@@ -115,8 +115,13 @@ export function AgentLiveDock({
 
     const runningCollabs: CollabMeta[] = []
     const seenIds = new Set<string>()
+    const isSuppressedCollab = (c: CollabMeta): boolean => {
+      if (!suppressedCollabKeys || suppressedCollabKeys.size === 0) return false
+      if (suppressedCollabKeys.has(c.id)) return true
+      return Boolean(hostCtx && suppressedCollabKeys.has(collabMergeKey(c, hostCtx)))
+    }
     for (const c of session.collabs ?? []) {
-      if (c.status === 'running' && !seenIds.has(c.id)) {
+      if (c.status === 'running' && !seenIds.has(c.id) && !isSuppressedCollab(c)) {
         seenIds.add(c.id)
         runningCollabs.push(c)
       }
@@ -124,7 +129,7 @@ export function AgentLiveDock({
     for (let i = session.entries.length - 1; i >= 0; i--) {
       const e = session.entries[i]
       if (e.kind === 'user') break
-      if (e.kind === 'tool' && e.collab?.status === 'running' && !seenIds.has(e.collab.id)) {
+      if (e.kind === 'tool' && e.collab?.status === 'running' && !seenIds.has(e.collab.id) && !isSuppressedCollab(e.collab)) {
         seenIds.add(e.collab.id)
         runningCollabs.push(e.collab)
       }
@@ -141,25 +146,28 @@ export function AgentLiveDock({
       const e = session.entries[i]
       if (e.kind === 'user') break
       if (e.kind !== 'tool' || e.status !== 'running') continue
-      const label = pickToolLabel(e.title, e.command)
+      const step = describeStep(e)
+      const label = step.target || pickToolLabel(e.title, e.command)
       const text = `${e.title} ${e.command}`
-      if (e.collab || COLLAB_TOOL_RE.test(text)) continue
+      if (e.collab) continue
+      const isFileOrSearch = step.kind === 'search' || step.kind === 'read' || step.kind === 'edit'
+      if (!isFileOrSearch && COLLAB_TOOL_RE.test(text)) continue
       if (SIMULATOR_RE.test(text)) return { kind: 'simulator' }
-      if (BROWSER_RE.test(text)) return { kind: 'browser', label }
+      if (step.kind === 'web' || (!isFileOrSearch && BROWSER_RE.test(text))) return { kind: 'browser', label }
       const since = Date.parse(e.at) || Date.now()
-      if (e.category === 'edit' || EDIT_TOOL_RE.test(label) || EDIT_TOOL_RE.test(e.command || '')) {
+      if (step.kind === 'edit' || e.category === 'edit' || EDIT_TOOL_RE.test(label) || EDIT_TOOL_RE.test(e.command || '')) {
         const runtime = detectRuntimeFromText(e.title, e.command, 'edit', e.category)
         return { kind: 'edit', label, runtime, since }
       }
-      if (e.category === 'mcp' || e.category === 'task') {
+      if (step.kind === 'tool' || e.category === 'mcp' || e.category === 'task') {
         const runtime = detectRuntimeFromText(e.title, e.command, 'tool', e.category)
         return { kind: 'tool', label: label.replace(/^mcp__/, '').replace(/__/g, ' · '), runtime, since }
       }
-      const runtime = detectRuntimeFromText(e.title, e.command, 'shell', e.category)
+      const runtime = detectRuntimeFromText(e.title, e.command, step.kind, e.category)
       return { kind: 'terminal', label, runtime, since }
     }
     return null
-  }, [computer?.active, local, running, session.collabs, session.entries, session.id])
+  }, [computer?.active, hostCtx, local, running, session.collabs, session.entries, session.id, suppressedCollabKeys])
 
   const activity = useSettled(current, running)
   const hasTimer =

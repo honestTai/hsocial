@@ -8,6 +8,15 @@ import { sanitizePlan, sanitizeSessionUsage, sanitizeTurnUsage } from '../agent-
 import { scrubInternalToolDetails, toolOutputTail, trimmedPreview } from './text.mjs'
 import { sanitizeSuggestedReplies } from './suggestions.mjs'
 
+export function formatCollabError(error, record) {
+  if (record.scope === 'agent') return formatPublicAgentError(error, { agentName: '子智能体' })
+  // The record is already scrubbed. Only reuse short display names that survive stored-error validation.
+  const name = record.targetHost?.hostName || ''
+  const safe = /^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name) && name.length <= 32 &&
+    !/--|node_modules|hsocial-shim|mcp__|stderr|spawn\s/i.test(name)
+  return formatPublicAgentError(error, { agentName: safe ? name : '远端设备' })
+}
+
 /**
  * Project ANY internal agent exception / subprocess stderr onto a strictly bounded,
  * fixed business error message. Raw subprocess stderr, local paths, CLI flags,
@@ -46,7 +55,7 @@ export function formatPublicAgentError(
   if (/\b(etimedout|timeout|timed out)\b|超时/.test(lower)) {
     return `${agentName} 响应超时，请稍后重试`
   }
-  if (/\b(econnrefused|econnreset|enotfound|eai_again|fetch failed|network|socket|tls|certificate|proxy)\b/.test(lower)) {
+  if (/\b(econnrefused|econnreset|enotfound|eai_again|fetch failed|network|socket|tls|certificate|proxy|epipe|broken pipe|err_stream_destroyed|(?:stream|connection) closed|peer[ _-](?:disconnected|offline|rpc))\b|管道|连接已断开|已断开连接|当前离线/.test(lower)) {
     return `${agentName} 网络连接异常，请检查网络或代理设置后重试`
   }
   if (/\b(context[_ -]?length|max[_ -]?tokens|too long|prompt is too large)\b/.test(lower)) {
@@ -65,7 +74,7 @@ export function formatPublicAgentError(
 }
 
 const KNOWN_SAFE_PUBLIC_ERROR_RE =
-  /^(?:Antigravity 启动时获取模型配置失败|当前任务已取消|任务已取消|会话已删除|会话权限(?:模式)?已变更|会话上下文保存失败|会话连接初始化已中止|AI 代理执行超时|AI 代理未返回分析文本|请输入采集或操作指令|本机未安装|本机未检测到|当前会话上下文过长|未找到会话|[^/\r\n\\`"'<>|]{2,32}(?:未就绪或未安装|运行权限不足|登录态或授权凭证已失效|当前配额不足或触发频控|响应超时|网络连接异常|服务端暂时繁忙|执行异常退出（状态码 \d+）|执行过程中发生异常))/
+  /^(?:Antigravity 启动时获取模型配置失败|当前任务已取消|任务已取消|会话已删除|会话权限(?:模式)?已变更|会话上下文保存失败|会话连接初始化已中止|AI 代理执行超时|AI 代理未返回分析文本|请输入采集或操作指令|本机未安装|本机未检测到|当前会话上下文过长|未找到会话|[^/\r\n\\`"'<>|]{1,32} (?:未就绪或未安装|运行权限不足|登录态或授权凭证已失效|当前配额不足或触发频控|响应超时|网络连接异常|服务端暂时繁忙|执行异常退出（状态码 \d+）|执行过程中发生异常))/
 
 export function sanitizeStoredErrorText(text) {
   const raw = String(text || '').trim()
@@ -88,6 +97,16 @@ export function sanitizeStoredErrorText(text) {
  * Never exposes CLI flags, subcommand syntax, binary paths, MCP identifiers, or raw args.
  */
 export const PLACEHOLDER_TOOL_TITLE_RE = /^(?:terminal|preparing file(?:\.\.\.|…)?|tool|执行工具)$/i
+
+const MCP_TOOL_RE = /^(?:mcp__|MCP\s+Tool\b|MCP\s*[·:]|workbench_agents__|call_mcp_tool\b)/i
+
+// Some ACP clients use execute for every MCP invocation, including read-only polls.
+export function resolveToolCategory(category, step, command, title) {
+  if (category === 'shell' && (MCP_TOOL_RE.test(command) || MCP_TOOL_RE.test(title) || detectCollabToolAction(command, title))) {
+    return step.category
+  }
+  return category || step.category
+}
 
 export function summarizeOpaqueToolStep(rawCommand = '', rawTitle = '') {
   const commandText = String(redact(rawCommand || ''))
@@ -132,6 +151,7 @@ export function summarizeOpaqueToolStep(rawCommand = '', rawTitle = '') {
     const m = primary.match(/^mcp__([a-z0-9_-]+)__([a-z0-9_-]+)/i)
     return { label: `MCP · ${m[1]} / ${m[2]}`, category: 'mcp' }
   }
+  if (MCP_TOOL_RE.test(cmd) || MCP_TOOL_RE.test(title)) return { label, category: 'mcp' }
   if (/^(?:bash|sh|zsh|powershell|pwsh|cmd|git|npm|npx|pnpm|yarn|node|cargo|rustc|python|pytest|go|make)\b/i.test(primary)) {
     return { label, category: 'shell' }
   }
@@ -271,7 +291,7 @@ function projectEntry(entry) {
       toolCallId: entry.toolCallId,
       ...(collab ? { collab } : {}),
       title: step.label,
-      category: entry.category || step.category,
+      category: resolveToolCategory(entry.category, step, cleanCommand, cleanTitle),
       command: cleanCommand,
       output: cleanOutput,
       status: entry.status || 'done',

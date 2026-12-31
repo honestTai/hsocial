@@ -284,8 +284,15 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
     }
   }
 
+  const isRemoteExecutionHost = executionHostId !== 'local'
   const breakdownParts: string[] = []
-  if (counts.local > 0) breakdownParts.push(t(`本机 ${counts.local}`, `${counts.local} local`))
+  if (counts.local > 0) {
+    breakdownParts.push(
+      isRemoteExecutionHost
+        ? t(`同机 ${counts.local}`, `${counts.local} on host`)
+        : t(`本机 ${counts.local}`, `${counts.local} local`),
+    )
+  }
   if (counts.device > 0) breakdownParts.push(t(`跨设备 ${counts.device}`, `${counts.device} remote`))
 
   return (
@@ -487,7 +494,14 @@ export const SessionSubagentBar = memo(function SessionSubagentBar({
                     ? [{ id: 'device' as const, label: t(`跨设备 (${counts.device})`, `Remote (${counts.device})`) }]
                     : []),
                   ...(counts.local > 0
-                    ? [{ id: 'local' as const, label: t(`本机 (${counts.local})`, `Local (${counts.local})`) }]
+                    ? [
+                        {
+                          id: 'local' as const,
+                          label: isRemoteExecutionHost
+                            ? t(`同机 (${counts.local})`, `On host (${counts.local})`)
+                            : t(`本机 (${counts.local})`, `Local (${counts.local})`),
+                        },
+                      ]
                     : []),
                 ] as const
               ).map((tab) => (

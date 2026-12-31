@@ -86,6 +86,9 @@ export interface ResolvedCollabView {
   agentId: string | null
   liveRunning: boolean
   waiting: boolean
+  failed: boolean
+  /** The call lost its connection before the target reported a session status. */
+  transportInterrupted: boolean
   jump: CollabJumpTarget | null
 }
 
@@ -162,6 +165,10 @@ export function isOwnedChildSession(
   return originHostKey === ctx.executionHostId && summary.remoteOrigin.sessionId === parentSession.id
 }
 
+// Current public errors and older peer/pipe messages found in saved histories.
+const POLL_TRANSPORT_ERROR = /网络连接异常|响应超时|管道|连接已断开|已断开连接|当前离线|\b(?:epipe|broken pipe|err_stream_destroyed|(?:stream|connection) closed|peer[ _-](?:disconnected|offline|rpc)|econnreset|etimedout|timeout|timed out)\b/i
+const CALL_REJECTED = /权限|拒绝|只读授权|参数(?:错误|无效)|\b(?:restricted|permission[ _-]denied|unauthorized|forbidden|invalid[ _-](?:params?|parameters?|arguments?))\b/i
+
 export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext): ResolvedCollabView {
   // Native CLI-internal sub-agent telemetry never maps to a managed hsocial session and
   // must never resolve remoteOrigin or emit a clickable session jump/RPC target.
@@ -173,6 +180,8 @@ export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext):
       agentId: collab.targetAgentId || null,
       liveRunning: running,
       waiting: false,
+      failed: collab.status === 'error',
+      transportInterrupted: false,
       jump: null,
     }
   }
@@ -290,7 +299,18 @@ export function resolveCollabTarget(collab: CollabMeta, ctx: CollabHostContext):
     }
   }
 
-  return { sessionId, title, agentId, liveRunning, waiting, jump }
+  // A returned session can itself have timed out. Its explicit status rules out a lost RPC.
+  const error = collab.error || ''
+  const transportInterrupted = collab.status === 'error' && !collab.targetStatus &&
+    (collab.action === 'get_session' || DISPATCH_COLLAB_ACTIONS.has(collab.action)) &&
+    POLL_TRANSPORT_ERROR.test(error) && !CALL_REJECTED.test(error)
+  const recoveredPoll = collab.action === 'get_session' && collab.status === 'error' && hostOnline && (
+    (matchedSession?.failed === false && summaryStampMs > collabStampMs) ||
+    (!collab.targetStatus && (liveRunning || waiting || (matchedSession && transportInterrupted)))
+  )
+  const failed = Boolean(matchedSession?.failed ||
+    (collab.status === 'error' && !recoveredPoll && !(transportInterrupted && liveRunning)))
+  return { sessionId, title, agentId, liveRunning, waiting, failed, transportInterrupted, jump }
 }
 
 export interface RemoteLinkedSession {
@@ -348,7 +368,6 @@ export function extractRemoteLinkedSessions(
     const ownedChild = isOwnedChildSession(session, hostId, resolved.sessionId, summary, ctx)
     if (!hasDispatch && !ownedChild) continue
 
-    const failed = Boolean(c.status === 'error' || summary?.failed)
     const item: RemoteLinkedSession = {
       key,
       hostId,
@@ -361,7 +380,7 @@ export function extractRemoteLinkedSessions(
       role: c.role || summary?.delegateRole || null,
       running: resolved.liveRunning,
       waiting: resolved.waiting,
-      failed,
+      failed: resolved.failed,
       updatedAt: summary?.updatedAt || c.finishedAt || c.startedAt,
     }
     const prev = byKey.get(key)
@@ -539,7 +558,7 @@ export function mergeCollabTimeline(
         : undefined
     const timedOut = stateSource.timedOut === true ? true : undefined
     const hasReply = typeof stateSource.hasReply === 'boolean' ? stateSource.hasReply : undefined
-    const dispatchAccepted = events.some((ev) => ev.dispatchAccepted === true) ? true : undefined
+    const pollTarget = primary.action === 'get_session' ? resolveCollabTarget(primary, ctx) : undefined
 
     // Scope duration and cycle start to the latest dispatch cycle so multi-turn or next-day
     // follow-up polls never inflate wall-clock elapsed time across idle hours/days.
@@ -589,6 +608,15 @@ export function mergeCollabTimeline(
     const intervals: Array<[number, number]> = []
     let maxFinishMs = NaN
     let prevTargetStatus: CollabMeta['targetStatus'] = undefined
+    // An in-flight poll counts as live by itself. Check the settled probe instead so only
+    // independent evidence of a running target can bridge a missing response status.
+    const failedPoll = pollTarget?.liveRunning &&
+      hasDispatch && isAcceptedDispatchEvent(cycleEvents[0])
+      ? cycleEvents.find((ev) => ev.action === 'get_session' && ev.status === 'error' && !ev.targetStatus)
+      : undefined
+    const retryingLiveTarget = failedPoll && resolveCollabTarget(failedPoll, ctx).liveRunning
+    const withinContinuationGap = (gapMs: number) => gapMs <= 0 || (prevTargetStatus !== 'idle' &&
+      gapMs <= (prevTargetStatus === 'running' || retryingLiveTarget ? MAX_ASYNC_CONTINUATION_GAP_MS : CONTINUATION_GAP_MS))
     let brokeOnIdleGap = false
     for (let idx = 0; idx < cycleEvents.length; idx++) {
       const ev = cycleEvents[idx]
@@ -598,15 +626,9 @@ export function mergeCollabTimeline(
         // Overlapping calls (startMs <= maxFinishMs) belong to the same active window and must
         // enter interval union rather than terminating the cycle. Only check idle gaps when > 0.
         const gapMs = Number.isFinite(startMs) && Number.isFinite(maxFinishMs) ? startMs - maxFinishMs : 0
-        if (gapMs > 0) {
-          const wasStillRunningWithinBound =
-            prevTargetStatus === 'running' && gapMs <= MAX_ASYNC_CONTINUATION_GAP_MS
-          const isImmediateCollect =
-            prevTargetStatus !== 'idle' && gapMs <= CONTINUATION_GAP_MS
-          if (!wasStillRunningWithinBound && !isImmediateCollect) {
-            brokeOnIdleGap = true
-            break
-          }
+        if (!withinContinuationGap(gapMs)) {
+          brokeOnIdleGap = true
+          break
         }
       }
       if (Number.isFinite(startMs) && (!Number.isFinite(earliestMs) || startMs < earliestMs)) {
@@ -627,22 +649,16 @@ export function mergeCollabTimeline(
       }
       if (ev.targetStatus) prevTargetStatus = ev.targetStatus
     }
-    // Check the active primary event directly (not just the first event that broke the loop),
-    // so a 2nd/3rd consecutive next-day live poll — even when prior dispatch history rotated out —
-    // times from its own start rather than yesterday's dispatch or an earlier finished poll.
-    if (primary.status === 'running' && !DISPATCH_COLLAB_ACTIONS.has(primary.action)) {
+    // The live timer remains visible after a poll settles while its target is still running.
+    // Keep the same time origin across that transition, including after history rotation.
+    if ((primary.status === 'running' || pollTarget?.liveRunning) && !DISPATCH_COLLAB_ACTIONS.has(primary.action)) {
       if (!hasDispatch) {
         earliestStart = primary.startedAt
       } else {
         const primaryStartMs = Date.parse(primary.startedAt)
         const primaryGapMs =
           Number.isFinite(primaryStartMs) && Number.isFinite(maxFinishMs) ? primaryStartMs - maxFinishMs : 0
-        const withinBound =
-          !brokeOnIdleGap &&
-          (primaryGapMs <= 0 ||
-            (prevTargetStatus === 'running' && primaryGapMs <= MAX_ASYNC_CONTINUATION_GAP_MS) ||
-            (prevTargetStatus !== 'idle' && primaryGapMs <= CONTINUATION_GAP_MS))
-        if (!withinBound) {
+        if (brokeOnIdleGap || !withinContinuationGap(primaryGapMs)) {
           earliestStart = primary.startedAt
         }
       }
@@ -687,7 +703,13 @@ export function mergeCollabTimeline(
       }
     }
 
+    // Without finishedAt, startedAt is the only timestamp available for comparing the
+    // returned failure with a session summary. Keep it intact through repeated merges.
+    if (pollTarget && primary.status === 'error' && primary.targetStatus && !primary.finishedAt) {
+      earliestStart = primary.startedAt
+    }
     const merged: CollabMeta = {
+      // Acceptance belongs to this call. Earlier accepted dispatches remain in events.
       ...primary,
       startedAt: earliestStart,
       ...(role ? { role } : {}),
@@ -703,12 +725,16 @@ export function mergeCollabTimeline(
       targetStatus,
       timedOut,
       hasReply,
-      ...(dispatchAccepted ? { dispatchAccepted } : {}),
       ...(isNative ? { native: true } : {}),
       ...(totalDurationMs !== undefined ? { durationMs: totalDurationMs } : {}),
     }
     if (isNative) {
       delete merged.targets
+    } else if (primary.status === 'error' && pollTarget && !pollTarget.liveRunning && !pollTarget.failed) {
+      // Keep live interruptions visible to the card. Reconcile only the idle display copy.
+      merged.status = 'done'
+      delete merged.error
+      delete merged.timedOut
     }
 
     return {

@@ -1,5 +1,5 @@
 import { LocateFixed, Network, RotateCcw, ShieldAlert, ZoomIn, ZoomOut } from 'lucide-react'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
 import { OsGlyph } from '../../../components/OsGlyph'
 import { useDesktopI18n } from '../../../lib/i18n'
@@ -32,6 +32,8 @@ function clampZoomScale(raw: number): number {
 export interface LiveTopologyCanvasProps {
   snapshot: LiveTopologySnapshot
   selectedKey: string | null
+  /** Changing this key (e.g. scope/filter switch or detail drawer open/close) re-centers & fits the topology cleanly. */
+  fitTriggerKey?: string
   deviceOffsets?: Readonly<Record<string, Offset2D>>
   nodeOffsets?: Readonly<Record<string, Offset2D>>
   onChangeDeviceOffsets?: (updater: (prev: Record<string, Offset2D>) => Record<string, Offset2D>) => void
@@ -190,8 +192,8 @@ const DeviceZoneFrame = memo(function DeviceZoneFrame({
       data-topo-device={device.hostId}
       onPointerDown={(e) => onStartDeviceDrag(e, device.hostId)}
       className={`absolute select-none rounded-[12px] border transition-opacity duration-150 ${
-        dragging ? 'cursor-grabbing' : 'cursor-grab'
-      } ${dimmed ? 'opacity-45' : ''}`}
+ dragging ? 'cursor-grabbing' : 'cursor-grab'
+ } ${dimmed ? 'opacity-45' : ''}`}
       style={{
         left: resolved.x,
         top: resolved.y,
@@ -302,8 +304,8 @@ const TopologySessionCard = memo(function TopologySessionCard({
       }}
       title={`${node.hostName} · ${node.agentLabel}${node.modelLabel ? ` (${node.modelLabel})` : ''} · ${node.title}`}
       className={`group absolute flex select-none flex-col justify-between rounded-[9px] border px-3 py-2.5 text-left transition-opacity duration-150 ${
-        dragging ? 'cursor-grabbing' : 'cursor-grab'
-      } ${dimmed ? 'opacity-35' : node.contextParent ? 'opacity-85' : ''}`}
+ dragging ? 'cursor-grabbing' : 'cursor-grab'
+ } ${dimmed ? 'opacity-35' : node.contextParent ? 'opacity-85' : ''}`}
       style={{
         left: resolved.x,
         top: resolved.y,
@@ -315,7 +317,7 @@ const TopologySessionCard = memo(function TopologySessionCard({
         zIndex: dragging ? 8 : parentDeviceDragging ? 7 : selected ? 6 : 5,
       }}
     >
-      {/* Row 1: Agent brand mark + Agent/Model + Exact existing WorkflowStatusBadge */}
+      {/* Row 1: Agent brand mark + Agent name + Restrained WorkflowStatusBadge */}
       <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
           <BrandOrbitLoader
@@ -325,14 +327,9 @@ const TopologySessionCard = memo(function TopologySessionCard({
             loading={node.status === 'running'}
             tone={scope === 'device' ? 'remote' : 'fox'}
           />
-          <span className="shrink-0 text-[11.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+          <span className="truncate text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             {node.agentLabel}
           </span>
-          {node.modelLabel && (
-            <span className="truncate text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-              · {node.modelLabel}
-            </span>
-          )}
         </span>
 
         <WorkflowStatusBadge
@@ -352,22 +349,31 @@ const TopologySessionCard = memo(function TopologySessionCard({
         />
       </div>
 
-      {/* Row 2: Task title */}
+      {/* Row 2: Task title (up to 2 crisp lines so long titles stay readable) */}
       <div
-        className="mt-1 truncate text-[13px] font-semibold leading-snug"
+        className="mt-1.5 line-clamp-2 text-[13.5px] font-semibold leading-[1.35]"
         style={{ color: node.status === 'error' ? 'var(--danger)' : 'var(--text-primary)' }}
       >
         {node.title}
       </div>
 
-      {/* Row 3: Context metadata (project · role · plan) */}
-      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-        {node.projectName && <span className="max-w-[100px] truncate">{node.projectName}</span>}
-        {node.projectName && <span style={{ color: 'var(--text-disabled)' }}>·</span>}
-        <span className="truncate">{node.roleLabel}</span>
+      {/* Row 3: Model tag + project · role · plan metadata */}
+      <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+        {node.modelLabel && (
+          <span
+            className="max-w-[152px] shrink-0 truncate rounded-[4px] px-1.5 py-[1px] text-[10.5px] font-medium"
+            style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+            title={node.modelLabel}
+          >
+            {node.modelLabel}
+          </span>
+        )}
+        {node.projectName && <span className="max-w-[84px] shrink-0 truncate">{node.projectName}</span>}
+        {node.projectName && <span className="shrink-0" style={{ color: 'var(--text-disabled)' }}>·</span>}
+        <span className="min-w-0 truncate">{node.roleLabel}</span>
         {planText && (
           <>
-            <span style={{ color: 'var(--text-disabled)' }}>·</span>
+            <span className="shrink-0" style={{ color: 'var(--text-disabled)' }}>·</span>
             <span className="tabular shrink-0">{planText}</span>
           </>
         )}
@@ -376,14 +382,14 @@ const TopologySessionCard = memo(function TopologySessionCard({
       {/* Row 4: Live activity line or Waiting approval callout */}
       {node.status === 'waiting' ? (
         <div
-          className="mt-1.5 flex items-center justify-between gap-2 rounded-[7px] border px-2 py-1.5"
+          className="mt-2 flex items-center justify-between gap-2 rounded-[7px] border px-2.5 py-1.5"
           style={{
             borderColor: 'var(--warning)',
             background: 'var(--bg-card-soft)',
           }}
         >
-          <span className="flex min-w-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--warning)' }}>
-            <ShieldAlert size={12.5} className="shrink-0" />
+          <span className="flex min-w-0 items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--warning)' }}>
+            <ShieldAlert size={13} className="shrink-0" />
             <span className="truncate font-medium">
               {t(`${node.waitingCount} 项待核验审批/提问`, `${node.waitingCount} awaiting review`)}
             </span>
@@ -397,7 +403,7 @@ const TopologySessionCard = memo(function TopologySessionCard({
         </div>
       ) : (
         <div
-          className="font-mono-code mt-1.5 truncate rounded-[6px] border px-2 py-1 text-[11px]"
+          className="font-mono-code mt-2 truncate rounded-[6px] border px-2.5 py-1 text-[11.5px]"
           style={{
             background: 'var(--bg-card-soft)',
             borderColor: 'var(--border-subtle)',
@@ -416,7 +422,6 @@ function renderTopologyEdges(
   routed: readonly RoutedEdgePath[],
   relatedKeys: ReadonlySet<string> | null,
   hoveredKey: string | null,
-  isEn: boolean,
 ) {
   return routed.map((item) => {
     const { edge } = item
@@ -426,7 +431,6 @@ function renderTopologyEdges(
     const toneCls = edgeToneClass(edge.status, edge.kind)
     const fromHost = edge.fromKey.split(':')[0] || 'local'
     const toHost = edge.toKey.split(':')[0] || 'local'
-    const edgeLabel = edge.kind === 'cross_device' ? edge.label || (isEn ? 'Cross-device' : '跨设备协作') : undefined
 
     return (
       <g key={item.id}>
@@ -446,26 +450,6 @@ function renderTopologyEdges(
           className={`ks-wf-port ${portToneClass(edge.status, toHost)}`}
           style={{ fill: 'var(--bg-card)', strokeWidth: 1.5 }}
         />
-        {edgeLabel && (
-          <g className={dimCls ? 'opacity-25' : undefined}>
-            <rect
-              x={item.labelX - Math.max(36, edgeLabel.length * 5.2 + 12)}
-              y={item.labelY - 10}
-              width={Math.max(72, edgeLabel.length * 10.4 + 24)}
-              height={19}
-              rx={9.5}
-              style={{ fill: 'var(--bg-card)', stroke: 'var(--border-default)', strokeWidth: 0.9 }}
-            />
-            <text
-              x={item.labelX}
-              y={item.labelY + 3}
-              textAnchor="middle"
-              style={{ fill: 'var(--text-tertiary)', fontSize: 10, fontWeight: 500 }}
-            >
-              {edgeLabel}
-            </text>
-          </g>
-        )}
       </g>
     )
   })
@@ -474,6 +458,7 @@ function renderTopologyEdges(
 export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
   snapshot,
   selectedKey,
+  fitTriggerKey,
   deviceOffsets: controlledDeviceOffsets,
   nodeOffsets: controlledNodeOffsets,
   onChangeDeviceOffsets,
@@ -484,8 +469,9 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
 }: LiveTopologyCanvasProps) {
   const { isEn, t } = useDesktopI18n()
   const viewportRef = useRef<HTMLDivElement | null>(null)
-  const [vpSize, setVpSize] = useState({ width: 960, height: 600 })
-  const [viewport, setViewport] = useState({ scale: 1, x: 24, y: 24 })
+  const [vpSize, setVpSize] = useState({ width: 0, height: 0 })
+  const [viewport, setViewport] = useState({ scale: 1, x: 0, y: 0 })
+  const [hasFitted, setHasFitted] = useState(false)
   const [localDeviceOffsets, setLocalDeviceOffsets] = useState<Record<string, Offset2D>>({})
   const [localNodeOffsets, setLocalNodeOffsets] = useState<Record<string, Offset2D>>({})
   const deviceOffsets = controlledDeviceOffsets ?? localDeviceOffsets
@@ -498,6 +484,7 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
 
   const dragRef = useRef<DragSession | null>(null)
   const userViewportTouchedRef = useRef(false)
+  const prevFitTriggerRef = useRef(fitTriggerKey)
   const viewportStateRef = useRef(viewport)
   viewportStateRef.current = viewport
   const deviceOffsetsRef = useRef(deviceOffsets)
@@ -524,18 +511,20 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
   const fitToViewport = useCallback(
     (bounds = geometry.worldBounds, size = vpSize) => {
       if (size.width <= 0 || size.height <= 0 || bounds.width <= 0 || bounds.height <= 0) return
+      const pad = size.width < 520 ? 16 : 24
       const next = computeFitViewport(bounds, size.width, size.height, {
         minScale: MIN_CANVAS_SCALE,
         maxScale: 1,
-        padding: 28,
+        padding: pad,
       })
       setViewport(next)
+      setHasFitted(true)
     },
     [geometry.worldBounds, vpSize],
   )
 
-  // Observe viewport size cleanly
-  useEffect(() => {
+  // Measure viewport synchronously before first paint and keep synced on window / drawer resize.
+  useLayoutEffect(() => {
     const el = viewportRef.current
     if (!el) return
     const measure = () => {
@@ -556,15 +545,30 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
     return () => ro.disconnect()
   }, [])
 
-  // Auto-fit when layout structure changes unless the user manually panned/zoomed
+  // Auto-fit on mount, structure change, viewport resize, and explicit context switches (scope/filter/drawer toggle).
   const structureSig = useMemo(
     () => snapshot.devices.map((d) => `${d.hostId}:${d.nodes.map((n) => n.key).join(',')}`).join('|'),
     [snapshot.devices],
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const triggerChanged = prevFitTriggerRef.current !== fitTriggerKey
+    prevFitTriggerRef.current = fitTriggerKey
+    if (triggerChanged) {
+      userViewportTouchedRef.current = false
+    }
     if (userViewportTouchedRef.current) return
-    fitToViewport(geometry.worldBounds, vpSize)
-  }, [fitToViewport, geometry.worldBounds, structureSig, vpSize])
+    const el = viewportRef.current
+    let size = vpSize
+    if (el) {
+      const r = el.getBoundingClientRect()
+      const w = Math.round(r.width)
+      const h = Math.round(r.height)
+      if (w > 0 && h > 0) {
+        size = { width: w, height: h }
+      }
+    }
+    fitToViewport(geometry.worldBounds, size)
+  }, [fitToViewport, fitTriggerKey, geometry.worldBounds, structureSig, vpSize])
 
   const handleAutoLayout = useCallback(() => {
     if (onResetOffsets) {
@@ -768,6 +772,11 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
       onPointerMove={isEmpty ? undefined : handleViewportPointerMove}
       onPointerUp={isEmpty ? handleViewportPointerCancel : handleViewportPointerUp}
       onPointerCancel={handleViewportPointerCancel}
+      onDoubleClick={(e) => {
+        if (isEmpty) return
+        if ((e.target as HTMLElement | null)?.closest('[data-canvas-ui="1"], [data-topo-node], [data-topo-device]')) return
+        handleFit()
+      }}
       className={`ks-wf-dot-grid relative h-full w-full overflow-hidden ${isEmpty ? '' : panning ? 'cursor-grabbing' : 'cursor-grab'}`}
     >
       {isEmpty ? (
@@ -819,6 +828,7 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
           <div
             className="absolute left-0 top-0 origin-top-left will-change-transform"
             style={{
+              opacity: hasFitted ? 1 : 0,
               transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.scale})`,
             }}
           >
@@ -846,7 +856,7 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
                 viewBox={`${wb.x} ${wb.y} ${wb.width} ${wb.height}`}
                 aria-hidden="true"
               >
-                {renderTopologyEdges(routedEdges, relatedKeys, hoveredKey, isEn)}
+                {renderTopologyEdges(routedEdges, relatedKeys, hoveredKey)}
               </svg>
             )}
 
@@ -864,6 +874,35 @@ export const LiveTopologyCanvas = memo(function LiveTopologyCanvas({
                 onSelectNode={onSelectNode}
               />
             ))}
+
+            {/* Cross-Device Edge Label Pills (zIndex 9: exact auto-measured width, never sliced by sibling cards) */}
+            {routedEdges.map((item) => {
+              const edgeLabel =
+                item.edge.kind === 'cross_device'
+                  ? item.edge.label || (isEn ? 'Cross-device' : '跨设备协作')
+                  : undefined
+              if (!edgeLabel) return null
+              const isRel = Boolean(relatedKeys && relatedKeys.has(item.edge.fromKey) && relatedKeys.has(item.edge.toKey))
+              const dimmed = Boolean(hoveredKey && !isRel)
+              return (
+                <div
+                  key={`label:${item.id}`}
+                  className={`pointer-events-none absolute max-w-[172px] -translate-x-1/2 -translate-y-1/2 truncate rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-opacity duration-150 ${
+ dimmed ? 'opacity-25' : ''
+ }`}
+                  style={{
+                    left: item.labelX,
+                    top: item.labelY,
+                    background: 'var(--bg-card)',
+                    borderColor: isRel ? 'var(--border-strong)' : 'var(--border-default)',
+                    color: 'var(--text-secondary)',
+                    zIndex: 9,
+                  }}
+                >
+                  {edgeLabel}
+                </div>
+              )
+            })}
           </div>
 
           {/* Bottom-Right Minimal Studio Controls */}

@@ -885,8 +885,8 @@ const TurnStepsBlock = memo(function TurnStepsBlock({
         aria-expanded={hasVisibleNarrative ? isOpen : undefined}
         onClick={() => hasVisibleNarrative && setManualOpen(!isOpen)}
         className={`group inline-flex max-w-full items-center gap-1.5 rounded-[7px] px-2 py-1 text-left text-[12.5px] transition ${
-          hasVisibleNarrative ? 'hover:bg-[var(--bg-hover)]' : 'cursor-default'
-        }`}
+ hasVisibleNarrative ? 'hover:bg-[var(--bg-hover)]' : 'cursor-default'
+ }`}
         style={{ color: 'var(--thread-muted)' }}
       >
         <span className="flex w-3.5 shrink-0 items-center justify-center">
@@ -1631,6 +1631,18 @@ export function SessionView({
     return mergeCollabTimeline(candidates, effectiveCollabHostCtx).map((item) => item.collab)
   }, [session.collabs, activeEntries, lastUserAt, effectiveCollabHostCtx])
 
+  const suppressedLiveCollabKeys = useMemo(() => {
+    if (showFollowBtn || unboundLiveCollabs.length === 0) return undefined
+    const keys = new Set<string>()
+    for (const c of unboundLiveCollabs) {
+      if (c.status === 'running') {
+        keys.add(c.id)
+        keys.add(collabMergeKey(c, effectiveCollabHostCtx))
+      }
+    }
+    return keys.size > 0 ? keys : undefined
+  }, [unboundLiveCollabs, showFollowBtn, effectiveCollabHostCtx])
+
   // ==================== Reusable Multi-Agent & Multi-Device Split Workflow Base ====================
   const sessionCompositeKey = `${executionHostId}:${session.id}`
   const workflowGraph = useMemo(
@@ -2276,8 +2288,8 @@ export function SessionView({
           {running && turnPhase !== 'idle' && !(stepsAreLive && !retry && turnPhase !== 'approval') && (
             <div
               className={`flex flex-wrap items-center justify-between gap-2 text-[12px] ${
-                retry || turnPhase === 'approval' ? 'rounded-[11px] border px-3 py-2' : 'px-1.5'
-              }`}
+ retry || turnPhase === 'approval' ? 'rounded-[11px] border px-3 py-2' : 'px-1.5'
+ }`}
               style={{
                 background: retry || turnPhase === 'approval' ? 'var(--bg-card-soft)' : undefined,
                 borderColor: 'var(--warning)',
@@ -2329,6 +2341,7 @@ export function SessionView({
             running={running}
             local={executionHostId === 'local'}
             hostCtx={effectiveCollabHostCtx}
+            suppressedCollabKeys={suppressedLiveCollabKeys}
             onJumpCollab={handleCollabCardJump}
             onOpenPanel={onOpenPanel}
           />

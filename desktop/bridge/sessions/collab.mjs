@@ -204,8 +204,9 @@ export function toolBelongsToTurn(entry, turnId) {
 
 export function noteCollabHints(entry, input) {
   if (!input || typeof input !== 'object') return
-  const hints = fields(input.ToolArgs || input, { session_id: 128, host: 64, role: 48, title: 96 })
-  toolHints.set(entry, { ...toolHints.get(entry), ...hints })
+  const limits = { session_id: 128, host: 64, role: 48, title: 96 }
+  const args = input.ToolArgs || input.Arguments || input.arguments
+  toolHints.set(entry, { ...toolHints.get(entry), ...fields(input, limits), ...fields(args, limits) })
 }
 
 function matchScore(record, entry) {

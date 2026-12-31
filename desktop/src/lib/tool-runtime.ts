@@ -1,4 +1,4 @@
-import { describeStep, unwrapShellCommand, type StepKind, type ToolStep } from './step-format.ts'
+import { classifyCommand, describeStep, unwrapShellCommand, type StepKind, type ToolStep } from './step-format.ts'
 
 export type ToolRuntimeId =
   | 'python'
@@ -39,7 +39,7 @@ const COMPUTER_RE = /(?:^|[\s:./_-])(?:computer|desktop_control|DeviceInteractio
 const BROWSER_RE = /\b(?:browser|playwright|chrome|web_?search|web_?fetch|navigate|screenshot|snapshot)\b|browser_/i
 
 /**
- * Pure, zero-allocation semantic runtime classifier for tool calls, scripts, and file edits.
+ * Pure runtime classifier for tool calls, scripts, and file edits.
  * Maps commands and tool names to crisp brand marks (Python, TypeScript, Node, Rust, Git, Docker, MCP, etc.).
  */
 export function detectRuntimeFromText(
@@ -50,6 +50,9 @@ export function detectRuntimeFromText(
 ): ToolRuntimeId {
   const cleanTitle = unwrapShellCommand((title || '').trim())
   const cleanCmd = unwrapShellCommand((command || '').trim())
+  if (kind === 'shell') kind = classifyCommand(cleanTitle, cleanCmd).kind
+  // Search terms and filenames can themselves look like other tools or runtimes.
+  if (kind === 'search') return 'search'
   const combined = `${cleanTitle} ${cleanCmd}`
 
   if (COMPUTER_RE.test(combined)) return 'computer'
@@ -70,8 +73,6 @@ export function detectRuntimeFromText(
     if (TERMINAL_LAUNCH_RE.test(combined)) return 'shell'
     return 'mcp'
   }
-
-  if (kind === 'search') return 'search'
 
   // Shell / script inspection: detect specific language/toolchain logos first
   if (PYTHON_RE.test(combined)) return 'python'

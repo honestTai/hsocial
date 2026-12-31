@@ -365,7 +365,7 @@ export function buildSessionWorkflowGraph(
     const effectiveRunning = hostMeta.online && resolved.liveRunning
     const effectiveWaiting = hostMeta.online && resolved.waiting
     const nodeStartedAt =
-      acceptedDispatches.length > 0 || c.status === 'running'
+      acceptedDispatches.length > 0 || c.status === 'running' || (c.action === 'get_session' && effectiveRunning)
         ? item.startedAt
         : (summary?.createdAt || item.startedAt)
 
@@ -399,7 +399,7 @@ export function buildSessionWorkflowGraph(
       status: summarizeNodeStatus({
         running: effectiveRunning,
         waiting: effectiveWaiting,
-        failed: Boolean(c.status === 'error' || summary?.failed),
+        failed: resolved.failed,
         online: hostMeta.online,
       }),
       startedAt: nodeStartedAt,

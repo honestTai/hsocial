@@ -5,6 +5,7 @@ import {
   selectAutoSplitCandidates, toWorkflowInspectorNode,
 } from '../src/features/sessions/split/live-topology-model.ts'
 import {
+  CARD_GAP, CARD_H, CARD_W, COLUMN_GAP, DEVICE_GAP_X, DEVICE_GAP_Y, FLAT_COL_GAP, HEADER_H, PAD_X, PAD_Y, WAITING_CARD_H,
   layoutLiveTopology, resolveTopologyGeometry, computeTopologyEdges, computeFitViewport,
 } from '../src/features/sessions/split/live-topology-layout.ts'
 import { buildSessionWorkflowGraph } from '../src/features/sessions/workflow/workflow-model.ts'
@@ -250,23 +251,51 @@ test('deterministic layout stacks variable heights in three depth columns and a 
   checkDisjoint(g.devices)
   checkDisjoint(g.nodes)
   checkWrapped(g)
-  assert.equal(g.devices[1].x, g.devices[0].width + 56)
+  assert.equal(g.devices[1].x, g.devices[0].width + DEVICE_GAP_X)
   const node = id => g.nodeByKey.get(`local:${id}`)
-  assert.equal(node('root').width, 282)
-  assert.equal(node('one').x - node('root').x, 282 + 44)
-  assert.equal(node('two').x - node('one').x, 282 + 44)
+  assert.equal(node('root').width, CARD_W)
+  assert.equal(node('one').x - node('root').x, CARD_W + COLUMN_GAP)
+  assert.equal(node('two').x - node('one').x, CARD_W + COLUMN_GAP)
   assert.equal(node('three').x, node('two').x)
-  assert.equal(node('three').y - node('two').y, 206 + 14)
-  assert.equal(node('three').height, 142)
+  assert.equal(node('three').y - node('two').y, WAITING_CARD_H + CARD_GAP)
+  assert.equal(node('three').height, CARD_H)
 })
 
-test('up to three remote frames stack with 22px gaps, including when there is no local frame', () => {
+test('up to three remote frames stack cleanly, including when there is no local frame', () => {
   const s = snapshot({ remotePeers: [peer('a'), peer('b'), peer('c')],
     peerSessionsByHost: { a: [session('1')], b: [session('2')], c: [session('3')] } })
   const g = resolveTopologyGeometry(layoutLiveTopology(s), {}, {})
   assert.deepEqual(g.devices.map(d => d.x), [0, 0, 0])
-  assert.equal(g.devices[1].y, g.devices[0].height + 22)
+  assert.equal(g.devices[1].y, g.devices[0].height + DEVICE_GAP_Y)
   checkDisjoint(g.devices)
+})
+
+test('flat multi-session devices wrap into balanced landscape columns and keep cross-device labels in the channel', () => {
+  const s = snapshot({
+    localSessions: [
+      session('a', 4),
+      session('b', 3),
+      session('c', 2, { activeCollab: { targetHostId: 'alias-r', targetSessionId: 'job', scope: 'device', role: 'Win Android UI Engineer' } }),
+      session('d', 1),
+    ],
+    localRunningIds: new Set(['a', 'b', 'c', 'd']),
+    remotePeers: [peer('r')],
+    peerSessionsByHost: { r: [session('job', 5)] },
+    peerRunningIdsByHost: { r: ['job'] },
+  })
+  const g = resolveTopologyGeometry(layoutLiveTopology(s), {}, {})
+  checkDisjoint(g.devices)
+  checkDisjoint(g.nodes)
+  checkWrapped(g)
+  const localFrame = g.devices[0]
+  const remoteFrame = g.devices[1]
+  assert.equal(localFrame.width, 2 * PAD_X + 2 * CARD_W + FLAT_COL_GAP)
+  assert.equal(localFrame.height, HEADER_H + 2 * PAD_Y + 2 * CARD_H + CARD_GAP)
+  // Cross-device label from column-0 card `c` must sit cleanly in the open gutter between device frames, never over card `d`
+  const paths = computeTopologyEdges(s.edges, g)
+  assert.equal(paths.length, 1)
+  assert.ok(paths[0].labelX > localFrame.x + localFrame.width)
+  assert.ok(paths[0].labelX < remoteFrame.x)
 })
 
 test('a single card translates its frame 1:1 with no empty stretch, even with simultaneous header drag', () => {
@@ -274,9 +303,12 @@ test('a single card translates its frame 1:1 with no empty stretch, even with si
   const before = base.devices[1]
   const g = resolveTopologyGeometry(base, { r: { dx: 20, dy: 10 } }, { 'r:job': { dx: -1000, dy: 230 } })
   const frame = g.devices[1]
-  assert.deepEqual([frame.x, frame.y, frame.width, frame.height], [before.baseX - 980, before.baseY + 240, 310, 214])
-  assert.equal(frame.nodes[0].x, frame.x + 14)
-  assert.equal(frame.nodes[0].y, frame.y + 58)
+  assert.deepEqual(
+    [frame.x, frame.y, frame.width, frame.height],
+    [before.baseX - 980, before.baseY + 240, CARD_W + 2 * PAD_X, HEADER_H + CARD_H + 2 * PAD_Y],
+  )
+  assert.equal(frame.nodes[0].x, frame.x + PAD_X)
+  assert.equal(frame.nodes[0].y, frame.y + HEADER_H + PAD_Y)
   checkWrapped(g)
   assert.deepEqual(base, layoutLiveTopology(chain()))
 })
@@ -311,7 +343,7 @@ test('Bezier endpoints and midpoint follow horizontal, stacked and reversed card
   const s = chain()
   const base = layoutLiveTopology(s)
   const edge = s.edges.find(e => e.kind === 'local_delegate')
-  for (const [dx, dy, side] of [[0, 0, 'right'], [-700, 0, 'left'], [-326, 240, 'bottom'], [-326, -210, 'top']]) {
+  for (const [dx, dy, side] of [[0, 0, 'right'], [-900, 0, 'left'], [-(CARD_W + COLUMN_GAP), 260, 'bottom'], [-(CARD_W + COLUMN_GAP), -240, 'top']]) {
     const g = resolveTopologyGeometry(base, {}, { 'local:sub': { dx, dy } })
     const paths = computeTopologyEdges([edge, { ...edge, toKey: 'gone' }], g)
     assert.equal(paths.length, 1)

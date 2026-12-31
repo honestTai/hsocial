@@ -8,7 +8,7 @@ import {
   ShieldAlert,
   Square,
 } from 'lucide-react'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MonitorScope, MonitorViewMode, SplitPaneLayout, SplitPaneSlot } from '../../../app/useSplitMonitor'
 import { AgentMark } from '../../../components/AgentMark'
 import { BrandOrbitLoader } from '../../../components/BrandOrbitLoader'
@@ -643,7 +643,9 @@ export const SplitMonitorView = memo(function SplitMonitorView({
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null)
   const [deviceOffsets, setDeviceOffsets] = useState<Record<string, Offset2D>>({})
   const [nodeOffsets, setNodeOffsets] = useState<Record<string, Offset2D>>({})
+  const workspaceStageRef = useRef<HTMLDivElement | null>(null)
   const splitStageRef = useRef<HTMLDivElement | null>(null)
+  const [stageWidth, setStageWidth] = useState(1120)
   const [splitStageWidth, setSplitStageWidth] = useState(960)
 
   const handleResetOffsets = useCallback(() => {
@@ -745,7 +747,25 @@ export const SplitMonitorView = memo(function SplitMonitorView({
     }
   }, [agentFilter, snapshot.availableAgents])
 
-  // Observe Split View stage width so FloatingMiniTopology adapts cleanly
+  // Observe unified monitor stage width synchronously before paint so LiveNodeInspectorDrawer sizes cleanly
+  useLayoutEffect(() => {
+    const el = workspaceStageRef.current
+    if (!el) return
+    const sync = () => {
+      const w = Math.round(el.getBoundingClientRect().width)
+      if (w > 0) setStageWidth((prev) => (Math.abs(prev - w) >= 4 ? w : prev))
+    }
+    sync()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', sync)
+      return () => window.removeEventListener('resize', sync)
+    }
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Observe Split View stage width independently so FloatingMiniTopology adapts even when the drawer is docked
   useEffect(() => {
     if (viewMode !== 'split') return
     const el = splitStageRef.current
@@ -985,8 +1005,8 @@ export const SplitMonitorView = memo(function SplitMonitorView({
             type="button"
             onClick={() => onChangeViewMode('topology')}
             className={`hs-seg-btn !inline-flex !items-center !gap-1 !px-2 !py-0.5 !text-[11.5px] ${
-              viewMode === 'topology' ? 'hs-seg-btn-active' : ''
-            }`}
+ viewMode === 'topology' ? 'hs-seg-btn-active' : ''
+ }`}
           >
             <Network size={11.5} />
             <span>{t('拓扑画布', 'Topology')}</span>
@@ -998,8 +1018,8 @@ export const SplitMonitorView = memo(function SplitMonitorView({
               if (layout !== 2) onChangeLayout(2)
             }}
             className={`hs-seg-btn !inline-flex !items-center !gap-1 !px-2 !py-0.5 !text-[11.5px] ${
-              viewMode === 'split' && layout === 2 ? 'hs-seg-btn-active' : ''
-            }`}
+ viewMode === 'split' && layout === 2 ? 'hs-seg-btn-active' : ''
+ }`}
           >
             <Columns2 size={11} />
             <span>{t('2 分屏', '2 Split')}</span>
@@ -1011,8 +1031,8 @@ export const SplitMonitorView = memo(function SplitMonitorView({
               if (layout !== 4) onChangeLayout(4)
             }}
             className={`hs-seg-btn !inline-flex !items-center !gap-1 !px-2 !py-0.5 !text-[11.5px] ${
-              viewMode === 'split' && layout === 4 ? 'hs-seg-btn-active' : ''
-            }`}
+ viewMode === 'split' && layout === 4 ? 'hs-seg-btn-active' : ''
+ }`}
           >
             <Grid2x2 size={11} />
             <span>{t('4 宫格', '4 Grid')}</span>
@@ -1028,13 +1048,14 @@ export const SplitMonitorView = memo(function SplitMonitorView({
         </div>
       </div>
 
-      {/* Workspace Stage + Right Slide-Out Detail Drawer */}
-      <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
+      {/* Workspace Stage + Right Slide-Out / Docked Detail Drawer */}
+      <div ref={workspaceStageRef} className="@container relative flex min-h-0 flex-1 overflow-hidden">
         {viewMode === 'topology' ? (
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <LiveTopologyCanvas
               snapshot={snapshot}
               selectedKey={selectedNodeKey}
+              fitTriggerKey={`${scope}|${deviceFilter}|${agentFilter}|${selectedNode ? 'open' : 'closed'}`}
               deviceOffsets={deviceOffsets}
               nodeOffsets={nodeOffsets}
               onChangeDeviceOffsets={setDeviceOffsets}
@@ -1049,8 +1070,8 @@ export const SplitMonitorView = memo(function SplitMonitorView({
           <div ref={splitStageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
             <div
               className={`grid min-h-0 flex-1 gap-3 p-3 ${
-                layout === 4 ? 'grid-cols-1 grid-rows-4 md:grid-cols-2 md:grid-rows-2' : 'grid-cols-1 md:grid-cols-2'
-              }`}
+ layout === 4 ? 'grid-cols-1 grid-rows-4 md:grid-cols-2 md:grid-rows-2' : 'grid-cols-1 md:grid-cols-2'
+ }`}
             >
               {visibleSlots.map((slot, idx) => {
                 const sKey = slot.sessionId ? `${slot.hostId}:${slot.sessionId}` : ''
@@ -1094,6 +1115,7 @@ export const SplitMonitorView = memo(function SplitMonitorView({
         <LiveNodeInspectorDrawer
           node={selectedNode}
           hostCtx={effectiveHostCtx}
+          stageWidth={stageWidth}
           onClose={() => setSelectedNodeKey(null)}
           onOpenFullSession={onFocusSession}
           onSelectChildNode={(hid, sid) => setSelectedNodeKey(`${hid}:${sid}`)}

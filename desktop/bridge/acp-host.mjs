@@ -59,7 +59,7 @@ import { writeSessionConfig } from './mcp/policy-store.mjs'
 import { codexSuppressionArgs, getAgentMcpCapabilities } from './mcp/runtime-planner.mjs'
 import { McpHub } from './mcp-hub.mjs'
 export { summarizeOpaquePermission } from './sessions/projection.mjs'
-import { canApprovePermission, hasVerifiablePermission, permissionDetails, formatPublicAgentError, liveRetry, PLACEHOLDER_TOOL_TITLE_RE, projectionStats, sanitizeSessionForClient, sanitizeStoredErrorText, summarizeOpaqueToolStep } from './sessions/projection.mjs'
+import { canApprovePermission, hasVerifiablePermission, permissionDetails, formatCollabError, formatPublicAgentError, liveRetry, PLACEHOLDER_TOOL_TITLE_RE, projectionStats, resolveToolCategory, sanitizeSessionForClient, sanitizeStoredErrorText, summarizeOpaqueToolStep } from './sessions/projection.mjs'
 export { formatPublicAgentError, sanitizeSessionForClient, summarizeOpaqueToolStep }
 import { isScheduledSessionMeta, retainedSlice, toolOutputTail, trimmedPreview } from './sessions/text.mjs'
 import { nextReply, predictionPrompt } from './sessions/suggestions.mjs'
@@ -3041,14 +3041,23 @@ export class AcpHost {
       delete args._origin_meta
     }
     const record = this._beginCollab(callerSession, tool, args)
+    const publicFailure = (err) => {
+      // A rejected dispatch can mention the RPC or an invalid timeout argument.
+      if (!record.targetStatus && (tool === 'start_session' || tool === 'send_message')) {
+        const reason = `${err?.code || ''} ${err?.message || err}`
+        if (/\b(?:restricted|permission[ _-]denied|forbidden|unauthorized)\b|权限不足|只读授权|拒绝向运行中的高权限/i.test(reason)) return '协作权限不足，无法派发任务'
+        if (/\binvalid[ _-](?:params?|parameters?|arguments?)\b|参数(?:错误|无效)/i.test(reason)) return '协作参数无效，请检查后重试'
+      }
+      return formatCollabError(err, record)
+    }
     let failure = null
     try {
       const result = await this._dispatchCollabCall({ tool, args, callerSessionId, callerSession, callerActiveRun, peerDeviceId,
         effectiveSourceDeviceId, effectiveSourceGrantEpoch, effectiveCallerPerm, reqSignal, record, remoteOrigin })
-      if (record && result?.error) failure = formatPublicAgentError(String(result.error))
+      if (record && result?.error) failure = publicFailure(String(result.error))
       return result
     } catch (err) {
-      if (record) failure = formatPublicAgentError(err)
+      if (record) failure = publicFailure(err)
       throw err
     } finally {
       // Cancellation and turn cleanup win over a late RPC reply.
@@ -3290,8 +3299,9 @@ export class AcpHost {
         if (tool === 'stop_session' && remoteRes?.stopped === true) {
           this._updateCollab(callerSession, record, { targetStatus: 'idle', targetEffort: remoteRes.effort })
         } else if (record && remoteRes?.session_id) {
+          const accepted = !remoteRes.error || remoteRes.status === 'idle' || remoteRes.status === 'running'
           sessionResult(remoteRes, {
-            ...(tool === 'start_session' || tool === 'send_message' ? { dispatchAccepted: true } : {}),
+            ...(accepted && (tool === 'start_session' || tool === 'send_message') ? { dispatchAccepted: true } : {}),
             targetSessionId: remoteRes.session_id, targetTitle: remoteRes.title,
             targetAgentId: remoteRes.agent, targetModelId: remoteRes.model, role: remoteRes.role,
           })
@@ -8781,12 +8791,11 @@ export class AcpHost {
     const title = acpNative ? command : external ? entry.title : normalizeMcpToolLabel(update?.title || patch.title, true)
     const prevMeta = entry && this._internalToolMeta.get(metaKey)
     const rawCommand = command || prevMeta?.rawCommand || ''
-    if (rawCommand) {
-      this._internalToolMeta.set(metaKey, { rawCommand })
-    }
+    if (rawCommand) this._internalToolMeta.set(metaKey, { rawCommand })
     const externalCommand = /^mcp__(?!workbench_agents__)\S+?__/i.test(rawCommand)
     const opaque = external ? { label: entry.title, category: entry.category }
       : summarizeOpaqueToolStep(rawCommand, externalCommand ? '' : title || entry?.title || '')
+    const category = resolveToolCategory(patch.category, opaque, rawCommand, title || entry?.title)
 
     const cleanCmd = trimmedPreview(scrubInternalToolDetails(rawCommand), 500)
     const cleanOut =
@@ -8801,7 +8810,7 @@ export class AcpHost {
         kind: 'tool',
         toolCallId,
         title: opaque.label,
-        category: patch.category || opaque.category,
+        category,
         command: cleanCmd,
         output: cleanOut ?? toolOutputTail(cleanDelta || ''),
         status: patch.status || 'running',
@@ -8816,7 +8825,7 @@ export class AcpHost {
           entry.category = opaque.category
         }
       }
-      if (patch.category) entry.category = patch.category
+      if (patch.category) entry.category = category
       if (command && cleanCmd) {
         entry.command = cleanCmd
       } else if (title && !PLACEHOLDER_TOOL_TITLE_RE.test(title) && (!entry.command || PLACEHOLDER_TOOL_TITLE_RE.test(entry.command))) {
@@ -8839,7 +8848,7 @@ export class AcpHost {
       const action = detectCollabToolAction(rawCommand, title || entry.title) || entry._collabAction
       if (action) {
         entry._collabAction = action
-        noteCollabHints(entry, update?.rawInput || patch.rawInput)
+        noteCollabHints(entry, update?.rawInput || update?.input || patch.rawInput)
         const record = findCollabMatch(session, { entry })
         if (record) {
           bindCollab(record, entry)

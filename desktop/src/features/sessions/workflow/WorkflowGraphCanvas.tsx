@@ -200,8 +200,8 @@ const WorkerNodeCard = memo(function WorkerNodeCard({
       data-wf-node={node.key}
       title={`${node.hostName} · ${node.agentLabel}${node.modelLabel ? ` (${node.modelLabel})` : ''} · ${node.role || node.title}`}
       className={`group relative flex w-full min-w-0 flex-col rounded-[9px] border px-2.5 py-2 text-left transition-all duration-150 hover:-translate-y-[1px] ${
-        visualStatus === 'queued' ? 'border-dashed' : ''
-      } ${visualStatus === 'offline' ? 'opacity-75' : ''} ${dimmed ? 'opacity-45' : ''}`}
+ visualStatus === 'queued' ? 'border-dashed' : ''
+ } ${visualStatus === 'offline' ? 'opacity-75' : ''} ${dimmed ? 'opacity-45' : ''}`}
       style={{
         background: 'var(--bg-card)',
         borderColor: selected ? 'var(--accent)' : borderColor,
@@ -942,7 +942,9 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
 
                   const hostTitle =
                     g.scope === 'local'
-                      ? `${g.hostName} · ${t('本机子智能体', 'Local Sub-Agents')}`
+                      ? g.hostId === 'local'
+                        ? `${g.hostName} · ${t('本机子智能体', 'Local Sub-Agents')}`
+                        : `${g.hostName} · ${t('同机子智能体', 'Co-located Sub-Agents')}`
                       : g.hostName
 
                   const countNodes: Array<{ key: string; text: string; color: string; bold?: boolean }> = []
@@ -996,8 +998,8 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
                       key={g.id}
                       data-wf-host-group={g.id}
                       className={`relative min-w-0 rounded-[11px] border transition-opacity duration-150 ${
-                        hostDimmed ? 'opacity-55' : ''
-                      }`}
+ hostDimmed ? 'opacity-55' : ''
+ }`}
                       style={{
                         flex: stackLanes ? undefined : `${weight} 1 0`,
                         width: stackLanes ? '100%' : undefined,
@@ -1078,8 +1080,8 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
 
                         <div
                           className={`relative z-[2] ${
-                            useDualSpine ? 'ks-wf-host-body-dual' : 'ks-wf-host-body-single'
-                          }`}
+ useDualSpine ? 'ks-wf-host-body-dual' : 'ks-wf-host-body-single'
+ }`}
                           data-wf-host-body={g.id}
                           data-wf-spine-mode={useDualSpine ? 'dual' : 'single'}
                         >
@@ -1127,8 +1129,8 @@ export const WorkflowGraphCanvas = memo(function WorkflowGraphCanvas({
                               >
                                 <span
                                   className={`ks-wf-port ${
-                                    useDualSpine ? 'ks-wf-port-top' : 'ks-wf-port-left'
-                                  } ks-wf-port-done`}
+ useDualSpine ? 'ks-wf-port-top' : 'ks-wf-port-left'
+ } ks-wf-port-done`}
                                   data-wf-port={`fold:${g.id}`}
                                   aria-hidden="true"
                                 />

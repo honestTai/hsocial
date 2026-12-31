@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { buildSync } from 'esbuild'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import {
   beginDelegationRequest,
   cancelPendingWorkflowSelection,
+  collabMergeKey,
   consumePendingWorkflowSelection,
   createDelegationGuard,
   extractRemoteLinkedSessions,
   formatCollabActionText,
   formatModelShortName,
+  isAcceptedDispatchEvent,
   isDelegationRequestCurrent,
   isRichCollabAction,
   mergeCollabTimeline,
@@ -239,6 +246,285 @@ test('mergeCollabTimeline collapses start_session + get_session for the same tar
   assert.equal(merged[0].totalDurationMs, 4200, 'spans full wall-clock duration across merged lifecycle')
   assert.equal(merged[1].collab.targetSessionId, 'local_child_2')
   assert.equal(merged[1].collab.status, 'running')
+})
+
+test('failed get_session polls recover on healthy summaries without concealing genuine failures', () => {
+  const targetSessionId = 'remote_sess_99'
+  const dispatch = makeCollab({ targetSessionId, status: 'done', targetStatus: 'running', finishedAt: '2026-12-28T10:00:01Z' })
+  const poll = makeCollab({ id: 'poll', action: 'get_session', targetSessionId, status: 'error',
+    startedAt: '2026-12-28T10:01:10Z', finishedAt: '2026-12-28T10:01:15Z', error: '读取失败' })
+  const check = (event, summary, running, expected) => {
+    const context = { ...ctx, peerSessionsByHost: { host_linux: summary ? [makeSummary({ id: targetSessionId, ...summary })] : [] },
+      peerRunningIdsByHost: { host_linux: running ? [targetSessionId] : [] } }
+    const session = { ...makeSummary({ id: 'parent_1' }), collabs: [dispatch, event] }
+    const [merged] = mergeCollabTimeline(session.collabs, context)
+    assert.equal(extractRemoteLinkedSessions(session, context)[0].failed, expected === 'error')
+    assert.equal(buildSessionWorkflowGraph(session, [], context, false, false).workers[0].status, expected)
+    if (expected === 'done') {
+      assert.equal(merged.collab.status, 'done')
+      assert.equal(merged.collab.error, undefined)
+    }
+    assert.equal(merged.events[1].status, 'error')
+    assert.ok(merged.events[1].error)
+  }
+  const healthy = { failed: false, updatedAt: '2026-12-28T10:02:00Z' }
+  const disconnected = { ...poll, error: 'Lab PC 网络连接异常，请检查网络或代理设置后重试' }
+  check(poll, healthy, false, 'done')
+  check(poll, { failed: false }, true, 'running')
+  check(disconnected, { failed: false }, false, 'done')
+  check({ ...poll, error: 'peer disconnected' }, { failed: false }, false, 'done')
+  check(disconnected, { ...healthy, failed: true }, false, 'error')
+  check(disconnected, null, false, 'error')
+  check(poll, { failed: false }, false, 'error')
+  check({ ...disconnected, action: 'send_message' }, healthy, false, 'error')
+})
+
+const sessionId = 'remote_sess_99'
+const dispatched = makeCollab({ targetSessionId: sessionId, dispatchAccepted: true, status: 'done',
+  targetStatus: 'running', finishedAt: '2026-12-28T10:00:01Z' })
+const interrupted = makeCollab({ id: 'poll', targetSessionId: sessionId, action: 'get_session', direction: 'inbound',
+  status: 'error', error: 'Linux Server 响应超时，请稍后重试', startedAt: '2026-12-28T10:02:00Z', finishedAt: '2026-12-28T10:02:10Z' })
+function idlePeer(summary = {}) {
+  return { ...ctx, peerRunningIdsByHost: { host_linux: [] },
+    peerSessionsByHost: { host_linux: [makeSummary({ id: sessionId, failed: false, ...summary })] } }
+}
+
+test('relay contract: successful background dispatch can end in a failed child', () => {
+  const context = idlePeer({ failed: true })
+  const [item] = mergeCollabTimeline([dispatched], context)
+  const target = resolveCollabTarget(item.collab, context)
+  assert.equal(item.collab.status, 'done')
+  assert.equal(target.liveRunning, false)
+  assert.equal(target.failed, true)
+  assert.equal(target.transportInterrupted, false)
+  const parent = { ...makeSummary({ id: 'parent_1' }), collabs: [dispatched] }
+  assert.equal(buildSessionWorkflowGraph(parent, [], context, false, false).workers[0].status, 'error')
+  assert.equal(extractRemoteLinkedSessions(parent, context)[0].failed, true)
+})
+
+test('relay contract: rejected dispatch never inherits acceptance or becomes a live interruption', () => {
+  for (const action of ['start_session', 'send_message']) {
+    for (const error of ['运行权限不足', '参数错误', 'peer RPC permission denied', 'peer RPC restricted', 'peer RPC invalid_params: timeout']) {
+      const rejected = { ...interrupted, action, error }
+      const [item] = mergeCollabTimeline([dispatched, rejected], ctx)
+      const target = resolveCollabTarget(item.collab, ctx)
+      assert.equal(target.liveRunning, true)
+      assert.equal(target.failed, true)
+      assert.equal(target.transportInterrupted, false)
+      assert.equal(isAcceptedDispatchEvent(item.collab), false)
+      assert.equal(item.events[0].dispatchAccepted, true)
+      assert.equal(item.collab.error, error)
+    }
+    const dropped = resolveCollabTarget({ ...interrupted, action }, ctx)
+    assert.equal(dropped.transportInterrupted, true)
+    assert.equal(dropped.failed, false)
+    const waiting = resolveCollabTarget({ ...interrupted, action, error: '协作权限不足，无法派发任务' }, idlePeer({ pendingCount: 1 }))
+    assert.equal(waiting.waiting, true)
+    assert.equal(waiting.failed, true)
+    assert.equal(waiting.transportInterrupted, false)
+  }
+  assert.equal(resolveCollabTarget({ ...interrupted, native: true }, ctx).transportInterrupted, false)
+})
+
+test('an explicit target timeout remains a business failure until a strictly newer healthy summary', () => {
+  const business = { ...interrupted, targetStatus: 'idle' }
+  for (const context of [ctx, idlePeer(), idlePeer({ updatedAt: business.finishedAt }),
+    idlePeer({ updatedAt: '2026-12-28T10:03:00Z', failed: true })]) {
+    const [item] = mergeCollabTimeline([dispatched, business], context)
+    assert.equal(item.collab.status, 'error')
+    assert.equal(item.collab.error, business.error)
+    const target = resolveCollabTarget(item.collab, context)
+    assert.equal(target.transportInterrupted, false)
+    assert.equal(target.failed, true)
+  }
+  const stillRunning = resolveCollabTarget({ ...business, targetStatus: 'running' }, ctx)
+  assert.equal(stillRunning.transportInterrupted, false)
+  assert.equal(stillRunning.failed, true)
+  const olderSummary = idlePeer({ updatedAt: '2026-12-28T10:01:30Z' })
+  const [legacy] = mergeCollabTimeline([dispatched, { ...business, finishedAt: undefined }], olderSummary)
+  assert.equal(resolveCollabTarget(legacy.collab, olderSummary).failed, true)
+  const healthy = idlePeer({ updatedAt: '2026-12-28T10:03:00Z' })
+  const resumed = { ...healthy, peerRunningIdsByHost: ctx.peerRunningIdsByHost }
+  const [active] = mergeCollabTimeline([dispatched, business], resumed)
+  assert.equal(active.collab.status, 'error', 'preserve the original poll error while the target is active')
+  const target = resolveCollabTarget(active.collab, resumed)
+  assert.equal(target.liveRunning, true)
+  assert.equal(target.failed, false)
+  assert.equal(target.transportInterrupted, false)
+  const [item] = mergeCollabTimeline([dispatched, business], healthy)
+  assert.equal(item.collab.status, 'done')
+  assert.equal(item.collab.error, undefined)
+})
+
+test('relay contract: preserve a live poll interruption through repeated merging, then clear only the display copy', () => {
+  const parent = { ...makeSummary({ id: 'parent_1' }), collabs: [dispatched, interrupted] }
+  const [item] = mergeCollabTimeline(parent.collabs, ctx)
+  const [second] = mergeCollabTimeline([item.collab], ctx)
+  for (const { collab } of [item, second]) {
+    assert.equal(collab.status, 'error')
+    assert.equal(collab.error, interrupted.error)
+    const target = resolveCollabTarget(collab, ctx)
+    assert.equal(target.transportInterrupted, true)
+    assert.equal(target.liveRunning, true)
+    assert.equal(target.failed, false)
+  }
+  assert.equal(buildSessionWorkflowGraph(parent, [], ctx, false, false).workers[0].status, 'running')
+  assert.equal(extractRemoteLinkedSessions(parent, ctx)[0].failed, false)
+  const [recovered] = mergeCollabTimeline(parent.collabs, idlePeer())
+  assert.equal(recovered.collab.status, 'done')
+  assert.equal(recovered.collab.error, undefined)
+  assert.equal(resolveCollabTarget(recovered.collab, idlePeer()).transportInterrupted, false)
+  assert.equal(interrupted.status, 'error')
+  assert.ok(interrupted.error)
+})
+
+test('live dock suppression keys cover aliases of the same target without hiding parallel sessions', () => {
+  const alias = { ...interrupted, targetHost: { ...interrupted.targetHost, hostId: 'dev_linux_1' } }
+  const parallel = { ...dispatched, id: 'other', targetSessionId: 'other' }
+  const keys = new Set(mergeCollabTimeline([dispatched, alias], ctx).map((row) => row.key))
+  assert.equal(keys.size, 1)
+  assert.equal(keys.has(collabMergeKey(interrupted, ctx)), true)
+  assert.equal(keys.has(collabMergeKey(parallel, ctx)), false)
+  assert.equal(keys.has(collabMergeKey({ ...dispatched, scope: 'agent' }, ctx)), false)
+})
+
+function loadCollabComponents() {
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents: `export { CollabRelayGroup } from './components/CollabRelayCard'
+                 export { AgentLiveDock } from './components/AgentLiveDock'`,
+      resolveDir: fileURLToPath(new URL('../src/', import.meta.url)),
+    },
+    platform: 'node', format: 'cjs', jsx: 'automatic', packages: 'external', bundle: true, write: false,
+  })
+  const mod = { exports: {} }
+  new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
+  return mod.exports
+}
+
+const { CollabRelayGroup, AgentLiveDock } = loadCollabComponents()
+
+test('relay group renders child failures, rejected follow-ups and interrupted waits distinctly', () => {
+  const parallel = { ...dispatched, id: 'other', targetSessionId: 'other', targetStatus: 'idle' }
+  const render = (event, hostCtx = ctx) => renderToStaticMarkup(createElement(CollabRelayGroup, {
+    collabs: event ? [dispatched, event, parallel] : [dispatched, parallel], hostCtx,
+  }))
+  const failed = render(null, idlePeer({ failed: true }))
+  assert.match(failed, /1 异常/)
+  assert.match(failed, /执行异常/)
+  assert.doesNotMatch(failed, /全部完成/)
+  const rejected = render({ ...interrupted, action: 'send_message', error: '运行权限不足' })
+  assert.match(rejected, /1 异常/)
+  assert.match(rejected, /运行权限不足/)
+  assert.doesNotMatch(rejected, /仍在运行/)
+  const business = render({ ...interrupted, targetStatus: 'idle' })
+  assert.match(business, /1 异常/)
+  assert.match(business, /响应超时/)
+  const live = render(interrupted)
+  assert.match(live, /1 运行中/)
+  assert.match(live, /仍在运行（状态查询中断）/)
+  assert.match(render({ ...interrupted, action: 'send_message' }), /仍在运行（等待连接中断）/)
+  assert.match(render(interrupted, idlePeer({ pendingCount: 1 })), /1 待确认/)
+  const recovered = render(interrupted, idlePeer())
+  assert.match(recovered, /全部完成/)
+  assert.doesNotMatch(recovered, /中断|响应超时/)
+})
+
+test('relay resumes live rendering after a newer healthy summary supersedes a returned timeout', () => {
+  const hostCtx = { ...idlePeer({ updatedAt: '2026-12-28T10:03:00Z' }), peerRunningIdsByHost: ctx.peerRunningIdsByHost }
+  const business = { ...interrupted, targetStatus: 'idle' }
+  const html = renderToStaticMarkup(createElement(CollabRelayGroup, {
+    collabs: [dispatched, business], hostCtx, onJump() {},
+  }))
+  assert.match(html, /ks-conduit-comet/)
+  assert.match(html, /已查看状态（运行中）/)
+  assert.match(html, /前往查看/)
+  assert.doesNotMatch(html, /响应超时|状态查询中断|执行异常/)
+})
+
+test('relay counts a rejected follow-up as an error while keeping the pending approval actionable', () => {
+  const rejected = { ...interrupted, action: 'send_message', direction: 'outbound', error: '协作权限不足，无法派发任务' }
+  const other = { ...dispatched, id: 'other', targetSessionId: 'other', targetStatus: 'idle' }
+  const html = renderToStaticMarkup(createElement(CollabRelayGroup, {
+    collabs: [dispatched, rejected, other], hostCtx: idlePeer({ pendingCount: 1 }), onJump() {},
+  }))
+  assert.match(html, /1 异常/)
+  assert.match(html, /后端审查 · 协作权限不足，无法派发任务 · 等待确认/)
+  assert.match(html, /<button\b[^>]*><span>前往处理<\/span>/)
+  assert.match(html, /lucide-circle-alert/)
+  assert.doesNotMatch(html, /1 待确认|全部完成|等待连接中断/)
+})
+
+test('dock suppresses only represented collabs across timeline and tool entries', () => {
+  const visible = makeCollab({ targetSessionId: sessionId, role: '卡片已显示' })
+  const alias = { ...visible, id: 'alias', targetHost: { ...visible.targetHost, hostId: 'dev_linux_1' } }
+  const parallel = { ...visible, id: 'other', targetSessionId: 'other', role: '并行任务' }
+  const render = (collabs, bound, suppressedCollabKeys) => renderToStaticMarkup(createElement(AgentLiveDock, {
+    running: true, local: false, hostCtx: ctx, suppressedCollabKeys,
+    session: { id: 'parent_1', collabs, entries: [{ kind: 'tool', status: 'running', collab: bound }] },
+  }))
+  const keys = new Set([visible.id, collabMergeKey(visible, ctx)])
+  assert.match(render([visible], alias, undefined), /卡片已显示/)
+  assert.equal(render([visible], alias, keys), '')
+  for (const html of [render([visible], parallel, keys), render([parallel], alias, keys)]) {
+    assert.match(html, /并行任务/)
+    assert.doesNotMatch(html, /卡片已显示|\+1 并行/)
+  }
+})
+
+test('settling a next-day poll cannot rewind a live timer to the previous dispatch', () => {
+  const startedAt = '2026-12-29T10:00:00Z'
+  const finishedAt = '2026-12-29T10:00:01Z'
+  const active = { ...interrupted, startedAt, status: 'running', error: undefined, finishedAt: undefined }
+  const settled = { ...active, status: 'done', targetStatus: 'running', finishedAt }
+  for (const poll of [active, settled, { ...interrupted, startedAt, finishedAt }]) {
+    const parent = { ...makeSummary({ id: 'parent_1' }), collabs: [dispatched, poll] }
+    const [item] = mergeCollabTimeline(parent.collabs, ctx)
+    assert.equal(item.startedAt, startedAt)
+    assert.equal(item.collab.startedAt, startedAt)
+    assert.equal(resolveCollabTarget(item.collab, ctx).liveRunning, true)
+    assert.equal(buildSessionWorkflowGraph(parent, [], ctx, false, false).workers[0].startedAt, startedAt)
+  }
+  assert.equal(mergeCollabTimeline([interrupted, settled], ctx)[0].startedAt, startedAt)
+})
+
+test('workflow keeps the live poll clock after dispatch history rotates out', () => {
+  const startedAt = '2026-12-29T10:00:00Z'
+  const finishedAt = '2026-12-29T10:00:01Z'
+  const poll = { ...interrupted, startedAt, finishedAt }
+  const workerFor = (event) => {
+    const parent = { ...makeSummary({ id: 'parent_1' }), collabs: [event] }
+    const { workers } = buildSessionWorkflowGraph(parent, [], ctx, false, false)
+    assert.equal(workers.length, 1)
+    assert.equal(workers[0].owned, true)
+    return workers[0]
+  }
+  for (const event of [
+    { ...poll, status: 'running', error: undefined, finishedAt: undefined },
+    { ...poll, status: 'done', targetStatus: 'running', error: undefined },
+    poll,
+  ]) {
+    const worker = workerFor(event)
+    assert.equal(worker.status, 'running')
+    assert.equal(worker.startedAt, startedAt, event.status)
+  }
+  const idle = workerFor({ ...poll, status: 'done', targetStatus: 'idle', error: undefined })
+  assert.equal(idle.status, 'done')
+  assert.equal(idle.startedAt, ctx.peerSessionsByHost.host_linux[0].createdAt)
+})
+
+test('live retry after a failed poll preserves the accepted dispatch timer only with continuous running evidence', () => {
+  const targetSessionId = 'remote_sess_99'
+  const dispatch = makeCollab({ targetSessionId, status: 'done', dispatchAccepted: true, finishedAt: '2026-12-28T10:00:01Z' })
+  const failed = makeCollab({ id: 'failed', action: 'get_session', targetSessionId, status: 'error', error: 'broken pipe',
+    startedAt: '2026-12-28T10:00:15Z', finishedAt: '2026-12-28T10:00:20Z' })
+  const retry = makeCollab({ id: 'retry', action: 'get_session', targetSessionId, startedAt: '2026-12-28T10:03:00Z' })
+  const timeline = [dispatch, failed, retry]
+  assert.equal(mergeCollabTimeline(timeline, ctx)[0].startedAt, dispatch.startedAt)
+  assert.equal(mergeCollabTimeline(timeline, { ...ctx, peerRunningIdsByHost: {} })[0].startedAt, retry.startedAt)
+  assert.equal(mergeCollabTimeline([{ ...dispatch, targetStatus: 'idle' }, failed, retry], ctx)[0].startedAt, retry.startedAt)
+  const nextDay = { ...retry, startedAt: '2026-12-29T10:00:00Z' }
+  assert.equal(mergeCollabTimeline([dispatch, failed, nextDay], ctx)[0].startedAt, nextDay.startedAt)
 })
 
 test('tool-runtime detects Python, TypeScript, Node, Rust, Git, Docker, MCP, and Browser cleanly', () => {

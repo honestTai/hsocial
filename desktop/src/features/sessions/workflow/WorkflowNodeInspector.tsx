@@ -136,6 +136,12 @@ const InspectorStepsBlock = memo(function InspectorStepsBlock({
 
   if (steps.length === 0) return null
 
+  // Pure tool-only step blocks already render a self-contained ToolGroup card (with its own
+  // collapsible summary header for >= 3 calls). Avoid wrapping it in a duplicate outer toggle.
+  if (steps.length === 1 && steps[0].kind === 'tools') {
+    return <ToolGroup tools={steps[0].tools} />
+  }
+
   const handleNestedJump = (target: CollabJumpTarget, collab: CollabMeta) => {
     if (target.kind === 'session' && onSelectChildNode) {
       onSelectChildNode(target.hostId, target.sessionId)
@@ -207,6 +213,8 @@ export interface WorkflowNodeInspectorProps {
   node: WorkflowNode
   activeSessionHostId: string
   hostCtx: CollabHostContext
+  /** When embedded inside a drawer whose top chrome already displays host/project metadata, avoid repeating it. */
+  hideHostMeta?: boolean
   onArchiveNode?: (node: WorkflowNode) => Promise<void> | void
   onDelegateSubAgent?: () => void
   onOpenFullSession?: (hostId: string, sessionId: string, meta?: { hostName?: string; platform?: string }) => void
@@ -228,6 +236,7 @@ let nextInspectorSubscribeEpoch = 0
 export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
   node,
   hostCtx,
+  hideHostMeta = false,
   onArchiveNode,
   onDelegateSubAgent,
   onOpenFullSession,
@@ -629,26 +638,46 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" style={{ background: 'var(--bg-app)' }}>
-      {/* Selected Node Metadata Strip */}
+    <div className="@container flex min-h-0 flex-1 flex-col" style={{ background: 'var(--bg-app)' }}>
+      {/* Selected Node Metadata Strip — container-aware & strictly overflow-safe so badges never collide with action buttons */}
       <div
         data-select-none
-        className="flex shrink-0 items-center justify-between gap-2 border-y px-4 py-2"
+        className={`flex shrink-0 flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 px-3.5 py-2 ${
+ hideHostMeta ? 'border-b' : 'border-y'
+ }`}
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-card-soft)' }}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <OsGlyph platform={node.platform} headless={node.headless} size={13.5} style={{ color: 'var(--text-secondary)' }} />
-          <span className="truncate text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {node.hostName}
-          </span>
-          <span style={{ color: 'var(--text-disabled)' }}>·</span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-medium" style={{ background: 'var(--bg-subtle)', color: 'var(--text-primary)' }}>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          {!hideHostMeta && (
+            <>
+              <OsGlyph
+                platform={node.platform}
+                headless={node.headless}
+                size={13}
+                className="shrink-0"
+                style={{ color: 'var(--text-secondary)' }}
+              />
+              <span
+                className="max-w-[120px] shrink truncate text-[12px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+                title={node.hostName}
+              >
+                {node.hostName}
+              </span>
+              <span className="shrink-0" style={{ color: 'var(--text-disabled)' }}>·</span>
+            </>
+          )}
+          <span
+            className="inline-flex min-w-0 max-w-[168px] shrink items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-medium"
+            style={{ background: 'var(--bg-subtle)', color: 'var(--text-primary)' }}
+            title={node.agentLabel}
+          >
             <AgentMark agentId={node.agentId} size={12} />
-            <span>{node.agentLabel}</span>
+            <span className="truncate">{node.agentLabel}</span>
           </span>
           {node.modelLabel && (
             <span
-              className="hidden max-w-[160px] shrink-0 truncate rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium sm:inline"
+              className="min-w-0 max-w-[180px] shrink truncate rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium"
               style={{ background: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
               title={node.modelLabel}
             >
@@ -663,13 +692,22 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               {t('内置子代理', 'Built-in')}
             </span>
           )}
-          {node.transportLabel && !node.native && (
-            <span className="font-mono-code hidden shrink-0 rounded px-1.5 py-0.5 text-[10.5px] sm:inline" style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}>
+          {!hideHostMeta && node.transportLabel && !node.native && (
+            <span
+              className="font-mono-code hidden shrink-0 rounded px-1.5 py-0.5 text-[10.5px] @[520px]:inline"
+              style={{ background: 'var(--bg-subtle)', color: 'var(--text-tertiary)' }}
+            >
               {node.transportLabel}
             </span>
           )}
           {effectiveRunning && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px]" style={{ color: 'var(--accent)' }}>
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px] font-medium"
+              style={{
+                background: isRemote ? 'var(--accent-soft)' : 'var(--fox-soft)',
+                color: isRemote ? 'var(--accent)' : 'var(--fox-ink)',
+              }}
+            >
               <BrandOrbitLoader size={14} tone={isRemote ? 'remote' : 'fox'} />
               <span>{t('运行中', 'Live')}</span>
             </span>
@@ -684,7 +722,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               onClick={() => void handleCancelNode()}
               title={t('停止当前子智能体执行', 'Stop sub-agent execution')}
               aria-label={t('停止当前子智能体执行', 'Stop sub-agent execution')}
-              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:brightness-95 disabled:opacity-50"
+              className="inline-flex h-6.5 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:brightness-95 disabled:opacity-50"
               style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
             >
               {stopping ? (
@@ -702,7 +740,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               onClick={() => void handleArchive()}
               title={t('归档并收纳该子智能体节点', 'Archive this sub-agent session')}
               aria-label={t('归档该子智能体节点', 'Archive sub-agent')}
-              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              className="inline-flex h-6.5 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)] disabled:opacity-50"
               style={{ color: 'var(--text-secondary)' }}
             >
               {archiving ? (
@@ -719,7 +757,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               onClick={() => setRefreshNonce((n) => n + 1)}
               title={t('刷新该节点详情', 'Refresh node session')}
               aria-label={t('刷新该节点详情', 'Refresh node session')}
-              className="hs-icon-btn !h-6.5 !w-6.5"
+              className="hs-icon-btn !h-6.5 !w-6.5 shrink-0"
             >
               {loading ? <BrandOrbitLoader size={14} tone={isRemote ? 'remote' : 'fox'} /> : <RefreshCw size={12.5} />}
             </button>
@@ -729,7 +767,7 @@ export const WorkflowNodeInspector = memo(function WorkflowNodeInspector({
               type="button"
               onClick={() => onOpenFullSession(node.hostId, sessionId, { hostName: node.hostName, platform: node.platform })}
               title={t('全屏打开此会话', 'Open full session')}
-              className="inline-flex h-6.5 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-6.5 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <span>{t('全屏', 'Full')}</span>

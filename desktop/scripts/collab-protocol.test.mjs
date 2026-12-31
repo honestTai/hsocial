@@ -18,7 +18,7 @@ import {
   COLLAB_ACTIONS, appendCollab, detectCollabToolAction, finishRunningCollabs, sanitizeCollabList, sanitizeCollabMeta, sanitizeRemoteOrigin,
 } from '../bridge/sessions/collab.mjs'
 import { digestSession, projectSessionDigest } from '../bridge/sessions/digest.mjs'
-import { projectPublicEntry, sanitizeSessionForClient, summarizeOpaqueToolStep } from '../bridge/sessions/projection.mjs'
+import { formatPublicAgentError, projectPublicEntry, sanitizeSessionForClient, sanitizeStoredErrorText, summarizeOpaqueToolStep } from '../bridge/sessions/projection.mjs'
 
 const sourceHost = { hostId: 'one', hostName: '电脑', platform: 'darwin', headless: false }
 const targetHost = { hostId: 'two', hostName: '服务器', platform: 'linux', headless: true }
@@ -779,6 +779,70 @@ test('dispatch acceptance distinguishes refused messages from failed child work 
   assert.ok(!('dispatchAccepted' in parent.collabs.at(-1)))
 })
 
+test('collab transport errors retain safe short and spaced peer names across projection', () => {
+  for (const agentName of ['A', 'Lab PC 2', '工作站', 'x'.repeat(32)]) {
+    for (const error of ['EPIPE', 'broken pipe', 'ERR_STREAM_DESTROYED', 'stream closed', 'connection closed',
+      'peer disconnected', 'peer offline', 'peer rpc', '管道已关闭', '中继连接已断开', '目标主机已断开连接', '目标节点当前离线']) {
+      const message = formatPublicAgentError(new Error(error), { agentName })
+      assert.equal(message, `${agentName} 网络连接异常，请检查网络或代理设置后重试`)
+      assert.equal(sanitizeStoredErrorText(message), message)
+    }
+  }
+})
+
+test('collab RPC failures identify the target for throws and returned errors', async (t) => {
+  const { host, parent, call, entry } = setup(t)
+  for (const tool of ['get_session', 'send_message', 'start_session']) {
+    const step = entry(tool)
+    mesh(host, async () => { throw Object.assign(new Error('hidden'), { code: 'EPIPE' }) })
+    await assert.rejects(call(tool, { host: 'two', session_id: 'child', prompt: 'test', text: 'test' }), { code: 'EPIPE' })
+    assert.equal(step.collab.error, '服务器 网络连接异常，请检查网络或代理设置后重试')
+  }
+  mesh(host, async () => ({ error: 'timeout' }))
+  await call('get_session', { host: 'two', session_id: 'child' })
+  assert.equal(parent.collabs.at(-1).error, '服务器 响应超时，请稍后重试')
+  host._dispatchCollabCall = async () => ({ error: 'broken pipe' })
+  await call('get_session', { session_id: 'child' })
+  assert.match(parent.collabs.at(-1).error, /^子智能体 网络连接异常/)
+  host.peerMesh.status().peers[0].name = 'bad/path'
+  await call('get_session', { host: 'two', session_id: 'child' })
+  assert.match(parent.collabs.at(-1).error, /^远端设备 网络连接异常/)
+})
+
+test('remote dispatch rejection survives RPC and timeout wording without becoming a network error', async (t) => {
+  const { host, call, entry } = setup(t)
+  for (const tool of ['send_message', 'start_session']) {
+    const args = { host: 'two', session_id: 'child', text: 'test', prompt: 'test' }
+    const refused = entry(tool)
+    mesh(host, async () => { throw Object.assign(new Error('peer RPC failed'), { code: 'restricted' }) })
+    await assert.rejects(call(tool, args), { code: 'restricted' })
+    assert.match(refused.collab.error, /权限/)
+    assert.equal(refused.collab.dispatchAccepted, undefined)
+    const invalid = entry(tool)
+    mesh(host, async () => ({ session_id: 'child', error: 'peer RPC invalid params: timeout' }))
+    await call(tool, args)
+    assert.match(invalid.collab.error, /参数/)
+    assert.doesNotMatch(invalid.collab.error, /网络连接异常|超时|peer RPC/)
+    assert.equal(invalid.collab.dispatchAccepted, undefined)
+  }
+})
+
+test('remote poll keeps the target status only when a session response reached the bridge', async (t) => {
+  const { host, call, entry } = setup(t)
+  const args = { host: 'two', session_id: 'child' }
+  const business = entry('get_session')
+  mesh(host, async () => ({ session_id: 'child', status: 'idle', error: 'AI 代理执行超时，请缩小任务范围或重试' }))
+  await call('get_session', args)
+  assert.equal(business.collab.status, 'error')
+  assert.equal(business.collab.targetStatus, 'idle')
+  const transport = entry('get_session')
+  mesh(host, async () => { throw new Error('peer RPC timeout') })
+  await assert.rejects(call('get_session', args), /timeout/)
+  assert.equal(transport.collab.status, 'error')
+  assert.equal(transport.collab.targetStatus, undefined)
+  assert.equal(transport.collab.error, business.collab.error)
+})
+
 test('remote target status uses the response, never the RPC completion state or reply body', async (t) => {
   const { host, parent, call, entry } = setup(t)
   for (const tool of ['start_session', 'send_message', 'get_session']) {
@@ -1166,6 +1230,38 @@ test('ACP tool titles and commands drop trailing arguments before storage and pu
   assert.equal(projected.entries[1].command, 'MCP Tool custom.lookup')
   assert.equal(projected.entries[2].command, 'workbench_agents__get_session')
   assert.equal(projected.entries[3].command, 'MCP Tool 检索')
+})
+
+test('Antigravity nested hints disambiguate concurrent workbench calls in both event orders', (t) => {
+  const { host, parent } = setup(t)
+  mesh(host, async () => ({}))
+  const update = (toolCallId, action, rawInput) => host._handleAcpSessionUpdate(parent, {
+    sessionUpdate: 'tool_call', toolCallId, kind: 'execute', name: 'call_mcp_tool', title: `MCP Tool ${action}`,
+    rawInput: { ServerName: 'workbench_agents', ToolName: action, ...rawInput },
+  })
+  for (const action of ['get_session', 'send_message']) {
+    const first = host._beginCollab(parent, action, { session_id: 'first' })
+    host._beginCollab(parent, action, { session_id: 'second' })
+    update(action, action, { Arguments: { session_id: 'first', text: 'hidden' } })
+    assert.equal(parent.entries.at(-1).collab?.id, first.id)
+  }
+  update('right', 'start_session', { host: 'two', arguments: { role: 'dev', title: 'test' } })
+  update('wronghost', 'start_session', { host: 'local', arguments: { role: 'dev', title: 'test' } })
+  update('wrongrole', 'start_session', { host: 'two', arguments: { role: 'qa', title: 'test' } })
+  assert.equal(host._beginCollab(parent, 'start_session', { host: 'two', role: 'dev', title: 'test' }).toolEntryId, 'tool_right')
+  assert.doesNotMatch(JSON.stringify(parent.entries), /hidden|Arguments|ServerName/)
+})
+
+test('Antigravity execute kind preserves MCP categories on initial and incremental updates', (t) => {
+  const { host, parent } = setup(t)
+  for (const [title, expected] of [['MCP Tool get_session', 'analyze'], ['MCP Tool list_agents', 'verify'],
+    ['MCP Tool start_session', 'task'], ['mcp__other__read', 'mcp'], ['MCP Tool custom', 'mcp'], ['git status', 'shell']]) {
+    const update = { toolCallId: title, kind: 'execute' }
+    host._handleAcpSessionUpdate(parent, { ...update, sessionUpdate: 'tool_call', title })
+    assert.equal(parent.entries.at(-1).category, expected, title)
+    host._handleAcpSessionUpdate(parent, { ...update, sessionUpdate: 'tool_call_update', status: 'completed' })
+    assert.equal(parent.entries.at(-1).category, expected, title)
+  }
 })
 
 test('ACP hints match concurrent actions in either order without publishing raw inputs', (t) => {
