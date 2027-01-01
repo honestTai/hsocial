@@ -891,8 +891,8 @@ const TurnStepsBlock = memo(function TurnStepsBlock({
  }`}
         style={{ color: 'var(--thread-muted)' }}
       >
-        <span className="flex w-3.5 shrink-0 items-center justify-center">
-          {isActivelyWorking ? <ThinkingBars /> : !hasVisibleNarrative ? (
+        <span className="flex min-w-3.5 shrink-0 items-center justify-center">
+          {isActivelyWorking ? <ThinkingBars remote={collabViewProps.hostCtx.executionHostId !== 'local'} /> : !hasVisibleNarrative ? (
             <CheckCircle2 size={13} style={{ color: 'var(--success)' }} />
           ) : (
             <ChevronRight size={13.5} className={`transition-transform duration-200 ease-out ${isOpen ? 'rotate-90' : ''}`} />
@@ -2286,7 +2286,7 @@ export function SessionView({
                 {retry || turnPhase === 'approval'
                   ? <span className="ks-turn-dot h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--warning)' }} />
                   : <ThinkingBars agentId={session.agentId} remote={executionHostId !== 'local'} />}
-                <span className="font-medium" style={{ color: 'var(--text-primary)' }} role="status">
+                <span className={`${retry || turnPhase === 'approval' ? 'font-medium' : 'ks-think-shimmer font-medium'}`} style={retry || turnPhase === 'approval' ? { color: 'var(--text-primary)' } : undefined} role="status">
                   {retry ? t(
                     `模型服务暂时不可用${retryCode}，第 ${retry.attempt} 次重试中。可停止后切换模型。`,
                     `Model service unavailable${retryCode}. Retry ${retry.attempt} in progress. Stop to switch models.`,
@@ -2314,7 +2314,7 @@ export function SessionView({
           >
             <span>{running ? t('↓ 跟随最新输出', '↓ Follow live output') : t('↓ 回到底部', '↓ Jump to bottom')}</span>
             {running && (
-              <span className="ks-turn-dot h-2 w-2 rounded-full" style={{ background: 'var(--fox)' }} />
+              <span className="ks-turn-dot h-2 w-2 rounded-full" style={{ background: 'var(--loading-ember)' }} />
             )}
           </button>
         </div>

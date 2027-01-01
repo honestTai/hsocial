@@ -13,13 +13,14 @@ const SIZE_MAP: Record<'xs' | 'sm' | 'md' | 'lg', number> = {
 }
 
 /**
- * Vector hsocial brand mark: bold geometric lowercase `h` + top-right Signal Ember dot (#FF5A14).
- * Tuned so even ultra-small sizes (10–12px inside a 16px tile) remain crisp and unmistakable.
+ * Vector hsocial brand mark (Node-Link `h`): crisp geometric architectural lowercase `h`
+ * connecting a primary anchor node and a warm terracotta peer node — representing
+ * agent-to-agent collaboration across devices without heavy black tile stamps.
  */
 export const HsocialMark = memo(function HsocialMark({
   size = 14,
-  color = '#FFFFFF',
-  dotColor = '#FF5A14',
+  color = 'currentColor',
+  dotColor = 'var(--loading-ember, #c85a32)',
   className = '',
 }: {
   size?: number
@@ -37,10 +38,14 @@ export const HsocialMark = memo(function HsocialMark({
       className={`shrink-0 ${className}`}
     >
       <path
-        d="M5.4 3.5H8.95V10.65C9.9 9.3 11.4 8.5 13.3 8.5C16.15 8.5 17.95 10.4 17.95 13.45V20.5H14.4V14.0C14.4 12.3 13.5 11.4 12.0 11.4C10.35 11.4 8.95 12.5 8.95 14.35V20.5H5.4V3.5Z"
-        fill={color}
+        d="M6.5 6.2V19M6.5 14.2C6.5 10.6 9.1 8.4 12.2 8.4C15.3 8.4 17.5 10.6 17.5 14.2V17.6"
+        stroke={color}
+        strokeWidth="2.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <circle cx="17.35" cy="5.75" r="2.45" fill={dotColor} />
+      <circle cx="6.5" cy="5.4" r="2.2" fill={color} />
+      <circle cx="17.5" cy="18.2" r="2.2" fill={dotColor} />
     </svg>
   )
 })
@@ -50,7 +55,7 @@ export interface BrandOrbitLoaderProps {
   size?: BrandOrbitSize
   /** Active perimeter sweep when true; flat 1px rounded-square frame when false. */
   loading?: boolean
-  /** Perimeter beam tone: warm brand orange ('fox'), remote cross-device blue ('remote'), or muted ('neutral'). */
+  /** Perimeter beam tone: calm slate + warm terracotta ('fox'), muted slate-blue ('remote'), or monochrome ('neutral'). */
   tone?: BrandOrbitTone
   /** Core emblem: hsocial brand mark ('brand'), Agent brand mark ('agent'), or custom children ('custom'). */
   kind?: BrandOrbitKind
@@ -65,9 +70,12 @@ export interface BrandOrbitLoaderProps {
 }
 
 /**
- * Single unified desktop loading indicator: Logo + concentric rounded-square perimeter beam.
- * Zero shadows, zero layout shift between idle (1px flat border) and active (clockwise edge sweep),
- * strictly GPU transform/opacity only and respects prefers-reduced-motion.
+ * Unified desktop loading indicator (Scheme 2 — Neutral Slate + Muted Terracotta):
+ * - Compact inline sizes (`px <= 16` with `kind="brand"`) render a clean hairline SVG arc
+ *   spinner so buttons, refresh controls, and compact rows stay free of heavy black tiles.
+ * - Medium/large brand tiles and agent/custom tiles render on a crisp surface frame with a
+ *   restrained slate-gray perimeter sweep tipped with muted terracotta (or slate-blue for remote).
+ * Strictly GPU transform/opacity only and respects prefers-reduced-motion.
  */
 export const BrandOrbitLoader = memo(function BrandOrbitLoader({
   size = 'sm',
@@ -82,13 +90,58 @@ export const BrandOrbitLoader = memo(function BrandOrbitLoader({
   'aria-label': ariaLabel,
 }: BrandOrbitLoaderProps) {
   const px = typeof size === 'number' ? Math.max(12, size) : SIZE_MAP[size]
+  const peerDotColor =
+    tone === 'remote'
+      ? 'var(--loading-remote, #526a8a)'
+      : tone === 'neutral'
+        ? 'var(--text-secondary)'
+        : 'var(--loading-ember, #c85a32)'
+
+  // Compact inline brand spinners use a crisp hairline arc instead of stamping a miniature logo box.
+  if (kind === 'brand' && px <= 16) {
+    if (!loading) {
+      return (
+        <span
+          className={`inline-flex shrink-0 items-center justify-center ${className}`}
+          style={{ width: px, height: px, color: 'var(--text-primary)', ...style }}
+          title={title}
+          aria-hidden={ariaLabel ? undefined : true}
+        >
+          <HsocialMark size={px} color="var(--text-primary)" dotColor={peerDotColor} />
+        </span>
+      )
+    }
+
+    const stroke = px <= 13 ? 1.75 : 1.6
+    return (
+      <span
+        className={`hs-arc-loader hs-arc-tone-${tone} ${className}`}
+        style={{ width: px, height: px, ...style }}
+        title={title}
+        role={ariaLabel ? 'status' : undefined}
+        aria-label={ariaLabel}
+        aria-hidden={ariaLabel ? undefined : true}
+      >
+        <svg width={px} height={px} viewBox="0 0 16 16" fill="none" className="hs-arc-spin" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" stroke="color-mix(in srgb, currentColor 16%, transparent)" strokeWidth={stroke} />
+          <path
+            d="M8 2A6 6 0 0 1 14 8"
+            stroke="var(--hs-arc-color)"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+    )
+  }
+
   const outerR = px <= 16 ? 4.5 : px <= 24 ? 7 : px <= 36 ? 9 : Math.round(px * 0.27)
-  const ring = px <= 20 ? 1.5 : px <= 28 ? 1.75 : px <= 38 ? 2 : 2.5
+  const ring = px <= 20 ? 1.5 : px <= 28 ? 1.65 : px <= 38 ? 1.85 : 2.2
   const innerR = Math.max(2, outerR - ring)
   const coreSpan = Math.max(8, px - ring * 2)
   const markPx =
     kind === 'brand'
-      ? Math.max(9, Math.round(coreSpan * 0.84))
+      ? Math.max(10, Math.round(coreSpan * 0.78))
       : Math.max(9, Math.round(coreSpan * 0.76))
 
   const vars = {
@@ -114,7 +167,7 @@ export const BrandOrbitLoader = memo(function BrandOrbitLoader({
         className={`hs-orbit-core ${kind === 'brand' ? 'hs-orbit-core-brand' : 'hs-orbit-core-surface'}`}
       >
         {kind === 'brand' ? (
-          <HsocialMark size={markPx} />
+          <HsocialMark size={markPx} color="var(--text-primary)" dotColor={peerDotColor} />
         ) : kind === 'agent' ? (
           <AgentMark agentId={agentId} size={markPx} />
         ) : (

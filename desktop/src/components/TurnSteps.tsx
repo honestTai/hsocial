@@ -10,21 +10,22 @@ import { StepProgressRing, summarizePlan } from './StepProgressRing'
 import { SmoothCollapse } from './SmoothCollapse'
 import { RuntimeIconTile } from './ToolRuntimeBadge'
 
-/** Unified brand orbit loader for agent thinking states. */
+/** Restrained Scheme 2 breathing dot-wave indicator for active thinking states. */
 export function ThinkingBars({
-  agentId,
   remote = false,
 }: {
   agentId?: string | null
   remote?: boolean
 } = {}) {
   return (
-    <BrandOrbitLoader
-      kind={agentId ? 'agent' : 'brand'}
-      agentId={agentId}
-      size={18}
-      tone={remote ? 'remote' : 'fox'}
-    />
+    <span
+      className={`ks-dot-wave ${remote ? 'ks-dot-wave-remote' : 'ks-dot-wave-ember'}`}
+      aria-hidden="true"
+    >
+      <span />
+      <span />
+      <span />
+    </span>
   )
 }
 

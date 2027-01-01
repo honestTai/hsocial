@@ -11,22 +11,24 @@ import {
 import { memo, type CSSProperties } from 'react'
 import type { ToolRuntimeId } from '../lib/tool-runtime'
 
+// Unified restrained loading ring palette (Scheme 2: neutral slate sweep + muted terracotta tip,
+// with calm misty slate-blue reserved for browser/network runtimes) — no rainbow neon borders.
 const RING_COLORS: Record<ToolRuntimeId, [string, string]> = {
-  python: ['#3776AB', '#FFD43B'],
-  ts: ['#3178C6', '#60A5FA'],
-  node: ['#5FA04E', '#86EFAC'],
-  rust: ['#CE422B', '#F59E0B'],
-  swift: ['#F05138', '#FB923C'],
-  go: ['#00ADD8', '#38BDF8'],
-  git: ['#F05032', '#FB923C'],
-  docker: ['#2496ED', '#60A5FA'],
-  mcp: ['#6D5EF6', '#A78BFA'],
-  browser: ['#2563EB', '#38BDF8'],
-  computer: ['#F97316', '#FBBF24'],
-  read: ['#64748B', '#94A3B8'],
-  edit: ['#F97316', '#FBBF24'],
-  search: ['#64748B', '#94A3B8'],
-  shell: ['#64748B', '#94A3B8'],
+  python: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  ts: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  node: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  rust: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  swift: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  go: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  git: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  docker: ['var(--loading-neutral)', 'var(--loading-remote)'],
+  mcp: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  browser: ['var(--loading-neutral)', 'var(--loading-remote)'],
+  computer: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  read: ['var(--loading-neutral)', 'var(--loading-neutral)'],
+  edit: ['var(--loading-neutral)', 'var(--loading-ember)'],
+  search: ['var(--loading-neutral)', 'var(--loading-neutral)'],
+  shell: ['var(--loading-neutral)', 'var(--loading-ember)'],
 }
 
 function RuntimeGlyph({ runtime, size = 13.5 }: { runtime: ToolRuntimeId; size?: number }) {

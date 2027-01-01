@@ -128,7 +128,7 @@ export const HostProjects = memo(function HostProjects({
             <Folder size={13} className="shrink-0 text-[var(--accent)]" /><span className="truncate">{project.name}</span>
           </button>
           {hasRunning && !open && (
-            <span className="ks-turn-dot h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: 'var(--attention-dot)' }} />
+            <span className="ks-turn-dot h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: peer ? 'var(--loading-remote)' : 'var(--loading-ember)' }} />
           )}
           {project.isGit && project.branch && <span className="flex max-w-[78px] shrink-0 items-center gap-0.5 font-mono-code text-[10.5px] text-[var(--text-tertiary)]"
             title={t('分支（在右侧「代码」面板中切换）', 'Branch (switch it from the Code panel on the right)')}>

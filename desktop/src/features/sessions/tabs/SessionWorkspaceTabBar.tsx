@@ -92,7 +92,7 @@ export const SessionWorkspaceTabBar = memo(function SessionWorkspaceTabBar({
         {chatRunning && !onChat && (
           <span
             className="ks-turn-dot h-1.5 w-1.5 rounded-full"
-            style={{ background: 'var(--attention-dot)' }}
+            style={{ background: 'var(--loading-ember)' }}
             title={t('智能体正在回复', 'Agent is running')}
           />
         )}

@@ -91,6 +91,15 @@
   --accent-soft: rgb(37 99 235 / 9%);
   --accent-border: rgb(37 99 235 / 22%);
 
+  /* Restrained Loading Palette (Scheme 2: Neutral Slate + Muted Terracotta) */
+  --loading-track: rgb(15 23 42 / 9%);
+  --loading-neutral: #525560;
+  --loading-ember: #c85a32;
+  --loading-ember-soft: rgb(200 90 50 / 44%);
+  --loading-remote: #526a8a;
+  --loading-remote-soft: rgb(82 106 138 / 40%);
+  --loading-shimmer: rgb(15 23 42 / 14%);
+
   /* Semantic Status */
   --danger: #dc2626;
   --danger-tint: #fef2f2;
@@ -223,6 +232,14 @@
   --accent: #60a5fa;
   --accent-soft: rgb(96 165 250 / 13%);
   --accent-border: rgb(96 165 250 / 28%);
+
+  --loading-track: rgb(255 255 255 / 12%);
+  --loading-neutral: #9ca0ac;
+  --loading-ember: #d97757;
+  --loading-ember-soft: rgb(217 119 87 / 50%);
+  --loading-remote: #8ba5c7;
+  --loading-remote-soft: rgb(139 165 199 / 46%);
+  --loading-shimmer: rgb(255 255 255 / 18%);
 
   --danger: #f87171;
   --danger-tint: rgb(248 113 113 / 14%);
@@ -947,6 +964,35 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   }
 }
 
+/* Scheme 2 restrained 3-dot breathing wave for active thinking/working states */
+.ks-dot-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 12px;
+}
+
+.ks-dot-wave > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--loading-ember);
+  will-change: transform, opacity;
+  animation: ksDotWave 1.3s ease-in-out infinite;
+}
+
+.ks-dot-wave-remote > span {
+  background: var(--loading-remote);
+}
+
+.ks-dot-wave > span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.ks-dot-wave > span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
 .ks-think-bars {
   display: inline-flex;
   align-items: center;
@@ -958,7 +1004,7 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   width: 2.2px;
   height: 10px;
   border-radius: 999px;
-  background: var(--fox, #ff6b35);
+  background: var(--loading-ember, #c85a32);
   transform-origin: center;
   animation: ksThinkBar 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
@@ -998,6 +1044,7 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
 
 @media (prefers-reduced-motion: reduce) {
   .ks-ring-pulse,
+  .ks-dot-wave > span,
   .ks-think-bars > span,
   .ks-think-shimmer {
     animation: none;
@@ -1203,14 +1250,14 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
 
 .ks-wf-edge-active {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--loading-remote);
   stroke-width: 1.65;
   stroke-dasharray: 5 13;
-  animation: ksWfEdgePulse 1.15s linear infinite;
+  animation: ksWfEdgePulse 1.25s linear infinite;
 }
 
 .ks-wf-edge-active-warm {
-  stroke: var(--fox);
+  stroke: var(--loading-ember);
 }
 
 .ks-wf-edge {
@@ -1293,11 +1340,11 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
 }
 
 .ks-wf-port-running-device {
-  border-color: var(--accent);
+  border-color: var(--loading-remote);
 }
 
 .ks-wf-port-running-local {
-  border-color: var(--fox);
+  border-color: var(--loading-ember);
 }
 
 .ks-wf-port-done {
@@ -1354,7 +1401,34 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   }
 }
 
-/* ==================== Unified BrandOrbitLoader (Logo + Concentric Perimeter Beam) ==================== */
+/* ==================== Unified BrandOrbitLoader (Scheme 2: Slate + Muted Terracotta) ==================== */
+.hs-arc-loader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+  --hs-arc-color: var(--loading-ember);
+}
+
+.hs-arc-tone-fox {
+  --hs-arc-color: var(--loading-ember);
+}
+
+.hs-arc-tone-remote {
+  --hs-arc-color: var(--loading-remote);
+}
+
+.hs-arc-tone-neutral {
+  --hs-arc-color: var(--loading-neutral);
+}
+
+.hs-arc-spin {
+  display: block;
+  will-change: transform;
+  animation: ksOrbitSpin 1.15s linear infinite;
+}
+
 .hs-orbit-logo {
   position: relative;
   display: inline-grid;
@@ -1362,27 +1436,27 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   flex-shrink: 0;
   overflow: hidden;
   vertical-align: middle;
-  --hs-orbit-color: var(--fox);
-  --hs-orbit-tip: var(--attention-dot);
+  --hs-orbit-color: var(--loading-neutral);
+  --hs-orbit-tip: var(--loading-ember);
 }
 
 .hs-orbit-tone-fox {
-  --hs-orbit-color: var(--fox);
-  --hs-orbit-tip: var(--attention-dot);
+  --hs-orbit-color: var(--loading-neutral);
+  --hs-orbit-tip: var(--loading-ember);
 }
 
 .hs-orbit-tone-remote {
-  --hs-orbit-color: var(--accent);
-  --hs-orbit-tip: #60a5fa;
+  --hs-orbit-color: var(--loading-neutral);
+  --hs-orbit-tip: var(--loading-remote);
 }
 
 .hs-orbit-tone-neutral {
-  --hs-orbit-color: var(--text-secondary);
+  --hs-orbit-color: var(--loading-neutral);
   --hs-orbit-tip: var(--text-primary);
 }
 
 .hs-orbit-logo-active {
-  background: var(--border-subtle);
+  background: var(--loading-track);
 }
 
 .hs-orbit-logo-idle {
@@ -1396,14 +1470,14 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   pointer-events: none;
   background: conic-gradient(
     from 0deg,
-    transparent 0deg 205deg,
-    color-mix(in srgb, var(--hs-orbit-color) 42%, transparent) 258deg,
-    var(--hs-orbit-color) 322deg,
+    transparent 0deg 225deg,
+    var(--loading-track) 275deg,
+    var(--hs-orbit-color) 325deg,
     var(--hs-orbit-tip) 352deg,
     transparent 360deg
   );
   will-change: transform;
-  animation: ksOrbitSpin 1.25s linear infinite;
+  animation: ksOrbitSpin 1.5s linear infinite;
 }
 
 .hs-orbit-core {
@@ -1425,11 +1499,11 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
 }
 
 .hs-orbit-core-brand {
-  background: #141418;
+  background: var(--bg-card);
 }
 
 [data-theme="dark"] .hs-orbit-core-brand {
-  background: #191920;
+  background: var(--bg-card);
 }
 
 .hs-orbit-core-surface {
@@ -1437,10 +1511,13 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hs-arc-spin {
+    animation: none;
+  }
   .hs-orbit-beam {
     animation: none;
-    background: var(--hs-orbit-color);
-    opacity: 0.72;
+    background: var(--hs-orbit-tip);
+    opacity: 0.65;
   }
 }
 
@@ -1501,28 +1578,28 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   inset: -60%;
   background: conic-gradient(
     from 0deg,
-    transparent 0deg 215deg,
-    color-mix(in srgb, var(--ks-ring-a, var(--accent)) 45%, transparent) 265deg,
-    var(--ks-ring-a, var(--accent)) 320deg,
-    var(--ks-ring-b, var(--accent)) 350deg,
+    transparent 0deg 225deg,
+    var(--loading-track) 275deg,
+    var(--ks-ring-a, var(--loading-neutral)) 325deg,
+    var(--ks-ring-b, var(--loading-ember)) 352deg,
     transparent 360deg
   );
   will-change: transform;
-  animation: ksOrbitSpin 1.3s linear infinite;
+  animation: ksOrbitSpin 1.5s linear infinite;
 }
 
 .ks-orbit-core {
   position: absolute;
   inset: 1.5px;
   border-radius: 5.5px;
-  background: var(--bg-subtle);
+  background: var(--bg-card);
 }
 
 .ks-runtime-tile-sm .ks-orbit-core {
   border-radius: 5px;
 }
 
-/* GPU-composited 1.5px bottom hairline shimmer bar */
+/* GPU-composited 1.5px bottom hairline shimmer bar — unified restrained neutral silver sweep */
 .ks-shimmer-bar {
   position: absolute;
   right: 0;
@@ -1539,35 +1616,15 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
   inset: 0;
   width: 52%;
   will-change: transform, opacity;
-  animation: ksShimmerGlide 2.5s cubic-bezier(0.37, 0, 0.25, 1) infinite;
+  animation: ksShimmerGlide 2.6s cubic-bezier(0.37, 0, 0.25, 1) infinite;
 }
 
-.ks-shimmer-warm::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(249 115 22 / 12%) 25%, rgb(242 88 27 / 44%) 50%, rgb(249 115 22 / 12%) 75%, transparent 100%);
-}
-
-.ks-shimmer-cool::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(59 130 246 / 12%) 25%, rgb(37 99 235 / 44%) 50%, rgb(59 130 246 / 12%) 75%, transparent 100%);
-}
-
-.ks-shimmer-py::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(55 118 171 / 14%) 24%, rgb(55 118 171 / 46%) 46%, rgb(245 183 39 / 44%) 62%, rgb(245 183 39 / 10%) 78%, transparent 100%);
-}
-
-.ks-shimmer-node::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(95 160 78 / 14%) 25%, rgb(95 160 78 / 46%) 50%, rgb(95 160 78 / 14%) 75%, transparent 100%);
-}
-
+.ks-shimmer-warm::before,
+.ks-shimmer-cool::before,
+.ks-shimmer-py::before,
+.ks-shimmer-node::before,
 .ks-shimmer-mcp::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(109 94 246 / 14%) 25%, rgb(109 94 246 / 46%) 50%, rgb(109 94 246 / 14%) 75%, transparent 100%);
-}
-
-[data-theme="dark"] .ks-shimmer-warm::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(249 107 50 / 14%) 25%, rgb(255 160 122 / 52%) 50%, rgb(249 107 50 / 14%) 75%, transparent 100%);
-}
-
-[data-theme="dark"] .ks-shimmer-cool::before {
-  background: linear-gradient(90deg, transparent 0%, rgb(96 165 250 / 14%) 25%, rgb(147 197 253 / 54%) 50%, rgb(96 165 250 / 14%) 75%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--loading-shimmer) 50%, transparent 100%);
 }
 
 /* Fiber-optic feathered micro-comet conduit (GPU transform + opacity) */
@@ -1616,19 +1673,19 @@ html[data-select-lock] [data-select-scope]:not([data-select-active]) * {
 }
 
 .ks-comet-warm .ks-comet-tail {
-  background: linear-gradient(90deg, transparent, rgb(249 115 22 / 72%));
+  background: linear-gradient(90deg, transparent, var(--loading-ember-soft));
 }
 
 .ks-comet-warm .ks-comet-head {
-  background: var(--fox);
+  background: var(--loading-ember);
 }
 
 .ks-comet-cool .ks-comet-tail {
-  background: linear-gradient(90deg, transparent, rgb(59 130 246 / 75%));
+  background: linear-gradient(90deg, transparent, var(--loading-remote-soft));
 }
 
 .ks-comet-cool .ks-comet-head {
-  background: var(--accent);
+  background: var(--loading-remote);
 }
 
 .ks-comet-out {

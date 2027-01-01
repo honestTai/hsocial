@@ -93,7 +93,7 @@ export function StepProgressRing({
 
   const colorFor = (status: StepSegmentStatus) => {
     if (status === 'completed') return dark ? '#34d399' : 'var(--success)'
-    if (status === 'in_progress') return dark ? '#ff6b35' : 'var(--fox, #f97316)'
+    if (status === 'in_progress') return dark ? '#d97757' : 'var(--loading-ember, #c85a32)'
     return dark ? 'rgba(255, 255, 255, 0.22)' : 'color-mix(in srgb, var(--text-tertiary) 28%, transparent)'
   }
 

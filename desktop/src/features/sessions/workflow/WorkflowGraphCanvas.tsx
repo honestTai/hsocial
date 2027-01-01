@@ -58,14 +58,14 @@ export const WorkflowStatusBadge = memo(function WorkflowStatusBadge({
   }
 
   if (visualStatus === 'running') {
-    const isLocal = scope === 'local'
     const label = customLabel ?? t('运行中', 'Live')
     return (
       <span
-        className="tabular inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-semibold"
+        className="tabular inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium"
         style={{
-          background: isLocal ? 'var(--fox-soft)' : 'var(--accent-soft)',
-          color: isLocal ? 'var(--fox-ink)' : 'var(--accent)',
+          background: 'var(--bg-card-soft)',
+          borderColor: 'var(--border-default)',
+          color: 'var(--text-secondary)',
         }}
       >
         <MiniSquareSpinner scope={scope} />

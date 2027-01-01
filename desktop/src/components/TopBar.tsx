@@ -213,10 +213,14 @@ export const TopBar = memo(function TopBar({
                 )}
                 {monitorSummary.runningCount > 0 ? (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold"
-                    style={{ background: 'var(--fox-soft)', color: 'var(--fox-ink)' }}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium"
+                    style={{
+                      background: 'var(--bg-card-soft)',
+                      borderColor: 'var(--border-default)',
+                      color: 'var(--text-primary)',
+                    }}
                   >
-                    <BrandOrbitLoader size={14} tone="fox" />
+                    <BrandOrbitLoader size={13} tone="fox" />
                     <span>{t(`${monitorSummary.runningCount} 运行中`, `${monitorSummary.runningCount} live`)}</span>
                   </span>
                 ) : monitorSummary.waitingCount === 0 ? (
@@ -329,9 +333,13 @@ export const TopBar = memo(function TopBar({
             {running && (
               <span
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-                style={{ background: 'var(--fox-soft)', borderColor: 'var(--fox-border)', color: 'var(--fox-ink)' }}
+                style={{
+                  background: 'var(--bg-card-soft)',
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-secondary)',
+                }}
               >
-                <span className="ks-turn-dot h-1.5 w-1.5 rounded-full" style={{ background: 'var(--attention-dot)' }} />
+                <BrandOrbitLoader size={12} tone={activeSessionHost ? 'remote' : 'fox'} />
                 <span className="tabular whitespace-nowrap">
                   {telemetry?.live?.tokPerSec
                     ? `${telemetry.live.tokPerSec} tok/s`
@@ -402,7 +410,7 @@ export const TopBar = memo(function TopBar({
                 color: 'var(--text-secondary)',
               }}
             >
-              <Activity size={12} style={{ color: running ? 'var(--fox)' : 'var(--text-tertiary)' }} />
+              <Activity size={12} style={{ color: running ? 'var(--loading-ember)' : 'var(--text-tertiary)' }} />
               <span className="tabular font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {formatCompactTokens(telemetry.totalTokens)} tok
               </span>

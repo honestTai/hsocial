@@ -259,7 +259,7 @@ export function TerminalDock({
             >
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${hasRunningAgentTool ? 'ks-turn-dot' : ''}`}
-                style={{ background: hasRunningAgentTool ? '#f96b32' : agentRunning ? '#fbbf24' : '#34d399' }}
+                style={{ background: hasRunningAgentTool ? '#d97757' : agentRunning ? '#fbbf24' : '#34d399' }}
               />
               <Activity size={12} className="shrink-0 opacity-85" />
               <span>{t('Agent 执行', 'Agent Live')}</span>
@@ -287,7 +287,7 @@ export function TerminalDock({
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.agent && !s.held && s.exitCode === null ? 'ks-turn-dot' : ''}`}
                     style={{
-                      background: s.held ? '#60a5fa' : s.exitCode !== null ? '#94a3b8' : s.agent ? '#f96b32' : '#34d399',
+                      background: s.held ? '#8ba5c7' : s.exitCode !== null ? '#94a3b8' : s.agent ? '#d97757' : '#34d399',
                     }}
                   />
                   <SquareTerminal size={12} className="shrink-0 opacity-80" />
@@ -543,7 +543,7 @@ function AgentExecutionPane({
       >
         {visible.length === 0 ? (
           <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2 text-center text-[11.5px] text-white/50">
-            <Activity size={18} className={running ? 'animate-pulse text-[#f96b32]' : 'opacity-60'} />
+            <Activity size={18} className={running ? 'animate-pulse text-[#d97757]' : 'opacity-60'} />
             <span>
               {running
                 ? t('Agent 正在思考，开始执行命令或工具后会实时显示在此处…', 'Agent is thinking; command & tool output will stream here…')
@@ -597,9 +597,9 @@ function AgentExecutionPane({
                 }}
                 className={`group rounded-[8px] border transition-all duration-300 ${
  isHighlighted
- ? 'border-[#f96b32]/75 bg-[#f96b32]/8 ring-1 ring-[#f96b32]/40'
+ ? 'border-[#d97757]/65 bg-[#d97757]/8 ring-1 ring-[#d97757]/35'
  : isRun
- ? 'border-[#f96b32]/35 bg-white/[0.035]'
+ ? 'border-[#d97757]/35 bg-white/[0.035]'
  : isErr
  ? 'border-red-500/30 bg-red-500/[0.05]'
  : 'border-white/8 bg-white/[0.02]'
@@ -651,7 +651,7 @@ function AgentExecutionPane({
                         ? t('正在生成或写入文件内容…', 'Generating / writing file content…')
                         : t('正在执行，等待实时输出…', 'Running, waiting for live output…')}
                     </span>
-                    <span className="inline-block h-3 w-1.5 animate-pulse bg-[#f96b32]/80" />
+                    <span className="inline-block h-3 w-1.5 animate-pulse bg-[#d97757]/80" />
                   </div>
                 ) : null}
               </div>

@@ -652,7 +652,7 @@ export const Sidebar = memo(function Sidebar({
                   {running && (
                     <span
                       className="ks-turn-dot mr-1 h-[6.5px] w-[6.5px] rounded-full group-hover:hidden"
-                      style={{ background: 'var(--attention-dot)' }}
+                      style={{ background: 'var(--loading-ember)' }}
                     />
                   )}
                   <button
@@ -1150,7 +1150,7 @@ export const Sidebar = memo(function Sidebar({
                     >
                       {((tab.id === 'running' && runningScopedRows.length > 0) ||
                         (tab.id === 'scheduled' && runningScheduledCount > 0)) && (
-                        <span className="ks-turn-dot h-[5.5px] w-[5.5px] rounded-full" style={{ background: 'var(--attention-dot)' }} />
+                        <span className="ks-turn-dot h-[5.5px] w-[5.5px] rounded-full" style={{ background: 'var(--loading-ember)' }} />
                       )}
                       <span>{tab.label}</span>
                       {tab.count > 0 && (
@@ -1806,7 +1806,7 @@ export const Sidebar = memo(function Sidebar({
                             </span>
                             {sub && <span className="block truncate text-[10.5px] text-[var(--text-tertiary)]">{sub}</span>}
                           </span>
-                          <span className="ks-turn-dot h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: 'var(--attention-dot)' }} />
+                          <span className="ks-turn-dot h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: device.hostId === 'local' ? 'var(--loading-ember)' : 'var(--loading-remote)' }} />
                         </button>
                       )
                     })}
@@ -2253,7 +2253,7 @@ export const Sidebar = memo(function Sidebar({
                               {isRunning ? (
                                 <span
                                   className="ks-turn-dot h-[7px] w-[7px] rounded-full group-hover:hidden"
-                                  style={{ background: 'var(--attention-dot)' }}
+                                  style={{ background: hostId === 'local' ? 'var(--loading-ember)' : 'var(--loading-remote)' }}
                                   title={t('正在执行…', 'Running…')}
                                 />
                               ) : (
@@ -2413,7 +2413,7 @@ export const Sidebar = memo(function Sidebar({
                         <div className="flex shrink-0 items-center gap-1 pr-0.5">
                           <DeviceMetricsBadge hostId="local" />
                           {localRunningCount > 0 && !localExpanded && (
-                            <span className="ks-turn-dot h-[6.5px] w-[6.5px] rounded-full" style={{ background: 'var(--attention-dot)' }} />
+                            <span className="ks-turn-dot h-[6.5px] w-[6.5px] rounded-full" style={{ background: 'var(--loading-ember)' }} />
                           )}
                           {localHasActive && visiblePeers.length > 0 && (
                             <span className="h-[6.5px] w-[6.5px] rounded-full" style={{ background: '#2563EB' }} />
@@ -2532,7 +2532,7 @@ export const Sidebar = memo(function Sidebar({
                                 {(isFocused || pRunningSet.size > 0) && (
                                   <span
                                     className="h-[6.5px] w-[6.5px] rounded-full"
-                                    style={{ background: pRunningSet.size > 0 ? 'var(--attention-dot)' : '#2563EB' }}
+                                    style={{ background: pRunningSet.size > 0 ? 'var(--loading-remote)' : '#2563EB' }}
                                   />
                                 )}
                                 <span

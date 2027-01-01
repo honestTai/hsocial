@@ -1140,7 +1140,7 @@ export function HsocialComposer({
             <AgentMark agentId={selectedAgentId} size={14} />
             <span
               className="ks-turn-dot h-[6.5px] w-[6.5px] shrink-0 rounded-full"
-              style={{ background: 'var(--attention-dot)' }}
+              style={{ background: 'var(--loading-ember)' }}
             />
             <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
               {currentAgent?.name || 'Agent'} {t('正在执行中', 'is running')}
