@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { once } from 'node:events'
+import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -14,6 +16,7 @@ import {
   compareSemver, createUpdateManager, signUpdateManifest, verifySignedUpdateManifest, PROD_PORTAL_SERVER_URL,
   PROD_DOWNLOAD_HOST_ALLOWLIST, PROD_UPDATER_PUBLIC_KEY_SPKI_B64,
 } from '../bridge/updater-client.mjs'
+import { detectDistributionChannel, installVerifiedPackage, MS_STORE_ERROR, MS_STORE_URL } from '../bridge/updater-install.mjs'
 import { buildRelease, postRelease } from '../../scripts/publish-cf-release.mjs'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -157,9 +160,126 @@ for (const scenario of ['单比特篡改', '超长流', '截断', '魔数', '重
   assert.equal(f.launches.length, 0)
 })
 
+const storePackage = String.raw`honestTai.hsocial_0.8.2.0_x64__8c8ncb4x3cesm\hsocial-desktop.exe`
+const storeExe = 'D:\\WindowsApps\\' + storePackage
+const directExe = String.raw`C:\Users\alice\AppData\Local\hsocial\hsocial-desktop.exe`
+
+test('仅 Windows 完整 WindowsApps 路径段识别为商店安装，兼容其他盘符和大小写', () => {
+  const detect = hostExe => detectDistributionChannel({ platform: 'win32', hostExe, existsSync: () => false })
+  assert.equal(detect('C:\\Program Files\\WindowsApps\\' + storePackage), 'ms-store')
+  assert.equal(detect(storeExe), 'ms-store')
+  assert.equal(detect('e:/windowsapps/hsocial.exe'), 'ms-store')
+  assert.equal(detect('e:/MyWindowsApps/hsocial.exe'), 'direct')
+  assert.equal(detect(directExe), 'direct')
+  assert.equal(detectDistributionChannel({ platform: 'win32', hostExe: directExe, existsSync: () => { throw new Error('EACCES') } }), 'direct')
+  for (const platform of ['darwin', 'linux']) {
+    assert.equal(detectDistributionChannel({ platform, hostExe: '/opt/WindowsApps/hsocial', existsSync: () => true }), 'direct')
+  }
+})
+
+test('宿主旁的真实 AppxManifest.xml 可识别非标准 MSIX 安装目录', async t => {
+  const dir = await temp(t)
+  const hostExe = join(dir, 'hsocial-desktop.exe')
+  const detect = () => detectDistributionChannel({ platform: 'win32', hostExe })
+  assert.equal(detect(), 'direct')
+  await writeFile(join(dir, 'AppxManifest.xml'), '<Package/>')
+  assert.equal(detect(), 'ms-store')
+})
+
+test('即使文件存在，lstat 报告为符号链接时也不认作商店安装', async t => {
+  const dir = await temp(t), manifest = join(dir, 'AppxManifest.xml')
+  await writeFile(manifest, '<Package/>')
+  const original = fs.lstatSync
+  const probe = t.mock.method(fs, 'lstatSync', (path, ...args) => path === manifest
+    ? { isFile: () => false, isSymbolicLink: () => true } : original(path, ...args))
+  try {
+    syncBuiltinESMExports()
+    assert.equal(detectDistributionChannel({ platform: 'win32', hostExe: join(dir, 'hsocial-desktop.exe') }), 'direct')
+    assert.ok(probe.mock.calls.some(call => call.arguments[0] === manifest))
+  } finally {
+    probe.mock.restore()
+    syncBuiltinESMExports()
+  }
+})
+
+test('AppxManifest.xml 符号链接不作为商店安装标记', async t => {
+  const dir = await temp(t), file = join(dir, 'real.xml')
+  await writeFile(file, '<Package/>')
+  try { await symlink(file, join(dir, 'AppxManifest.xml'), 'file') } catch (error) {
+    if (process.platform === 'win32' && error.code === 'EPERM') return t.skip('当前 Windows 用户无文件符号链接权限')
+    throw error
+  }
+  assert.equal(detectDistributionChannel({ platform: 'win32', hostExe: join(dir, 'hsocial-desktop.exe') }), 'direct')
+})
+
+function assertStoreStatus(s) {
+  assert.equal(s.distribution, 'ms-store')
+  assert.equal(s.storeUrl, MS_STORE_URL)
+  assert.equal(s.supported, false)
+  assert.equal(s.canResume, false)
+  assert.equal(s.totalBytes, 0)
+  assert.equal(s.downloadedBytes, 0)
+  assert.equal(s.sha256Verified, false)
+}
+
+for (const options of [{ distribution: 'ms-store' }, { hostExe: storeExe }]) {
+  test(`商店版重复检查保留已验签提示，不下载、不安装 · ${Object.keys(options)[0]}`, async t => {
+    const f = await fixture(t, exe, { platform: 'win32', arch: 'x64', ...options })
+    assert.equal(MS_STORE_URL, 'https://apps.microsoft.com/detail/9N063TMS0VHH')
+    assertStoreStatus(f.m.getStatus())
+    const blocked = async () => {
+      const before = f.m.getStatus(), count = f.requests.length
+      await assert.rejects(f.m.downloadUpdate(), { message: MS_STORE_ERROR })
+      await assert.rejects(f.m.installAndRelaunch(), { message: MS_STORE_ERROR })
+      assert.equal(f.requests.length, count)
+      assert.deepEqual(f.m.getStatus(), before)
+      await assert.rejects(lstat(join(f.homeDir, 'updates')), { code: 'ENOENT' })
+      assert.equal(f.launches.length, 0)
+      assert.equal(f.exits, 0)
+    }
+    await blocked()
+    const old = token(payload(exe, { seq: 4, version: '0.4.0', notes: '旧版日志' }))
+    f.history = [{ manifestToken: old }, { manifestToken: token(payload(exe, { seq: 3, version: '0.3.0' })) + 'A' }]
+    for (let i = 0; i < 2; i++) {
+      const s = await f.m.checkForUpdates()
+      assertStoreStatus(s)
+      assert.equal(s.phase, 'available')
+      assert.equal(s.updateAvailable, true)
+      assert.equal(s.signatureVerified, true)
+      assert.equal(s.latestVersion, '1.0.0')
+      assert.deepEqual(s.changelog.map(row => row.notes), ['**已签名**', '旧版日志'])
+      await blocked()
+    }
+    assert.deepEqual(f.requests, Array(2).fill(['https://hsocial.app/api/updater/latest.json', 'https://hsocial.app/api/releases/changelog']).flat())
+    const current = await f.manager({ currentVersion: '1.0.0' }).checkForUpdates()
+    assert.equal(current.phase, 'current')
+    assert.equal(current.updateAvailable, false)
+    f.latest = f.latest.replace(encode(payload(exe)), encode(payload(exe, { notes: '篡改' })))
+    await assert.rejects(f.m.checkForUpdates(), /Ed25519/)
+    const failed = f.m.getStatus()
+    assert.equal(failed.phase, 'error')
+    assert.equal(failed.signatureVerified, false)
+    assert.equal(failed.updateAvailable, false)
+    assert.deepEqual(failed.changelog, [])
+    await blocked()
+    for (const event of f.events) assertStoreStatus(event.status)
+  })
+}
+
+test('直接调用安装器时，商店渠道或 WindowsApps 宿主均禁止启动 NSIS', async () => {
+  const launch = () => assert.fail('不应启动安装器')
+  for (const options of [{ distribution: 'ms-store', hostExe: directExe }, { distribution: 'direct', hostExe: storeExe }]) {
+    await assert.rejects(installVerifiedPackage({ platform: 'win32', path: 'setup.exe', launch, ...options }), { message: MS_STORE_ERROR })
+  }
+})
+
 test('单飞、进度、文件权限、Windows 静默参数与退出时序', async t => {
-  const f = await fixture(t, exe, { platform: 'win32', arch: 'x64' })
-  await f.m.checkForUpdates()
+  const f = await fixture(t, exe, { platform: 'win32', arch: 'x64', distribution: 'direct', hostExe: directExe })
+  const status = await f.m.checkForUpdates()
+  assert.equal(status.distribution, 'direct')
+  assert.equal('storeUrl' in status, false)
+  assert.equal(status.supported, true)
+  assert.equal(status.totalBytes, exe.length)
   const first = f.m.downloadUpdate()
   assert.equal(f.m.downloadUpdate(), first)
   await first
@@ -185,7 +305,9 @@ for (const method of ['inode','原位修改','权限','符号链接','硬链接'
   if (method === '权限') await chmod(path, 0o644)
   if (method === '符号链接') { await rename(path,path + '.old'); await symlink(path + '.old',path) }
   if (method === '硬链接') await link(path, path + '.other')
-  await assert.rejects(f.m.installAndRelaunch(), /身份|链接/)
+  // 同长度原位改写可能落在同一时间戳内，此时由安装前的内容复验拦截。
+  const rejected = method === '原位修改' ? /身份|SHA-256 校验失败/ : /身份|链接/
+  await assert.rejects(f.m.installAndRelaunch(), rejected)
   assert.deepEqual(f.launches, [])
   assert.equal(f.exits, 0)
 })
@@ -296,6 +418,22 @@ test('esbuild 发布版移除开发覆盖，即使传入测试密钥和自定义
   const source = await readFile(outfile,'utf8')
   assert.doesNotMatch(source,/HSOCIAL_UPDATER_|HSOCIAL_PORTAL_SERVER|HSOCIAL_DEVELOPMENT|__HSOCIAL_PACKAGED_RELEASE__/)
   const release = await import(pathToFileURL(outfile))
+  assert.doesNotMatch(source, /options\d*\.(?:distribution|hostExe)\b/)
+  const argv = process.argv
+  try {
+    for (const args of [[], ['--host-exe'], ['--host-exe', ''], ['--host-exe', '--other']]) {
+      process.argv = [...argv.slice(0, 2), ...args]
+      assert.equal(detectDistributionChannel({ platform: 'win32', appPath: storeExe, existsSync: () => false }), 'ms-store')
+    }
+    const direct = join(homeDir, 'hsocial-desktop.exe')
+    process.argv = [...argv.slice(0, 2), '--host-exe', direct]
+    const spoof = release.createUpdateManager({ currentVersion: '0.4.0', distribution: 'ms-store', hostExe: storeExe })
+    assert.equal(spoof.getStatus().distribution, 'direct')
+    process.argv = [...argv.slice(0, 2), '--host-exe', storeExe]
+    const actual = release.createUpdateManager({ currentVersion: '0.4.0', distribution: 'direct', hostExe: direct })
+    if (process.platform === 'win32') assertStoreStatus(actual.getStatus())
+    else assert.equal(actual.getStatus().distribution, 'direct')
+  } finally { process.argv = argv }
   assert.equal(release.PROD_PORTAL_SERVER_URL,PROD_PORTAL_SERVER_URL)
   assert.deepEqual(PROD_DOWNLOAD_HOST_ALLOWLIST,['dl.hsocial.app','hsocial.app'])
   assert.ok(Object.isFrozen(release.PROD_DOWNLOAD_HOST_ALLOWLIST))

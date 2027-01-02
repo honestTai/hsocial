@@ -4,7 +4,8 @@ import { lstat, mkdir, open, readdir, rename, rm, unlink } from 'node:fs/promise
 import { join, resolve } from 'node:path'
 import { withFileTransaction, writeFileAtomic } from '../../dist/core/fsutil.js'
 import { hsocialHome } from '../../dist/core/paths.js'
-import { installVerifiedPackage, launchDetached, lockInstaller } from './updater-install.mjs'
+import { detectDistributionChannel, hostExecutable, installVerifiedPackage, launchDetached, lockInstaller,
+  MS_STORE_ERROR, MS_STORE_URL } from './updater-install.mjs'
 import { isTestPortal, PROD_PORTAL_SERVER_URL } from './portal-traffic.mjs'
 
 export { PROD_PORTAL_SERVER_URL }
@@ -240,6 +241,7 @@ export function createUpdateManager(options = {}) {
   parseVersion(currentVersion)
   let portal = PROD_PORTAL_SERVER_URL, fetchImpl = globalThis.fetch, platform = process.platform, arch = process.arch
   let launch = launchDetached, appPath, home = hsocialHome()
+  let hostExe = hostExecutable(), distribution
   HSOCIAL_DEVELOPMENT: if (!IS_PACKAGED_RELEASE) {
     portal = (options.serverUrl || process.env.HSOCIAL_PORTAL_SERVER || portal).replace(/\/+$/, '')
     fetchImpl = options.fetchImpl ?? fetchImpl
@@ -247,14 +249,19 @@ export function createUpdateManager(options = {}) {
     arch = options.arch ?? arch
     home = options.homeDir ?? home
     appPath = options.appPath
+    hostExe = options.hostExe ?? hostExe
+    if (options.distribution === 'direct' || options.distribution === 'ms-store') distribution = options.distribution
     launch = options.launch ?? launch
   }
+  distribution ??= detectDistributionChannel({ platform, hostExe, appPath })
+  const store = distribution === 'ms-store'
   const key = { publicKeySpkiB64: keyFor(options) }
   const testPortal = isTestPortal(portal, home, fetchImpl)
   const statePath = join(resolve(home), 'updater-state.json')
   const target = `${platform}-${arch}`
   let offer, downloaded, pending
   let status = { currentVersion, phase: 'idle', updateAvailable: false, signatureVerified: false, sha256Verified: false,
+    distribution, ...(store ? { storeUrl: MS_STORE_URL, supported: false, canResume: false } : {}),
     downloadedBytes: 0, totalBytes: 0, changelog: [], revision: 0 }
   const getStatus = () => structuredClone(status)
   function publish(change) {
@@ -312,18 +319,19 @@ export function createUpdateManager(options = {}) {
       })
       // Equal to the high-water mark is not a new offer. An interrupted, pinned
       // update is still resumable until the running version catches up.
-      if (downloaded?.digest !== digest) downloaded = undefined
-      const artifact = payload.artifacts[target]
+      if (store || downloaded?.digest !== digest) downloaded = undefined
+      const artifact = store ? undefined : payload.artifacts[target]
       const outstanding = compareSemver(payload.version, currentVersion) > 0
       offer = outstanding && artifact ? { payload, artifact, digest } : undefined
       return publish({ phase: downloaded ? 'ready' : outstanding ? 'available' : 'current',
         latestVersion: payload.version, pubDate: payload.pubDate, forceUpdate: payload.forceUpdate,
-        updateAvailable, canResume: !!offer && !updateAvailable, supported: !!artifact,
+        updateAvailable: store ? outstanding : updateAvailable, canResume: !!offer && !updateAvailable, supported: !!artifact,
         changelog, signatureVerified: true, sha256Verified: !!downloaded, totalBytes: artifact?.size ?? 0,
         downloadedBytes: downloaded ? artifact.size : 0, error: undefined })
     }, quiet)
   }
   function downloadUpdate() {
+    if (store) return Promise.reject(new Error(MS_STORE_ERROR))
     return single('download', async () => {
       ensure(offer, '请先检查更新，确认存在适用于本机的更新包')
       await transaction(state => assertFresh(offer.payload, offer.digest, state))
@@ -344,6 +352,7 @@ export function createUpdateManager(options = {}) {
     })
   }
   function installAndRelaunch({ reveal = false } = {}) {
+    if (store) return Promise.reject(new Error(MS_STORE_ERROR))
     return single('install', async () => {
       ensure(offer && downloaded, '请先下载并校验更新包')
       publish({ phase: 'installing', error: undefined, sha256Verified: false })
@@ -363,7 +372,7 @@ export function createUpdateManager(options = {}) {
               await launch('/usr/bin/open', [dir])
               return '已打开更新包所在目录，请手动安装。'
             }
-            return await installVerifiedPackage({ platform, appPath, launch, path, file, guard,
+            return await installVerifiedPackage({ platform, appPath, hostExe, distribution, launch, path, file, guard,
               recheck: async () => checkIdentity(await maybeStat(path), stat) })
           } finally {
             guard?.stdin.end()

@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { constants } from 'node:fs'
+import { constants, lstatSync } from 'node:fs'
 import { access, lstat, mkdtemp, readdir, readlink, realpath, rm } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from 'node:path'
+
+export const MS_STORE_URL = 'https://apps.microsoft.com/detail/9N063TMS0VHH'
+export const MS_STORE_ERROR = '当前为 Microsoft Store 安装版，请前往 Microsoft Store 更新，禁止下载或运行外部安装包'
 
 export async function launchDetached(command, args) {
   const env = { ...process.env }
@@ -15,10 +18,23 @@ export async function launchDetached(command, args) {
   child.unref()
 }
 
-function hostExecutable() {
+export function hostExecutable() {
   // Node lives outside the .app. Tauri passes its own executable as a separate argv element.
   const index = process.argv.indexOf('--host-exe')
-  return index > 0 ? process.argv[index + 1] : undefined
+  const exe = index > 0 ? process.argv[index + 1] : undefined
+  return exe?.trim() && !exe.startsWith('--') ? exe : undefined
+}
+
+export function detectDistributionChannel({ platform, hostExe, appPath, existsSync = file => lstatSync(file).isFile() }) {
+  if (platform !== 'win32') return 'direct'
+  const exe = hostExe ?? hostExecutable() ?? appPath ?? process.execPath
+  if (/(?:^|[\\/])WindowsApps[\\/]/i.test(exe)) return 'ms-store'
+  try {
+    const manifest = exe.includes('\\') ? win32.join(win32.dirname(exe), 'AppxManifest.xml')
+      : join(dirname(exe), 'AppxManifest.xml')
+    if (existsSync(manifest)) return 'ms-store'
+  } catch {} // Missing or inaccessible manifest.
+  return 'direct'
 }
 
 export async function lockInstaller(path) {
@@ -132,8 +148,11 @@ async function identity(path) {
   if (!stat.isDirectory()) throw new Error('应用目录无效，禁止符号链接')
   return `${stat.dev}:${stat.ino}`
 }
-export async function installVerifiedPackage({ platform, path, file, launch, appPath, recheck, guard }) {
+export async function installVerifiedPackage({ platform, path, file, launch, appPath, recheck, guard, hostExe, distribution }) {
   if (platform === 'win32') {
+    if (distribution === 'ms-store' || detectDistributionChannel({ platform, hostExe, appPath }) === 'ms-store') {
+      throw new Error(MS_STORE_ERROR)
+    }
     if (guard && (guard.exitCode !== null || guard.signalCode !== null)) throw new Error('安装包文件锁已失效')
     await launch(path, ['/S', '/R'])
     return

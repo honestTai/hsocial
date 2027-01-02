@@ -1,4 +1,4 @@
-import { ArrowUpCircle, CheckCircle2, Download, FolderOpen, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { ArrowUpCircle, CheckCircle2, Download, ExternalLink, FolderOpen, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isTauri, openExternalUrl, rpc, subscribeEventChannels } from '../lib/api'
 import { resolveChangelogContent } from '../lib/curated-changelog'
@@ -15,6 +15,7 @@ import { BrandOrbitLoader } from './BrandOrbitLoader'
 
 type Action = 'status' | 'check' | 'download' | 'install' | 'reveal'
 const AUTO_KEY = 'hsocial-update-auto-download'
+const MS_STORE_URL = 'https://apps.microsoft.com/detail/9N063TMS0VHH'
 export function useUpdater() {
   // Filled in by the app: what to keep across the restart.
   const context = useRef<{ view: UpdateView | null; running: number }>({ view: null, running: 0 })
@@ -68,10 +69,10 @@ export function useUpdater() {
     es.onopen = () => setStatus(undefined)
     return () => es.close()
   }, [accept, run])
-  const { phase, supported } = status ?? {}
+  const { phase, supported, distribution } = status ?? {}
   useEffect(() => {
-    if (isTauri() && autoDownload && phase === 'available' && supported) void run('download')
-  }, [autoDownload, phase, supported, run])
+    if (isTauri() && autoDownload && phase === 'available' && supported && distribution !== 'ms-store') void run('download')
+  }, [autoDownload, distribution, phase, supported, run])
   return { status, error, run, open, setOpen, waiting, setWaiting, autoDownload, setAutoDownload, context }
 }
 
@@ -128,13 +129,14 @@ export function UpdateNotice({ updater, running }: { updater: Updater; running: 
   const [later, setLater] = useState<string>()
   if (!s?.latestVersion || !(s.updateAvailable || s.canResume)) return null
   const { phase, latestVersion: version } = s
-  const installing = phase === 'installing' || phase === 'restarting'
-  if (!installing && (phase !== 'ready' || later === version)) {
+  const isMsStore = s.distribution === 'ms-store'
+  const installing = !isMsStore && (phase === 'installing' || phase === 'restarting')
+  if (isMsStore || (!installing && (phase !== 'ready' || later === version))) {
     const percent = s.totalBytes ? Math.floor(s.downloadedBytes / s.totalBytes * 100) : 0
     return <button type="button" onClick={() => setOpen(true)}
       className="mx-2.5 mb-1.5 shrink-0 truncate rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-[11.5px] font-medium text-[var(--accent)] tabular-nums hover:brightness-95">
-      {phase === 'downloading' || phase === 'verifying' ? t(`正在下载 v${version} · ${percent}%`, `Downloading v${version} · ${percent}%`)
-        : phase === 'ready' ? t(`v${version} 可以安装了`, `v${version} is ready`) : t(`发现新版本 v${version}`, `Update v${version}`)}
+      {!isMsStore && (phase === 'downloading' || phase === 'verifying') ? t(`正在下载 v${version} · ${percent}%`, `Downloading v${version} · ${percent}%`)
+        : !isMsStore && phase === 'ready' ? t(`v${version} 可以安装了`, `v${version} is ready`) : t(`发现新版本 v${version}`, `Update v${version}`)}
     </button>
   }
   return <section aria-live="polite" className="mx-2.5 mb-2 shrink-0 rounded-[11px] border border-[var(--accent-border)] bg-[var(--bg-card)] p-2.5 text-[12px]">
@@ -174,6 +176,7 @@ export function UpdatePanel({ updater }: { updater: Updater }) {
     <p>{t('使用同一个 Apple Development 身份签名。构建完成后退出工作台，再用新生成的 hsocial Workbench.app 替换同名开发版。', 'Signed with the same Apple Development identity. Quit the workbench once built, then replace it with the newly generated hsocial Workbench.app.')}</p>
   </section>
   const phase = s?.phase ?? 'idle'
+  const isMsStore = s?.distribution === 'ms-store'
   const busy = ['checking', 'downloading', 'verifying', 'installing', 'restarting'].includes(phase)
   const offered = s?.updateAvailable || s?.canResume
   const percent = s?.totalBytes ? Math.floor(s.downloadedBytes / s.totalBytes * 100) : 0
@@ -202,6 +205,7 @@ export function UpdatePanel({ updater }: { updater: Updater }) {
             <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
               {t('当前版本', 'Current')} {s ? `v${s.currentVersion}` : '—'}
               {s?.latestVersion && ` · ${t('最新版本', 'Latest')} v${s.latestVersion}`}
+              {isMsStore && ' · Microsoft Store'}
             </p>
           </div>
         </div>
@@ -213,12 +217,28 @@ export function UpdatePanel({ updater }: { updater: Updater }) {
         <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-tint)] px-2 py-1 font-medium text-[var(--success)]"><ShieldCheck size={13} />{t('Ed25519 签名已验证', 'Ed25519 signature verified')}</span>
         {s.pubDate && <span>{t(`发布于 ${formatDate(s.pubDate, false)}`, `Released ${formatDate(s.pubDate, true)}`)}</span>}
       </div>}
-      {isTauri() && <label className="flex items-center gap-2 text-[12.5px] text-[var(--text-secondary)]">
+      {isTauri() && !isMsStore && <label className="flex items-center gap-2 text-[12.5px] text-[var(--text-secondary)]">
         <input type="checkbox" checked={autoDownload} onChange={e => setAutoDownload(e.target.checked)} />{t('有新版本时自动下载，安装前会先问你', 'Download updates automatically and ask before installing')}
       </label>}
+      {!offered && isMsStore && <p className="text-[12.5px] text-[var(--text-secondary)]">
+        {t('当前为 Microsoft Store 安装版，版本更新将通过微软商店自动分发。', 'Installed via Microsoft Store. Future updates are managed automatically by Microsoft Store.')}
+      </p>}
       {(error || s?.error) && <p role="alert" className="text-[13px] text-[var(--danger)]">{error || s?.error}</p>}
-      {offered && s?.supported === false && <p className="text-[13px]">{t('暂无适用于当前系统和架构的安装包。', 'No installer is available for this OS and architecture yet.')}</p>}
-      {offered && s?.supported && <div className="space-y-3">
+      {offered && isMsStore && <div className="space-y-3">
+        <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          {t('当前为 Microsoft Store 安装版，更新由微软商店自动推送；也可直接前往商店页面立即检查更新。', 'Installed via Microsoft Store. Updates are delivered automatically by Microsoft Store, or open the Store listing to update now.')}
+        </p>
+        <button
+          type="button"
+          onClick={() => void openExternalUrl(MS_STORE_URL)}
+          className="paper-btn-primary flex w-full items-center justify-center gap-2 px-3 py-2 text-[13px]"
+        >
+          <ExternalLink size={15} />
+          {t('前往 Microsoft Store 更新', 'Update in Microsoft Store')}
+        </button>
+      </div>}
+      {offered && !isMsStore && s?.supported === false && <p className="text-[13px]">{t('暂无适用于当前系统和架构的安装包。', 'No installer is available for this OS and architecture yet.')}</p>}
+      {offered && !isMsStore && s?.supported && <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-1 text-[12px] text-[var(--text-secondary)] tabular-nums">
           <span>{t(`已下载 ${mb(s.downloadedBytes)} MB / ${mb(s.totalBytes)} MB · ${percent}%`, `Downloaded ${mb(s.downloadedBytes)} MB / ${mb(s.totalBytes)} MB · ${percent}%`)}</span>
           <span className={s.sha256Verified ? 'text-[var(--success)]' : ''}>

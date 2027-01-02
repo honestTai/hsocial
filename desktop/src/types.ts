@@ -1284,6 +1284,8 @@ export interface UpdaterStatusSnapshot {
   updateAvailable: boolean
   canResume?: boolean
   supported?: boolean
+  distribution?: 'direct' | 'ms-store'
+  storeUrl?: string
   signatureVerified: boolean
   sha256Verified: boolean
   downloadedBytes: number
