@@ -7,7 +7,7 @@
 ## 各平台当前签名状态
 
 - **macOS（Apple Developer ID）**：官方正式版使用 Apple Developer ID 深度签名并通过 `notarytool` 公证装订。
-- **Windows —— Microsoft Store（MSIX，`runFullTrust`）**：**上架筹备中**（详见 [.github/msix/README.md](../../.github/msix/README.md)）。官方 `.msix` 包由 GitHub 官方托管运行器（`windows-latest`）自动打包并提交至 Microsoft Store，通过审核后由**微软官方商店证书自动签名**，用户通过商店安装零 SmartScreen 警告。
+- **Windows —— Microsoft Store（MSIX，`runFullTrust`）**：**已上架 [Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)**（`9N063TMS0VHH`，详见 [.github/msix/README.md](../../.github/msix/README.md)）。官方 `.msix` 包由 GitHub 官方托管运行器（`windows-latest`）自动打包并提交至 Microsoft Store，由**微软官方商店证书自动签名**，用户通过商店安装零 SmartScreen 警告并支持自动更新。
 - **Windows —— GitHub Releases 直链安装包（`.exe` / `.msi`）**：目前为未签名开源构建，附带 `SHA256SUMS.txt` 与 Ed25519 签名更新清单；首次运行可能触发 Windows Defender SmartScreen 提示。
 - **更新清单与校验和**：每个官方版本均发布 `SHA256SUMS.txt` 及 Ed25519 签名的更新清单（`HSUPD1`）。
 

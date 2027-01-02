@@ -1869,6 +1869,12 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 }
 .rec-badge[hidden] { display: none; }
 
+.win-cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .win-formats-strip {
   margin-top: 10px;
   padding: 7px 11px;

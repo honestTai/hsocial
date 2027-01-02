@@ -27,7 +27,7 @@
 
 ### 为什么首次安装时 Windows SmartScreen 或 macOS 提示安全拦截？
 独立开源构建若尚未附带生效的 Windows Authenticode 签名或 Apple 公证票据，浏览器下载后可能触发系统首次运行警告。你可以在 GitHub Releases 核对 `SHA256SUMS.txt` 与 Ed25519 签名更新清单确认安装包未被篡改（详见 [代码签名策略](code-signing-policy.md)）：
-- **Windows**：Microsoft Store（微软官方签名 MSIX）正筹备上架；使用 GitHub 直链 `.exe` 安装包时，核对 `SHA256SUMS.txt` 后在 SmartScreen 蓝色弹窗中点击「**更多信息 → 仍要运行**」。
+- **Windows**：推荐直接通过 **[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)** 安装微软官方签名 MSIX 版（零 SmartScreen 警告且自动更新）；使用 GitHub 直链 `.exe` 安装包时，核对 `SHA256SUMS.txt` 后在 SmartScreen 蓝色弹窗中点击「**更多信息 → 仍要运行**」。
 - **macOS**：官方正式版已经过 Apple Developer ID 签名与公证；若本地或未签名构建触发拦截，可在「**系统设置 → 隐私与安全性**」底部点击「**仍要打开**」（或在核对 `SHA256SUMS.txt` 后执行 `xattr -dr com.apple.quarantine /Applications/hsocial.app`）。
 
 ### 为什么点击 Google 登录提示「尚未配置」？

@@ -7,6 +7,7 @@
   "androidApkUrl": "https://dl.hsocial.app/releases/v0.8.2/hsocial_0.8.2_android.apk",
   "androidApkVersion": "1.0.1",
   "homebrewCmd": "brew install --cask honestTai/tap/hsocial",
+  "msStoreUrl": "https://apps.microsoft.com/detail/9N063TMS0VHH",
   "iosTestFlightUrl": "https://testflight.apple.com/join/FnP6fz5z",
   "sponsorsEnabled": false,
   "sponsorEmail": "sponsor@hsocial.app",
@@ -132,7 +133,7 @@
       },
       "download": {
         "title": "五端下载与部署 — hsocial",
-        "desc": "免费下载 hsocial macOS（Apple 公证 + Homebrew）、Windows 安装包（内置独立 Node.js 运行时 + Rust 4K 控屏与 Android 模拟器支持），获取开源 iOS / Android 伴侣端或一键部署 Linux 节点。"
+        "desc": "免费下载 hsocial macOS（Apple 公证 + Homebrew）、Windows（Microsoft Store 微软官方签名版与直链安装包，内置独立 Node.js 运行时 + Rust 4K 控屏与 Android 模拟器支持），获取开源 iOS / Android 伴侣端或一键部署 Linux 节点。"
       },
       "changelog": {
         "title": "更新日志 — hsocial",
@@ -592,8 +593,8 @@
         },
         {
           "k": "05",
-          "t": "Ed25519 离线签名 + Apple 公证",
-          "d": "自动更新清单经离线 Ed25519 私钥签名并核对 SHA-256，macOS 官方安装包通过 Developer ID 与 Apple 公证。"
+          "t": "Ed25519 离线签名 · Apple 公证 · 微软商店签名",
+          "d": "自动更新清单经离线 Ed25519 私钥签名并核对 SHA-256；macOS 通过 Apple 公证，Windows 通过 Microsoft Store 官方签名分发。"
         },
         {
           "k": "06",
@@ -618,11 +619,12 @@
       "macIntel": "Intel 芯片（源码构建）",
       "brewLabel": "或使用 Homebrew Cask 一行安装",
       "winTitle": "Windows 桌面端",
-      "winMeta": "Windows 10 / 11 (x64) · 内置独立 Node.js",
+      "winMeta": "Windows 10 / 11 (x64) · Microsoft Store 官方签名 · 内置独立 Node.js",
       "winDesc": "原生 Tauri v2 工作台，内置独立 Rust 4K/60fps 硬件远程桌面被控端（DXGI + Media Foundation）、Android 模拟器与真机投屏控制，免装额外运行库。",
-      "winBtn": "下载 Windows 安装包 (.exe)",
+      "winStoreBtn": "从 Microsoft Store 获取",
+      "winBtn": "下载直链安装包 (.exe)",
       "winFormatsLabel": "原生安装包支持",
-      "winSigningNote": "Microsoft Store 微软签名 MSIX 版筹备上架中 · 直链包附 SHA256SUMS.txt",
+      "winSigningNote": "已上架 Microsoft Store（微软官方签名，零 SmartScreen）· 直链 .exe / .msi 附 SHA256SUMS.txt",
       "winSigningPolicy": "代码签名策略",
       "ossLead": "hsocial 基于 MIT 协议完全开源，欢迎在 GitHub 查阅源码或顺手点个 Star。",
       "ossCta": "访问 GitHub 仓库 ↗",
@@ -655,7 +657,7 @@
         },
         {
           "q": "首次安装遇到 Windows SmartScreen 或 macOS 安全提示怎么办？",
-          "a": "macOS 官方发布包已完成 Developer ID 签名与 Apple 公证，安装零拦截（也支持 Homebrew Cask）。Windows Microsoft Store 微软签名 MSIX 版正筹备上架；直链 .exe 安装包附带 SHA256SUMS.txt，遇 SmartScreen 点「更多信息 → 仍要运行」即可。"
+          "a": "macOS 官方发布包已完成 Developer ID 签名与 Apple 公证，安装零拦截（也支持 Homebrew Cask）。Windows 推荐直接通过 Microsoft Store 安装微软官方签名版（零 SmartScreen 警告且自动更新）；若使用 GitHub 直链 .exe 安装包，核对 SHA256SUMS.txt 后在 SmartScreen 弹窗中点击「更多信息 → 仍要运行」即可。"
         },
         {
           "q": "为什么主仓里不包含各内容或业务平台的源码？插件怎么装？",
@@ -749,7 +751,7 @@
       "ctaDownload": "前往五端下载",
       "setupTitle": "三步完成五端端到端加密配对",
       "setupSteps": [
-        "**安装桌面端或 Linux 节点：**从 [官网下载中心](/download) 安装 Apple 公证 macOS（或 `brew install --cask honestTai/tap/hsocial`）、Windows 客户端，或用 Docker 一键部署 7×24 Linux 无头节点。",
+        "**安装桌面端或 Linux 节点：**从 [官网下载中心](/download) 安装 Apple 公证 macOS（或 `brew install --cask honestTai/tap/hsocial`）、Windows 客户端（[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH) 微软官方签名版或直链 `.exe`），或用 Docker 一键部署 7×24 Linux 无头节点。",
         "**端到端加密配对与自动引荐：**在电脑端打开「设备与智能体 → 配对设备」，用 iOS（TestFlight / 开源 `hsocial-mobile`）或 Android（开源 `hsocial-android`）扫码并核对 6 位 Noise IK 指纹，配对一次后设备会自动互相引荐。",
         "**无电脑也可先体验：**首次打开移动端时，点击「免配对体验交互演示」，即可直接体验多设备会话、单次写入审批、定时任务与导出产物预览。"
       ],
@@ -1111,6 +1113,7 @@
         "compare": "选型对比",
         "security": "隐私与安全架构",
         "download": "五端下载中心",
+        "msStore": "Microsoft Store ↗",
         "mac": "macOS 桌面端",
         "win": "Windows 桌面端",
         "ios": "iOS TestFlight ↗",
@@ -1175,7 +1178,7 @@
       },
       "download": {
         "title": "Download across 5 Platforms — hsocial",
-        "desc": "Download Apple-notarized macOS (.dmg / Homebrew) and Windows installers (bundled standalone Node.js + Rust 4K host & Android emulator support), get open-source iOS & Android companions, or deploy a 24/7 Linux node."
+        "desc": "Download Apple-notarized macOS (.dmg / Homebrew) and Microsoft Store signed Windows app (or direct .exe with bundled Node.js, Rust 4K host & Android emulator support), get open-source iOS & Android companions, or deploy a 24/7 Linux node."
       },
       "changelog": {
         "title": "Changelog — hsocial",
@@ -1635,8 +1638,8 @@
         },
         {
           "k": "05",
-          "t": "Ed25519 Signed & Apple Notarized",
-          "d": "Update manifests are offline Ed25519 signed and SHA-256 verified; official macOS installers are Developer ID signed and Apple notarized."
+          "t": "Ed25519 Signed · Apple Notarized · Microsoft Store",
+          "d": "Update manifests are offline Ed25519 signed and SHA-256 verified; macOS builds are Apple notarized and Windows ships signed via Microsoft Store."
         },
         {
           "k": "06",
@@ -1661,11 +1664,12 @@
       "macIntel": "Intel x64 (Build from source)",
       "brewLabel": "Or install in one line via Homebrew Cask",
       "winTitle": "Windows Desktop",
-      "winMeta": "Windows 10 / 11 (x64) · Bundled Node.js",
+      "winMeta": "Windows 10 / 11 (x64) · Microsoft Store Signed · Bundled Node.js",
       "winDesc": "Native Tauri v2 workbench with standalone Rust 4K/60fps hardware Remote Desktop host (DXGI + Media Foundation), built-in Android Emulator & device control, and zero extra runtime installs.",
-      "winBtn": "Download Windows Installer (.exe)",
+      "winStoreBtn": "Get it from Microsoft Store",
+      "winBtn": "Direct Installer (.exe)",
       "winFormatsLabel": "Native installers",
-      "winSigningNote": "Microsoft Store signed MSIX onboarding in progress · Direct .exe ships with SHA256SUMS.txt",
+      "winSigningNote": "Live on Microsoft Store (Microsoft-signed, zero SmartScreen) · Direct .exe / .msi ships with SHA256SUMS.txt",
       "winSigningPolicy": "Code signing policy",
       "ossLead": "hsocial is 100% open-source under the MIT License. Explore the source or star us on GitHub.",
       "ossCta": "Open GitHub Repo ↗",
@@ -1698,7 +1702,7 @@
         },
         {
           "q": "What if Windows SmartScreen or macOS prompts on first launch?",
-          "a": "Official macOS builds are Developer ID signed and Apple notarized (also available via Homebrew Cask). Microsoft Store signed MSIX onboarding is in progress; for direct GitHub .exe installers (verified against SHA256SUMS.txt), click 'More info → Run anyway'."
+          "a": "Official macOS builds are Developer ID signed and Apple notarized (also available via Homebrew Cask). On Windows, install the Microsoft-signed app directly from Microsoft Store for zero SmartScreen warnings and automatic updates; for direct GitHub .exe installers (verified against SHA256SUMS.txt), click 'More info → Run anyway'."
         },
         {
           "q": "Why does the core repo omit proprietary platform adapters? How do plugins work?",
@@ -1792,7 +1796,7 @@
       "ctaDownload": "5-Platform Downloads",
       "setupTitle": "Quick Setup in 3 Steps",
       "setupSteps": [
-        "**Install desktop or Linux host:** Download the Apple-notarized macOS app (or `brew install --cask honestTai/tap/hsocial`) or Windows installer from [hsocial.app/download](/download), or deploy a 24/7 Linux headless node via Docker.",
+        "**Install desktop or Linux host:** Download the Apple-notarized macOS app (or `brew install --cask honestTai/tap/hsocial`) or Windows app ([Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH) signed edition or direct `.exe`) from [hsocial.app/download](/download), or deploy a 24/7 Linux headless node via Docker.",
         "**Pair once & let devices introduce each other:** Open *Devices & Agents → Pair Device* on your computer, scan the QR code with iOS (`hsocial-mobile` / TestFlight) or Android (`hsocial-android`), and verify the matching 6-digit Noise IK fingerprint.",
         "**Try without a computer first:** On first launch of the mobile app, tap *Interactive Demo* to explore multi-device sessions, single-use approvals, schedules, and artifact previews immediately."
       ],
@@ -2154,6 +2158,7 @@
         "compare": "Compare",
         "security": "Security",
         "download": "Download Center",
+        "msStore": "Microsoft Store ↗",
         "mac": "macOS Desktop",
         "win": "Windows Desktop",
         "ios": "iOS TestFlight ↗",

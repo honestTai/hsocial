@@ -47,6 +47,7 @@ const SITE_URL = (copy.siteUrl || 'https://hsocial.app').replace(/\/+$/, '');
 const REPO = copy.repo;
 const GH = `https://github.com/${REPO}`;
 const TESTFLIGHT = copy.iosTestFlightUrl || 'https://testflight.apple.com/join/FnP6fz5z';
+const MS_STORE = copy.msStoreUrl || 'https://apps.microsoft.com/detail/9N063TMS0VHH';
 const TODAY = new Date().toISOString().slice(0, 10);
 const INDEXNOW_KEY = 'hsocial-indexnow-2026-8f4a2c9e1b7d3e6a';
 const sponsorsEnabled = Boolean(copy.sponsorsEnabled);
@@ -213,6 +214,7 @@ const llmsTxt = `# hsocial — 开源本地多设备 AI Agent 协同工作台 / 
 - [配对与技术支持 / Support & Quick Setup Guide](${SITE_URL}/support) ([EN](${SITE_URL}/en/support))
 - [完整机器可读技术参考 / Full Machine-Readable Technical Reference](${SITE_URL}/llms-full.txt)
 - [GitHub Repository](${GH})
+- [Windows Microsoft Store (Signed MSIX)](${MS_STORE})
 - [Open-Source iOS Companion](https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'})
 - [Open-Source Android Companion (Zero GMS)](https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'})
 
@@ -279,7 +281,8 @@ ${copy.defaultMarketplace.map((m) => `- **${m.name} / ${m.enName}** (\`${m.id}\`
 ## 5. Download & Self-Hosting (${SITE_URL}/download · EN: ${SITE_URL}/en/download)
 - macOS Apple Silicon (.dmg, Apple Notarized): ${SITE_URL}/dl/mac-arm
 - macOS Homebrew Cask: \`${copy.homebrewCmd || 'brew install --cask honestTai/tap/hsocial'}\`
-- Windows x64 (.exe): ${SITE_URL}/dl/win-x64
+- Windows x64 (Microsoft Store — Official Signed MSIX, zero SmartScreen): ${MS_STORE}
+- Windows x64 Direct Installer (.exe): ${SITE_URL}/dl/win-x64
 - iOS Companion (Open Source + TestFlight): ${TESTFLIGHT} · https://github.com/${copy.iosRepo || 'honestTai/hsocial-mobile'}
 - Android Companion (Signed APK + In-App OTA Updates, Zero GMS): ${copy.androidApkUrl || `https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}/releases/latest`} · https://github.com/${copy.androidRepo || 'honestTai/hsocial-android'}
 - CLI & 26-Tool stdio MCP:

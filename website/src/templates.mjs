@@ -1,6 +1,6 @@
 // Shared Zero-JS SSR HTML Templates & Per-Page SEO/GEO Schema.org Generators for hsocial.app
 
-export const ASSET_VER = '0.8.2-3';
+export const ASSET_VER = '0.8.2-4';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -56,6 +56,7 @@ export const SVG = {
   play: '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 3.2v9.6L12.8 8 4.5 3.2z"/></svg>',
   apple: '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>',
   win: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3.8L10.8 2.5v8.6H2V3.8zm10 8.8H22V2l-10 1.5v9.1zM2 12.6h8.8v8.9L2 20.2v-7.6zm10 0H22V22l-10-1.4v-8z"/></svg>',
+  winSm: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3.8L10.8 2.5v8.6H2V3.8zm10 8.8H22V2l-10 1.5v9.1zM2 12.6h8.8v8.9L2 20.2v-7.6zm10 0H22V22l-10-1.4v-8z"/></svg>',
   x: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
   yt: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#ef4444" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
   book: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 0 2 22.5V5.5zm20 0A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 1 2.5 2.5V5.5z" stroke-linejoin="round"/></svg>',
@@ -1253,6 +1254,7 @@ function renderDownloadMain(copy, locale = 'zh') {
   const androidApkUrl = copy.androidApkUrl || `${androidRepoUrl}/releases/latest`;
   const androidApkVer = copy.androidApkVersion || '1.0.1';
   const brewCmd = copy.homebrewCmd || 'brew install --cask honestTai/tap/hsocial';
+  const msStoreUrl = copy.msStoreUrl || 'https://apps.microsoft.com/detail/9N063TMS0VHH';
   const signingHref = isEn ? `${gh}/blob/master/CODE_SIGNING_POLICY.md` : `${gh}/blob/master/docs/zh-CN/code-signing-policy.md`;
   const cliCmd = `git clone https://github.com/${copy.repo}.git && cd hsocial\nnpm ci && npm run build && npm link\nhsocial doctor && hsocial mcp install --agent claude`;
 
@@ -1306,12 +1308,11 @@ function renderDownloadMain(copy, locale = 'zh') {
               <p style="margin:0;font-size:14px;color:var(--ink-2)" data-i18n="download.winDesc">${esc(d.winDesc)}</p>
             </div>
             <div>
-              <a class="btn btn-white-out" id="dl-win-exe" style="width:100%" href="/dl/win-x64?src=download">${SVG.dl} <span data-i18n="download.winBtn">${esc(d.winBtn)}</span></a>
-              <div class="center mono" id="dl-win-meta" style="margin-top:8px;font-size:11.5px;color:var(--ink-3)"></div>
-              <div class="win-formats-strip">
-                <span class="win-formats-label" data-i18n="download.winFormatsLabel">${esc(d.winFormatsLabel)}</span>
-                <span class="win-formats-pills mono"><code>.exe</code><code>.msi</code><code>.msix</code></span>
+              <div class="win-cta-stack">
+                <a class="btn btn-ink" id="dl-win-store" style="width:100%" href="${esc(msStoreUrl)}" target="_blank" rel="noopener noreferrer">${SVG.winSm} <span data-i18n="download.winStoreBtn">${esc(d.winStoreBtn)}</span> ↗</a>
+                <a class="btn btn-white-out" id="dl-win-exe" style="width:100%" href="/dl/win-x64?src=download">${SVG.dl} <span data-i18n="download.winBtn">${esc(d.winBtn)}</span></a>
               </div>
+              <div class="center mono" id="dl-win-meta" style="margin-top:8px;font-size:11.5px;color:var(--ink-3)"></div>
               <div class="center" style="margin-top:8px;font-size:12px;color:var(--ink-3);line-height:1.5">
                 <span data-i18n="download.winSigningNote">${esc(d.winSigningNote)}</span> ·
                 <a id="dl-win-signing-policy" style="color:var(--ink-2);text-decoration:underline" href="${esc(signingHref)}" data-repo-path-zh="/blob/master/docs/zh-CN/code-signing-policy.md" data-repo-path-en="/blob/master/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener noreferrer"><span data-i18n="download.winSigningPolicy">${esc(d.winSigningPolicy)}</span> ↗</a>
@@ -1862,6 +1863,7 @@ export function renderPageHtml(route, copy, github, safeSiteDataJson, locale = '
           <h4 data-i18n="footer.cols.get">${esc(dict.footer.cols.get)}</h4>
           <ul>
             <li><a href="${hrefFor('/download')}" data-page-href="/download" data-i18n="footer.links.download">${esc(dict.footer.links.download)}</a></li>
+            <li><a href="${esc(copy.msStoreUrl || 'https://apps.microsoft.com/detail/9N063TMS0VHH')}" target="_blank" rel="noopener noreferrer" data-i18n="footer.links.msStore">${esc(dict.footer.links.msStore)}</a></li>
             <li><a href="/dl/ios?src=footer" data-dl-footer-ios target="_blank" rel="noopener" data-i18n="footer.links.ios">${esc(dict.footer.links.ios)}</a></li>
             <li><a href="https://github.com/${esc(copy.androidRepo || 'honestTai/hsocial-android')}" target="_blank" rel="noopener noreferrer" data-i18n="footer.links.android">${esc(dict.footer.links.android)}</a></li>
             <li><a href="${hrefFor('/changelog')}" data-page-href="/changelog" data-i18n="footer.links.changelog">${esc(dict.footer.links.changelog)}</a></li>

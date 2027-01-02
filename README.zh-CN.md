@@ -19,6 +19,7 @@
   <a href="https://github.com/honestTai/hsocial/stargazers"><img src="https://img.shields.io/github/stars/honestTai/hsocial?style=flat-square&color=EAB308" alt="GitHub Stars" /></a>
   <a href="https://github.com/honestTai/hsocial/network/members"><img src="https://img.shields.io/github/forks/honestTai/hsocial?style=flat-square&color=6366F1" alt="GitHub Forks" /></a>
   <a href="https://hsocial.app"><img src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-hsocial.app-111827?style=flat-square&logo=googlechrome&logoColor=white" alt="官网" /></a>
+  <a href="https://apps.microsoft.com/detail/9N063TMS0VHH"><img src="https://img.shields.io/badge/Windows-Microsoft%20Store-0078D4?style=flat-square" alt="Microsoft Store" /></a>
   <a href="https://testflight.apple.com/join/FnP6fz5z"><img src="https://img.shields.io/badge/iOS-TestFlight%20%E5%85%AC%E6%B5%8B-0A84FF?style=flat-square&logo=apple&logoColor=white" alt="iOS TestFlight" /></a>
   <a href="https://github.com/honestTai/hsocial-mobile"><img src="https://img.shields.io/badge/iOS%20%E5%BC%80%E6%BA%90-hsocial--mobile-0A84FF?style=flat-square&logo=github&logoColor=white" alt="iOS 开源仓库" /></a>
   <a href="https://github.com/honestTai/hsocial-android"><img src="https://img.shields.io/badge/Android%20%E5%BC%80%E6%BA%90-hsocial--android-3DDC84?style=flat-square&logo=android&logoColor=black" alt="Android 开源仓库" /></a>
@@ -249,12 +250,12 @@ hsocial/
 | 平台 | 最快安装方式 | 下载与仓库 |
 | --- | --- | --- |
 | **macOS（Apple Silicon）** | `brew install --cask honestTai/tap/hsocial` *（Developer ID 签名 + Apple 公证）* | [下载 `.dmg`](https://github.com/honestTai/hsocial/releases/latest) · [Homebrew Tap](https://github.com/honestTai/homebrew-tap) · [官网下载](https://hsocial.app/#download) |
-| **Windows（x64）** | 运行 `hsocial_0.8.2_windows_x64-setup.exe` *（内置 Node.js + 独立 Rust 4K 控屏）* | [下载 `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [官网下载](https://hsocial.app/download) |
+| **Windows（x64）** | 通过 **[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)** 安装 *（微软官方签名 · 零 SmartScreen）*，或运行 `hsocial_0.8.2_windows_x64-setup.exe` *（内置 Node.js + 独立 Rust 4K 控屏）* | [Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH) · [下载 `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [官网下载](https://hsocial.app/download) |
 | **iOS 伴侣端** | 加入 TestFlight 公测，或直接编译开源 SwiftUI 工程 | [TestFlight 公测](https://testflight.apple.com/join/FnP6fz5z) · [`hsocial-mobile`](https://github.com/honestTai/hsocial-mobile) |
 | **Android 伴侣端** | 直接安装签名版 `hsocial_0.8.2_android.apk` *（零 GMS · 支持应用内远程更新）* | [下载 `.apk`](https://dl.hsocial.app/releases/v0.8.2/hsocial_0.8.2_android.apk) · [Android Releases](https://github.com/honestTai/hsocial-android/releases/latest) · [`hsocial-android`](https://github.com/honestTai/hsocial-android) |
 | **7×24 Linux 服务器 / NAS** | `cd deploy/linux-node && docker compose up -d --build` | [无头节点部署指南](deploy/linux-node/README.zh-CN.md) |
 
-> **安装验真提示**：可在 GitHub Releases 核对 `SHA256SUMS.txt` 并阅读 [代码签名策略](docs/zh-CN/code-signing-policy.md)。macOS 安装包已通过 Apple 公证零拦截；Windows 微软商店官方签名 MSIX 版正在上架筹备中，GitHub 直链 `.exe` 如遇 SmartScreen 弹窗请点击「**更多信息 → 仍要运行**」。
+> **安装验真提示**：可在 GitHub Releases 核对 `SHA256SUMS.txt` 并阅读 [代码签名策略](docs/zh-CN/code-signing-policy.md)。macOS 安装包已通过 Apple 公证零拦截；Windows 已正式上架 **[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)**（微软官方签名 MSIX，零 SmartScreen 警告且自动更新）。GitHub 直链 `.exe` 如遇 SmartScreen 弹窗请点击「**更多信息 → 仍要运行**」。
 
 ### 2. 从源码启动与构建
 

@@ -7,7 +7,7 @@ This policy documents how official `hsocial` binaries and installers are built, 
 ## Current Signing Status by Platform
 
 - **macOS (Apple Developer ID)**: Signed and notarized via Apple `notarytool` in official releases.
-- **Windows — Microsoft Store (MSIX, `runFullTrust`)**: **In onboarding** (see [.github/msix/README.md](.github/msix/README.md)). Official `.msix` packages are built on GitHub-hosted `windows-latest` runners and submitted to Microsoft Store, where Microsoft signs certified Store packages with Microsoft's official Store certificate so users install with zero SmartScreen warnings.
+- **Windows — Microsoft Store (MSIX, `runFullTrust`)**: **Live in [Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)** (`9N063TMS0VHH`, see [.github/msix/README.md](.github/msix/README.md)). Official `.msix` packages are built on GitHub-hosted `windows-latest` runners and submitted to Microsoft Store, where Microsoft signs certified Store packages with Microsoft's official Store certificate so users install with zero SmartScreen warnings and automatic updates.
 - **Windows — Direct GitHub Releases (`.exe` / `.msi`)**: Currently unsigned open-source builds accompanied by `SHA256SUMS.txt` and Ed25519-signed update manifests. Until direct `.exe`/`.msi` builds carry an Authenticode certificate, Windows Defender SmartScreen may display an unrecognized-app prompt.
 - **Release Update Manifests & Checksums**: Every official release publishes `SHA256SUMS.txt` and an Ed25519-signed update manifest (`HSUPD1`).
 

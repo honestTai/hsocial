@@ -7,6 +7,7 @@
 - Architecture & Workbench Comparison: https://hsocial.app/compare (EN: https://hsocial.app/en/compare)
 - Docs Hub: https://hsocial.app/docs (EN: https://hsocial.app/en/docs)
 - Repository: https://github.com/honestTai/hsocial
+- Windows (Microsoft Store, Signed MSIX): https://apps.microsoft.com/detail/9N063TMS0VHH
 - iOS Companion (Open Source, SwiftUI): https://github.com/honestTai/hsocial-mobile
 - Android Companion (Open Source, Kotlin + Compose, Zero GMS): https://github.com/honestTai/hsocial-android
 - License: MIT (since v0.8.2)

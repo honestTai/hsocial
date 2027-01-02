@@ -13,6 +13,7 @@ Microsoft Store offers **$0 developer registration** (both individual and compan
    - **Package/Identity/Publisher** (e.g. `CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`)
    - **Package/Properties/PublisherDisplayName** (must match Partner Center exactly)
 
+- **Status**: **Live in Microsoft Store** (`https://apps.microsoft.com/detail/9N063TMS0VHH`)
 - **Store ID**: `9N063TMS0VHH` (`https://apps.microsoft.com/detail/9N063TMS0VHH`)
 - **Package/Identity/Name**: `honestTai.hsocial`
 - **Package/Identity/Publisher**: `CN=F618252C-5882-45E9-B94C-ED27C2FC6769`

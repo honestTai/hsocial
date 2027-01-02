@@ -27,7 +27,7 @@ The upstream platform returned a rate-limit (`429`) or anti-bot challenge. hsoci
 
 ### Why does macOS Gatekeeper or Windows SmartScreen warn on first launch?
 Open-source builds without an active Windows Authenticode signature or Apple notarization ticket may trigger OS first-run warnings even though releases are built directly from this repository and accompanied by `SHA256SUMS.txt` and Ed25519-signed update manifests (see [Code signing policy](../../CODE_SIGNING_POLICY.md)):
-- **Windows**: Microsoft Store MSIX distribution (signed by Microsoft Store) is being onboarded. For direct GitHub `.exe` installers, verify `SHA256SUMS.txt` and click **More info → Run anyway** on the SmartScreen prompt.
+- **Windows**: Install the Microsoft-signed MSIX edition directly from **[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)** for zero SmartScreen warnings and automatic updates. For direct GitHub `.exe` installers, verify `SHA256SUMS.txt` and click **More info → Run anyway** on the SmartScreen prompt.
 - **macOS**: Official releases are signed and notarized with Apple Developer ID. If a local or unsigned build triggers Gatekeeper, go to **System Settings → Privacy & Security** and click **Open Anyway** (or verify `SHA256SUMS.txt` and run `xattr -dr com.apple.quarantine /Applications/hsocial.app`).
 
 ### Why does Google sign-in say it is not configured?

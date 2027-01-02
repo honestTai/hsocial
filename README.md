@@ -19,6 +19,7 @@ drive iOS &amp; Android simulators, approve writes from your phone, or take over
   <a href="https://github.com/honestTai/hsocial/stargazers"><img src="https://img.shields.io/github/stars/honestTai/hsocial?style=flat-square&color=EAB308" alt="GitHub Stars" /></a>
   <a href="https://github.com/honestTai/hsocial/network/members"><img src="https://img.shields.io/github/forks/honestTai/hsocial?style=flat-square&color=6366F1" alt="GitHub Forks" /></a>
   <a href="https://hsocial.app"><img src="https://img.shields.io/badge/Website-hsocial.app-111827?style=flat-square&logo=googlechrome&logoColor=white" alt="Website" /></a>
+  <a href="https://apps.microsoft.com/detail/9N063TMS0VHH"><img src="https://img.shields.io/badge/Windows-Microsoft%20Store-0078D4?style=flat-square" alt="Microsoft Store" /></a>
   <a href="https://testflight.apple.com/join/FnP6fz5z"><img src="https://img.shields.io/badge/iOS-TestFlight%20Beta-0A84FF?style=flat-square&logo=apple&logoColor=white" alt="iOS TestFlight" /></a>
   <a href="https://github.com/honestTai/hsocial-mobile"><img src="https://img.shields.io/badge/iOS%20Repo-hsocial--mobile-0A84FF?style=flat-square&logo=github&logoColor=white" alt="iOS Open-Source Repo" /></a>
   <a href="https://github.com/honestTai/hsocial-android"><img src="https://img.shields.io/badge/Android%20Repo-hsocial--android-3DDC84?style=flat-square&logo=android&logoColor=black" alt="Android Open-Source Repo" /></a>
@@ -249,12 +250,12 @@ Desktop installers bundle a standalone **Node.js** runtime — zero environment 
 | Platform | Quickest Way to Start | Links |
 | --- | --- | --- |
 | **macOS (Apple Silicon)** | `brew install --cask honestTai/tap/hsocial` *(Signed &amp; Apple Notarized)* | [Download `.dmg`](https://github.com/honestTai/hsocial/releases/latest) · [Homebrew Tap](https://github.com/honestTai/homebrew-tap) · [Website](https://hsocial.app/#download) |
-| **Windows (x64)** | Run `hsocial_0.8.2_windows_x64-setup.exe` *(Bundled Node.js + Rust 4K Host)* | [Download `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [Website](https://hsocial.app/download) |
+| **Windows (x64)** | Install from **[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)** *(Microsoft-Signed · Zero SmartScreen)* or run `hsocial_0.8.2_windows_x64-setup.exe` *(Bundled Node.js + Rust 4K Host)* | [Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH) · [Download `.exe`](https://github.com/honestTai/hsocial/releases/latest) · [Website](https://hsocial.app/download) |
 | **iOS Companion** | Join TestFlight Beta or build the open-source SwiftUI app | [TestFlight Beta](https://testflight.apple.com/join/FnP6fz5z) · [`hsocial-mobile`](https://github.com/honestTai/hsocial-mobile) |
 | **Android Companion** | Install signed `hsocial_0.8.2_android.apk` *(Zero GMS · In-App OTA Updates)* | [Download `.apk`](https://dl.hsocial.app/releases/v0.8.2/hsocial_0.8.2_android.apk) · [Android Releases](https://github.com/honestTai/hsocial-android/releases/latest) · [`hsocial-android`](https://github.com/honestTai/hsocial-android) |
 | **7×24 Linux Server / NAS** | `cd deploy/linux-node && docker compose up -d --build` | [Headless Node Guide](deploy/linux-node/README.md) |
 
-> **Verification & Windows note**: Verify release checksums against `SHA256SUMS.txt` and see our [Code signing policy](CODE_SIGNING_POLICY.md). macOS releases are Developer ID signed & Apple Notarized; Windows Microsoft Store MSIX packaging is being onboarded, so direct GitHub `.exe` builds may show SmartScreen (**More info → Run anyway**).
+> **Verification & Windows note**: Verify release checksums against `SHA256SUMS.txt` and see our [Code signing policy](CODE_SIGNING_POLICY.md). macOS releases are Developer ID signed & Apple Notarized; Windows is live on **[Microsoft Store](https://apps.microsoft.com/detail/9N063TMS0VHH)** (Microsoft-signed MSIX with zero SmartScreen warnings and automatic updates). Direct GitHub `.exe` / `.msi` builds may still show SmartScreen (**More info → Run anyway**).
 
 ### 2. Run & Build from Source
 
